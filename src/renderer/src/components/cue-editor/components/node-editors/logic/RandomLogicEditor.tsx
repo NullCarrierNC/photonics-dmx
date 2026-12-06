@@ -5,6 +5,7 @@ import type {
 } from '../../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import ValueSourceEditor from '../../shared/ValueSourceEditor'
 import type { LogicEditorCommonProps } from './LogicNodeEditorShared'
+import VariableSelect from './VariableSelect'
 import MultiItemSummary from './MultiItemSummary'
 
 export interface RandomLogicEditorProps extends LogicEditorCommonProps {
@@ -18,8 +19,6 @@ const RandomLogicEditor: React.FC<RandomLogicEditorProps> = ({
 }) => {
   const mode = node.mode ?? 'random-integer'
   const choices = node.choices ?? []
-  const lightArrayVars = availableVariables.filter((v) => v.type === 'light-array')
-  const assignToVars = availableVariables
 
   const addChoice = (value: string) => {
     if (value && !choices.includes(value)) {
@@ -37,7 +36,7 @@ const RandomLogicEditor: React.FC<RandomLogicEditorProps> = ({
       <label className="flex flex-col font-medium">
         Mode
         <select
-          className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={mode}
           onChange={(e) => updateNode({ mode: e.target.value as RandomMode })}>
           <option value="random-integer">Random Integer (min..max)</option>
@@ -69,7 +68,7 @@ const RandomLogicEditor: React.FC<RandomLogicEditorProps> = ({
           <div className="space-y-1">
             {(choices as string[]).map((choice, index) => (
               <div key={index} className="flex items-center gap-2">
-                <span className="flex-1 px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded">
+                <span className="flex-1 px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded-sm">
                   {choice}
                 </span>
                 <button
@@ -82,7 +81,7 @@ const RandomLogicEditor: React.FC<RandomLogicEditorProps> = ({
             ))}
             <input
               type="text"
-              className="w-full rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+              className="w-full rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
               placeholder="Add choice and press Enter"
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
@@ -99,20 +98,14 @@ const RandomLogicEditor: React.FC<RandomLogicEditorProps> = ({
       )}
       {mode === 'random-light' && (
         <>
-          <label className="flex flex-col font-medium">
-            Source Variable (light-array)
-            <select
-              className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
-              value={node.sourceVariable ?? ''}
-              onChange={(e) => updateNode({ sourceVariable: e.target.value || undefined })}>
-              <option value="">-- Select light-array --</option>
-              {lightArrayVars.map((v) => (
-                <option key={v.name} value={v.name}>
-                  {v.name} ({v.scope})
-                </option>
-              ))}
-            </select>
-          </label>
+          <VariableSelect
+            label="Source Variable (light-array)"
+            value={node.sourceVariable ?? ''}
+            onChange={(name) => updateNode({ sourceVariable: name || undefined })}
+            variables={availableVariables}
+            types={['light-array']}
+            placeholder="-- Select light-array --"
+          />
           <ValueSourceEditor
             label="Count (number of lights to pick)"
             value={node.count}
@@ -122,20 +115,13 @@ const RandomLogicEditor: React.FC<RandomLogicEditorProps> = ({
           />
         </>
       )}
-      <label className="flex flex-col font-medium">
-        Assign To
-        <select
-          className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
-          value={node.assignTo ?? ''}
-          onChange={(e) => updateNode({ assignTo: e.target.value })}>
-          <option value="">-- Select variable --</option>
-          {assignToVars.map((v) => (
-            <option key={v.name} value={v.name}>
-              {v.name} ({v.type}, {v.scope})
-            </option>
-          ))}
-        </select>
-      </label>
+      <VariableSelect
+        label="Assign To"
+        value={node.assignTo ?? ''}
+        onChange={(name) => updateNode({ assignTo: name })}
+        variables={availableVariables}
+        showType
+      />
       <p className="text-[10px] text-gray-500 italic">
         {mode === 'random-integer' && 'Random integer in [min, max] (inclusive).'}
         {mode === 'random-choice' && 'Picks one string from the list at random.'}

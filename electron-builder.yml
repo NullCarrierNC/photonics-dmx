@@ -1,18 +1,38 @@
 appId: rocks.photonics
 productName: Photonics
 asar: true
+# Fuses baked into the Electron binary. Off: running it as plain Node, NODE_OPTIONS and --inspect,
+# each a way to run other code with the app's own permissions, and the extra privileges file://
+# pages get, since the renderer loads from the photonics:// scheme instead. On: the archive
+# integrity check and loading the app from app.asar alone. tools/packaged-files-check.mjs reads
+# them back. enableCookieEncryption stays at Electron's default, since it keys cookies from the
+# macOS keychain, which can prompt on an unsigned build. Once set here, the check holds it on.
+# resetAdHocDarwinSignature re-signs the whole mac app ad-hoc once the fuses are set, the only
+# signature a build carries, and the check holds the app to it.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+  resetAdHocDarwinSignature: true
 directories:
   buildResources: build
+# Everything the app loads at runtime resolves under out/, which the build writes. package.json is
+# what Electron reads for main, and the licence files travel with the app for GPL compliance.
+# Production node_modules are collected separately by electron-builder and must not be named here.
+# This list is what ships, so a working copy holding anything else packs the same app either way.
 files:
-  - '!**/.vscode/*'
-  - '!src/*'
-  - '!electron.vite.config.{js,ts,mjs,cjs}'
-  - '!{.eslintignore,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
-  - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
-  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
-  - '!**/*.map'
-  - '!dist/**/*.map'
-  - '!node_modules/electron-debug'
+  - 'out/**'
+  - '!out/**/*.map'
+  # TypeScript build state, if an editor or a stray tsc run leaves any under out/. The project
+  # source paths it lists have no business in a shipped app.
+  - '!out/types/**'
+  - '!out/**/*.tsbuildinfo'
+  - 'package.json'
+  - 'LICENSE'
+  - 'THIRD-PARTY-LICENSES.md'
 asarUnpack:
   - '**/*.node'
   - '**/node_modules/@serialport'
@@ -23,6 +43,9 @@ extraResources:
       - '**/*'
 win:
   executableName: Photonics
+  # Builds are never signed with a certificate. false skips signing every Windows file, the
+  # installer included, and still sets the executable's icon and version details.
+  signExecutable: false
 nsis:
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}
@@ -33,22 +56,21 @@ nsis:
   allowElevation: true
   allowToChangeInstallationDirectory: true
 mac:
-  entitlements: build/entitlements.mac.plist
-  entitlementsInherit: build/entitlements.mac.plist
+  # Builds are never signed with a certificate. null stops electron-builder searching the keychain
+  # for an identity, and the fuse step leaves the app ad-hoc signed, which Apple Silicon requires.
+  # "-" is no substitute: electron-builder first signs with any keychain identity whose name holds
+  # a hyphen, and only signs ad-hoc when none does.
+  identity: null
   extendInfo:
-    NSCameraUsageDescription: Application requests access to the device's camera.
-    NSMicrophoneUsageDescription: Application requests access to the device's microphone.
-    NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
-    NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
-    NSCameraUseContinuityCameraDeviceType: true
+    NSMicrophoneUsageDescription: Photonics listens to an audio input to drive audio-reactive lighting.
+    NSDocumentsFolderUsageDescription: Photonics opens and saves the cue, rig and light files you choose.
+    NSDownloadsFolderUsageDescription: Photonics opens and saves the cue, rig and light files you choose.
   notarize: false
-  hardenedRuntime: true
 dmg:
   artifactName: ${name}-${version}.${ext}
 linux:
   target:
     - AppImage
-    - snap
     - deb
   maintainer: Null Carrier
   category: Entertainment

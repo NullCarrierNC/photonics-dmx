@@ -1,12 +1,14 @@
 import React from 'react'
-import type { ActionNode } from '../../../../../../../photonics-dmx/cues/types/nodeCueTypes'
-import { LIGHT_TARGET_OPTIONS } from '../../../../../../../photonics-dmx/constants/options'
+import type {
+  ActionNode,
+  VariableScope,
+} from '../../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import ValueSourceEditor from '../../shared/ValueSourceEditor'
 import TargetGroupsMultiSelectEditor from '../../shared/TargetGroupsMultiSelectEditor'
 
 type ActionTargetSectionProps = {
   node: ActionNode
-  availableVariables: { name: string; type: string; scope: 'cue' | 'cue-group' }[]
+  availableVariables: { name: string; type: string; scope: VariableScope }[]
   updateNode: (updates: Partial<ActionNode>) => void
 }
 
@@ -37,7 +39,7 @@ const ActionTargetSection: React.FC<ActionTargetSectionProps> = ({
           })
         }
         expected="string"
-        validLiterals={LIGHT_TARGET_OPTIONS}
+        rule="filter"
         availableVariables={availableVariables}
       />
     </>

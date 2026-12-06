@@ -1,0 +1,133 @@
+{
+  "name": "Stage Kit Cool Automatic steps on every beat between Strobe Slow flashes",
+  "yargLibrary": "yarg-stagekit",
+  "rig": {
+    "strobeType": "AllCapable",
+    "templates": [
+      {
+        "id": "par",
+        "fixture": "rgb",
+        "label": "PAR",
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4
+        }
+      }
+    ],
+    "lights": [
+      {
+        "id": "A",
+        "template": "par",
+        "group": "front",
+        "address": 1,
+        "strobe": true
+      },
+      {
+        "id": "B",
+        "template": "par",
+        "group": "front",
+        "address": 5,
+        "strobe": true
+      },
+      {
+        "id": "C",
+        "template": "par",
+        "group": "front",
+        "address": 9,
+        "strobe": true
+      },
+      {
+        "id": "D",
+        "template": "par",
+        "group": "front",
+        "address": 13,
+        "strobe": true
+      }
+    ]
+  },
+  "steps": [
+    {
+      "type": "yarg",
+      "cue": "Cool_Automatic",
+      "durationMs": 1000,
+      "bpm": 120,
+      "mark": "lead"
+    },
+    {
+      "type": "yarg",
+      "cue": "Cool_Automatic",
+      "strobe": "Strobe_Slow",
+      "durationMs": 2000,
+      "bpm": 120,
+      "mark": "strobe"
+    }
+  ],
+  "channels": "1-16",
+  "t0": "mark:strobe",
+  "expect": {
+    "states": [
+      {
+        "label": "first flash",
+        "ch": {
+          "1-16": 255
+        },
+        "atMs": 10
+      },
+      {
+        "label": "first beat: B blue, C green",
+        "ch": {
+          "1-4": 0,
+          "5": 100,
+          "6-7": 0,
+          "8": 255,
+          "9": 100,
+          "10": 0,
+          "11": 255,
+          "12-16": 0
+        },
+        "atMs": 140
+      },
+      {
+        "label": "second beat: B cyan",
+        "ch": {
+          "1-4": 0,
+          "5": 200,
+          "6": 0,
+          "7-8": 255,
+          "9-16": 0
+        },
+        "atMs": 640
+      },
+      {
+        "label": "third beat: A green, C blue",
+        "ch": {
+          "1": 100,
+          "2": 0,
+          "3": 255,
+          "4-8": 0,
+          "9": 100,
+          "10-11": 0,
+          "12": 255,
+          "13-16": 0
+        },
+        "atMs": 1140
+      },
+      {
+        "label": "fourth beat: C blue, D green",
+        "ch": {
+          "1-8": 0,
+          "9": 100,
+          "10-11": 0,
+          "12": 255,
+          "13": 100,
+          "14": 0,
+          "15": 255,
+          "16": 0
+        },
+        "atMs": 1640
+      }
+    ]
+  }
+}

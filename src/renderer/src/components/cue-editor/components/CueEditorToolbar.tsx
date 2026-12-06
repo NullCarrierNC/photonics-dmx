@@ -13,18 +13,20 @@ type CueEditorToolbarProps = {
   onImport: () => void
   onExport: () => void
   onDelete: () => void
-  hasEditorDoc: boolean
+  canSave: boolean
   hasFile: boolean
+  /** Holds Save and Delete while a save or delete of the file is in flight. */
+  writing: boolean
   newFileLabel: string
   importLabel: string
   exportLabel: string
   deleteLabel: string
 }
 
-const primaryButton = 'px-3 py-1 text-xs rounded bg-blue-600 text-white hover:bg-blue-500'
+const primaryButton = 'px-3 py-1 text-xs rounded-sm bg-blue-600 text-white hover:bg-blue-500'
 const secondaryButton =
-  'px-3 py-1 text-xs rounded bg-gray-200 dark:bg-gray-800 dark:text-gray-100 hover:bg-gray-300 dark:hover:bg-gray-700'
-const dangerButton = 'px-3 py-1 text-xs rounded bg-red-600 text-white hover:bg-red-500'
+  'px-3 py-1 text-xs rounded-sm bg-gray-200 dark:bg-gray-800 dark:text-gray-100 hover:bg-gray-300 dark:hover:bg-gray-700'
+const dangerButton = 'px-3 py-1 text-xs rounded-sm bg-red-600 text-white hover:bg-red-500'
 
 const segmentActive =
   'px-3 py-1 text-xs border border-gray-300 dark:border-gray-600 bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 font-medium'
@@ -45,8 +47,9 @@ const CueEditorToolbar: React.FC<CueEditorToolbarProps> = ({
   onImport,
   onExport,
   onDelete,
-  hasEditorDoc,
+  canSave,
   hasFile,
+  writing,
   newFileLabel,
   importLabel,
   exportLabel,
@@ -99,11 +102,11 @@ const CueEditorToolbar: React.FC<CueEditorToolbarProps> = ({
                   role="switch"
                   aria-checked={isEffectMode}
                   onClick={() => onEffectToggle(!isEffectMode)}
-                  className={`relative inline-flex h-5 w-9 flex-shrink-0 rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900 ${
+                  className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900 ${
                     isEffectMode ? 'bg-blue-600' : 'bg-gray-200 dark:bg-gray-600'
                   }`}>
                   <span
-                    className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition-transform ${
+                    className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition-transform ${
                       isEffectMode ? 'translate-x-4' : 'translate-x-0.5'
                     }`}
                   />
@@ -135,9 +138,9 @@ const CueEditorToolbar: React.FC<CueEditorToolbarProps> = ({
       </div>
       <div className="flex gap-2">
         <button
-          className={`${primaryButton} ${!hasEditorDoc ? 'opacity-50 cursor-not-allowed' : ''}`}
+          className={`${primaryButton} ${!canSave || writing ? 'opacity-50 cursor-not-allowed' : ''}`}
           onClick={onSave}
-          disabled={!hasEditorDoc}>
+          disabled={!canSave || writing}>
           Save
         </button>
         <button className={secondaryButton} onClick={onNewFile}>
@@ -153,9 +156,9 @@ const CueEditorToolbar: React.FC<CueEditorToolbarProps> = ({
           {exportLabel}
         </button>
         <button
-          className={`${dangerButton} ${!hasFile ? 'opacity-50 cursor-not-allowed' : ''}`}
+          className={`${dangerButton} ${!hasFile || writing ? 'opacity-50 cursor-not-allowed' : ''}`}
           onClick={onDelete}
-          disabled={!hasFile}>
+          disabled={!hasFile || writing}>
           {deleteLabel}
         </button>
       </div>

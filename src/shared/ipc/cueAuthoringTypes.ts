@@ -26,23 +26,30 @@ export interface CueAuthoringInvokeMap {
   // ---- Node cues ----
   [NODE_CUES.SET_DEBUG]: {
     request: boolean
-    response: { success: true; enabled: boolean }
+    response: { success: true; enabled: boolean } | IpcErrorResult
+  }
+  /** Open (`true`) or close one watch of node execution for the asking window. */
+  [NODE_CUES.WATCH_EXECUTION]: {
+    request: boolean
+    response: { success: true } | IpcErrorResult
   }
   [NODE_CUES.LIST]: {
     request: void
-    response: NodeCueListSummary
+    response: NodeCueListSummary | IpcErrorResult
   }
   [NODE_CUES.RELOAD]: {
     request: void
-    response: NodeCueLoadResult
+    response: NodeCueLoadResult | IpcErrorResult
   }
   [NODE_CUES.READ]: {
     request: string
-    response: NodeCueFile
+    response: NodeCueFile | IpcErrorResult
   }
   [NODE_CUES.SAVE]: {
-    request: { mode: NodeCueMode; filename: string; content: NodeCueFile }
-    response: { success: true; path: string } | IpcErrorResult
+    /** `createOnly` refuses a filename already taken in the mode's folder. */
+    request: { mode: NodeCueMode; filename: string; content: NodeCueFile; createOnly?: boolean }
+    /** `groupEnableError` says the file saved but opting its group in failed. */
+    response: { success: true; path: string; groupEnableError?: string } | IpcErrorResult
   }
   [NODE_CUES.DELETE]: {
     request: string
@@ -56,9 +63,10 @@ export interface CueAuthoringInvokeMap {
   }
   [NODE_CUES.GET_CUE_TYPES]: {
     request: { mode: NodeCueMode; kind?: NodeCueKind }
-    response: string[]
+    response: string[] | IpcErrorResult
   }
   [NODE_CUES.IMPORT_PICK]: {
+    /** The tab the import is picked from. The response's `mode` is the folder it saves into. */
     request: NodeCueMode | undefined
     response:
       | { success: true; sourceBasename: string; mode: NodeCueMode; content: NodeCueFile }
@@ -72,18 +80,19 @@ export interface CueAuthoringInvokeMap {
   // ---- Effects ----
   [EFFECTS.LIST]: {
     request: void
-    response: EffectListSummary
+    response: EffectListSummary | IpcErrorResult
   }
   [EFFECTS.RELOAD]: {
     request: void
-    response: EffectLoadResult
+    response: EffectLoadResult | IpcErrorResult
   }
   [EFFECTS.READ]: {
     request: string
-    response: EffectFile
+    response: EffectFile | IpcErrorResult
   }
   [EFFECTS.SAVE]: {
-    request: { mode: EffectMode; filename: string; content: EffectFile }
+    /** `createOnly` refuses a filename already taken in the mode's folder. */
+    request: { mode: EffectMode; filename: string; content: EffectFile; createOnly?: boolean }
     response: { success: true; path: string } | IpcErrorResult
   }
   [EFFECTS.DELETE]: {
@@ -97,6 +106,7 @@ export interface CueAuthoringInvokeMap {
       | { valid: false; errors: string[] }
   }
   [EFFECTS.IMPORT_PICK]: {
+    /** The tab the import is picked from. The response's `mode` is the folder it saves into. */
     request: EffectMode | undefined
     response:
       | { success: true; sourceBasename: string; mode: EffectMode; content: EffectFile }

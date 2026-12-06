@@ -1,58 +1,70 @@
 import { useAtom, useSetAtom } from 'jotai'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {
-  activeDmxLightsConfigAtom,
   currentPageAtom,
   dmxLightsLibraryAtom,
   dmxRigsAtom,
+  dmxRigsLoadedAtom,
+  dmxRigsLoadFailedAtom,
   isSenderErrorAtom,
   lightingPrefsAtom,
-  myDmxLightsAtom,
   senderErrorAtom,
   currentCueStateAtom,
   enttecProComPortAtom,
-  senderSacnEnabledAtom,
-  senderArtNetEnabledAtom,
-  senderEnttecProEnabledAtom,
-  senderIpcEnabledAtom,
   LightingPreferences,
-  senderOpenDmxEnabledAtom,
   openDmxComPortAtom,
-  syncOutputSenderAtoms,
   yargListenerEnabledAtom,
   rb3eListenerEnabledAtom,
+  audioListenerEnabledAtom,
 } from './atoms'
 import squareLogo from './assets/images/photonics-icon.png'
 import LeftMenu from './components/LeftMenu'
+import MasterOutputSidebar, {
+  MASTER_OUTPUT_SIDEBAR_WIDTH_PX,
+} from './components/MasterOutputSidebar'
 import HeaderProjects from './components/Header'
 import StatusBar from './components/StatusBar'
 import { AppPageRouter } from './components/AppPageRouter'
 import SenderErrorIndicator from './components/SenderErrorIndicator'
 import LifecycleFailedBanner from './components/LifecycleFailedBanner'
+import PacketFormatBanners from './components/notices/PacketFormatBanners'
+import NoticesPermissionDialog from './components/notices/NoticesPermissionDialog'
+import { useNoticesSync } from './hooks/useNotices'
+import { usePacketFormatWarningsSync } from './hooks/usePacketFormatWarnings'
+import { useMyLightsSync } from './hooks/useMyLightsSync'
+import { useSenderStatusSync } from './hooks/useSenderStatusSync'
+import { useMainState } from './hooks/useMainState'
 import { useTimeout } from './utils/useTimeout'
 import { useAppIpcListeners } from './hooks/useAppIpcListeners'
 import { AudioCaptureManager } from './services/AudioCaptureManager'
 import { AudioConfig } from '../../photonics-dmx/listeners/Audio/AudioTypes'
 import { useToast } from './hooks/useToast'
 import { useYargErrorHandler } from './hooks/useYargErrorHandler'
-import ToastContainer from './components/Toast'
-import { ConfirmModalHost } from './components/ConfirmModalHost'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { useDarkMode } from './DarkModeProvider'
-import type { CueStateUpdatePayload, NodeCueRuntimeErrorPayload } from '../../shared/ipcTypes'
-import {
-  setAudioEnabled,
-  savePrefs,
-  getLightLibrary,
-  getMyLights,
-  getLightLayout,
-  getDmxRigs,
-  getSystemStatus,
-} from './ipcApi'
-import { registerIpcListener } from './utils/ipcHelpers'
+import type {
+  CueFileLoadReport,
+  CueStateUpdatePayload,
+  NodeCueRuntimeErrorPayload,
+} from '../../shared/ipcTypes'
+import { persistPrefs } from './ipc/persistPrefs'
+import { setAudioEnabled, getLightLibrary, getDmxRigs } from './ipcApi'
+import { configRecoveryMessages, type ConfigRecoveryFile } from './utils/configRecoveryMessages'
+import { cueFileLoadMessages } from './utils/cueFileLoadMessages'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
+import type { AudioErrorPayload, Rb3ErrorPayload } from '../../shared/ipc/eventTypes'
 import { createLogger } from '../../shared/logger'
 const log = createLogger('App')
+
+/** Switches audio off in main after capture fails or loses its device, and the switch follows. */
+async function turnAudioOffAfterCaptureFailure(): Promise<void> {
+  try {
+    await setAudioEnabled(false)
+    log.info('Audio automatically disabled due to capture failure')
+  } catch (disableError) {
+    log.error('Failed to disable audio after capture failure:', disableError)
+  }
+}
 
 /**
  * Main application component
@@ -63,10 +75,10 @@ const log = createLogger('App')
  */
 export const App = (): JSX.Element => {
   // State atoms
-  const setMyLights = useSetAtom(myDmxLightsAtom)
   const setLightLibrary = useSetAtom(dmxLightsLibraryAtom)
   const setDmxRigs = useSetAtom(dmxRigsAtom)
-  const [, setActiveLightsConfig] = useAtom(activeDmxLightsConfigAtom)
+  const setDmxRigsLoaded = useSetAtom(dmxRigsLoadedAtom)
+  const setDmxRigsLoadFailed = useSetAtom(dmxRigsLoadFailedAtom)
   const [currentPage] = useAtom(currentPageAtom)
   const { isDarkMode, toggleDarkMode } = useDarkMode()
   const [, setPrefs] = useAtom(lightingPrefsAtom)
@@ -76,15 +88,11 @@ export const App = (): JSX.Element => {
   const setCueState = useSetAtom(currentCueStateAtom)
   const setEnttecProComPort = useSetAtom(enttecProComPortAtom)
   const setOpenDmxComPort = useSetAtom(openDmxComPortAtom)
-  const setSacnEnabled = useSetAtom(senderSacnEnabledAtom)
-  const setArtNetEnabled = useSetAtom(senderArtNetEnabledAtom)
-  const setEnttecProEnabled = useSetAtom(senderEnttecProEnabledAtom)
-  const setOpenDmxEnabled = useSetAtom(senderOpenDmxEnabledAtom)
-  const setIpcEnabled = useSetAtom(senderIpcEnabledAtom)
   const setYargEnabled = useSetAtom(yargListenerEnabledAtom)
   const setRb3Enabled = useSetAtom(rb3eListenerEnabledAtom)
+  const setAudioListenerEnabled = useSetAtom(audioListenerEnabledAtom)
   const [appVer, setAppVer] = useState('')
-  const { toasts, showToast, hideToast } = useToast()
+  const { showToast } = useToast()
 
   // Audio capture manager ref (created once, persists for app lifetime)
   const audioCaptureManagerRef = useRef<AudioCaptureManager | null>(null)
@@ -109,14 +117,42 @@ export const App = (): JSX.Element => {
   const handleYargError = useYargErrorHandler({ showToast, setYargEnabled })
 
   const handleRb3Error = useCallback(
-    (payload: { type: string; message: string; autoDisabled?: boolean }): void => {
-      log.error('RB3E error:', payload)
+    (payload: Rb3ErrorPayload): void => {
+      const isWarning = payload.severity === 'warning'
+      if (isWarning) {
+        log.warn('RB3E warning:', payload)
+      } else {
+        log.error('RB3E error:', payload)
+      }
       if (payload.autoDisabled) {
         setRb3Enabled(false)
       }
-      showToast(`RB3E: ${payload.message}`, 'error', 5000)
+      showToast(
+        `RB3E: ${payload.message}`,
+        isWarning ? 'warning' : 'error',
+        isWarning ? 10000 : 5000,
+      )
     },
     [showToast, setRb3Enabled],
+  )
+
+  const handleAudioError = useCallback(
+    (payload: AudioErrorPayload): void => {
+      log.error('Audio error:', payload)
+      if (payload.autoDisabled) {
+        setAudioListenerEnabled(false)
+      }
+      showToast(`Audio: ${payload.message}`, 'error', 5000)
+    },
+    [showToast, setAudioListenerEnabled],
+  )
+
+  const handleCaptureLost = useCallback(
+    (message: string): void => {
+      handleAudioError({ type: 'capture-lost', message, autoDisabled: true })
+      void turnAudioOffAfterCaptureFailure()
+    },
+    [handleAudioError],
   )
 
   const handleNodeCueRuntimeError = useCallback(
@@ -129,27 +165,19 @@ export const App = (): JSX.Element => {
   )
 
   const handleCueValidationErrors = useCallback(
-    (errors: Array<{ source: 'node-cue' | 'effect'; errors: string[] }>): void => {
-      for (const { source, errors: messages } of errors) {
-        const label = source === 'node-cue' ? 'Cue file' : 'Effect file'
-        const message =
-          messages.length === 1
-            ? `${label} validation failed: ${messages[0]}`
-            : `${label} validation failed (${messages.length} files): ${messages.join('; ')}`
-        showToast(message, 'error', 7000)
+    (reports: CueFileLoadReport[]): void => {
+      for (const { text, level } of cueFileLoadMessages(reports)) {
+        showToast(text, level, level === 'error' ? 7000 : 10000)
       }
     },
     [showToast],
   )
 
   const handleConfigCorruptRecovered = useCallback(
-    (payload: { files: { fileName: string; message?: string }[] }): void => {
-      const list = payload.files.map((f) => f.fileName).join(', ')
-      showToast(
-        `A local settings file was invalid. Defaults were restored; your original file was saved as a backup. (${list})`,
-        'warning',
-        10000,
-      )
+    (payload: { files: ConfigRecoveryFile[] }): void => {
+      for (const message of configRecoveryMessages(payload.files)) {
+        showToast(message, 'warning', 10000)
+      }
     },
     [showToast],
   )
@@ -167,27 +195,6 @@ export const App = (): JSX.Element => {
     (data: { sender: string; error: string }): void => {
       log.error(`Sender "${data.sender}" failed to start:`, data.error)
 
-      // Update the UI state to reflect that the sender is not running
-      switch (data.sender) {
-        case 'sacn':
-          setSacnEnabled(false)
-          break
-        case 'artnet':
-          setArtNetEnabled(false)
-          break
-        case 'enttecpro':
-          setEnttecProEnabled(false)
-          break
-        case 'opendmx':
-          setOpenDmxEnabled(false)
-          break
-        case 'ipc':
-          setIpcEnabled(false)
-          break
-        default:
-          log.warn(`Unknown sender type in failure notification: ${data.sender}`)
-      }
-
       const senderName =
         data.sender === 'artnet'
           ? 'ArtNet'
@@ -196,38 +203,13 @@ export const App = (): JSX.Element => {
             : data.sender.toUpperCase()
       showToast(`Failed to start ${senderName} sender: ${data.error}`, 'error', 5000)
     },
-    [
-      setSacnEnabled,
-      setArtNetEnabled,
-      setEnttecProEnabled,
-      setOpenDmxEnabled,
-      setIpcEnabled,
-      showToast,
-    ],
+    [showToast],
   )
 
   // Handler for sender network errors (invalid destinations, etc.)
   const handleSenderNetworkError = useCallback(
     (data: { sender: string; error: string; autoDisabled: boolean }): void => {
       log.error(`Sender "${data.sender}" network error:`, data.error)
-
-      // Update the UI state to reflect that the sender is not running
-      switch (data.sender) {
-        case 'sacn':
-          setSacnEnabled(false)
-          break
-        case 'artnet':
-          setArtNetEnabled(false)
-          break
-        case 'enttecpro':
-          setEnttecProEnabled(false)
-          break
-        case 'opendmx':
-          setOpenDmxEnabled(false)
-          break
-        default:
-          log.warn(`Unknown sender type in network error notification: ${data.sender}`)
-      }
 
       // Show error toast message
       const senderName =
@@ -241,7 +223,7 @@ export const App = (): JSX.Element => {
         : `${senderName} network error: ${data.error}`
       showToast(errorMessage, 'error', 5000)
     },
-    [setSacnEnabled, setArtNetEnabled, setEnttecProEnabled, setOpenDmxEnabled, showToast],
+    [showToast],
   )
 
   // Handler for audio:enable from main process
@@ -252,7 +234,7 @@ export const App = (): JSX.Element => {
       try {
         // Create AudioCaptureManager if it doesn't exist
         if (!audioCaptureManagerRef.current) {
-          audioCaptureManagerRef.current = new AudioCaptureManager(config)
+          audioCaptureManagerRef.current = new AudioCaptureManager(config, handleCaptureLost)
           log.info('Created AudioCaptureManager')
         } else {
           // Update config if manager already exists
@@ -275,16 +257,10 @@ export const App = (): JSX.Element => {
         setSenderError(`Failed to start audio capture: ${errorMessage}`)
         resetErrorTimeout()
 
-        // Automatically disable audio in main process since it failed to start
-        try {
-          await setAudioEnabled(false)
-          log.info('Audio automatically disabled due to capture failure')
-        } catch (disableError) {
-          log.error('Failed to disable audio after capture failure:', disableError)
-        }
+        await turnAudioOffAfterCaptureFailure()
       }
     },
-    [setIsSenderError, setSenderError, resetErrorTimeout],
+    [setIsSenderError, setSenderError, resetErrorTimeout, handleCaptureLost],
   )
 
   // Handler for audio:disable from main process
@@ -322,37 +298,14 @@ export const App = (): JSX.Element => {
     [setPrefs],
   )
 
-  // After a controller restart the main process auto-restores senders from preferences and may
-  // mutate rigs via template-sync (see `syncRigsWithUserLights` in the main process). Sync the
-  // renderer atoms so the UI reflects the actual runtime state without waiting on a navigation.
-  useEffect(() => {
-    const handleControllersRestarted = () => {
-      getSystemStatus()
-        .then((status) => {
-          if (status?.success && status.senderStatus) {
-            syncOutputSenderAtoms(status.senderStatus)
-          }
-        })
-        .catch((err) => {
-          log.error('App: failed to sync sender status after restart', err)
-        })
-
-      getDmxRigs()
-        .then((rigs) => setDmxRigs(rigs || []))
-        .catch((err) => log.error('App: failed to refresh DMX rigs after restart', err))
-    }
-
-    return registerIpcListener(RENDERER_RECEIVE.CONTROLLERS_RESTARTED, handleControllersRestarted)
-  }, [setDmxRigs])
+  useSenderStatusSync()
 
   const handleToggleLeftMenu = async (): Promise<void> => {
     const newCollapsed = !isLeftMenuCollapsed
     setIsLeftMenuCollapsed(newCollapsed)
-    try {
-      await savePrefs({ leftMenuCollapsed: newCollapsed })
-    } catch (error) {
-      log.error('Failed to save left menu collapsed state:', error)
-    }
+    await persistPrefs({ leftMenuCollapsed: newCollapsed }, 'the menu state', (message) =>
+      showToast(message, 'error', 5000),
+    )
   }
 
   // Load light library effect
@@ -366,52 +319,28 @@ export const App = (): JSX.Element => {
       }
     }
 
-    loadLightLibrary()
+    void loadLightLibrary()
   }, [setLightLibrary])
 
-  // Load my lights effect
-  useEffect(() => {
-    const loadMyLights = async (): Promise<void> => {
-      try {
-        const data = await getMyLights()
-        setMyLights(data || [])
-      } catch (error) {
-        log.error('Failed to load my lights:', error)
-      }
-    }
+  useMyLightsSync()
 
-    loadMyLights()
-  }, [setMyLights])
-
-  // Load light layout effect
-  useEffect(() => {
-    const loadLightLayout = async (): Promise<void> => {
-      try {
-        const data = await getLightLayout()
-        setActiveLightsConfig(data || null)
-      } catch (error) {
-        log.error('Failed to load light layout:', error)
-      }
-    }
-
-    loadLightLayout()
-  }, [setActiveLightsConfig])
-
-  // Load DMX rigs at app start so any page that surfaces rig-aware UI (e.g. RoutedRigsHint
-  // under the wire-sender toggles on the Status page) has data on first paint instead of
-  // waiting for a route that happens to fetch rigs itself (Lights Layout, DMX Console, etc.).
-  useEffect(() => {
-    const loadDmxRigs = async (): Promise<void> => {
-      try {
-        const rigs = await getDmxRigs()
-        setDmxRigs(rigs || [])
-      } catch (error) {
-        log.error('Failed to load DMX rigs:', error)
-      }
-    }
-
-    loadDmxRigs()
-  }, [setDmxRigs])
+  // DMX rigs load at app start, so any page that surfaces rig-aware UI (e.g. RoutedRigsHint under
+  // the wire-sender toggles on the Status page) has them on first paint. A restart may mutate rigs
+  // via template-sync (see `syncRigsWithUserLights` in the main process), so they are read again
+  // after one.
+  useMainState({
+    read: getDmxRigs,
+    apply: (rigs) => {
+      setDmxRigs(rigs || [])
+      setDmxRigsLoaded(true)
+      setDmxRigsLoadFailed(false)
+    },
+    failed: (error, newest) => {
+      log.error('Failed to load DMX rigs:', error)
+      if (newest) setDmxRigsLoadFailed(true)
+    },
+    rereadOn: [RENDERER_RECEIVE.CONTROLLERS_RESTARTED],
+  })
 
   useAppIpcListeners({
     setAppVer,
@@ -422,6 +351,7 @@ export const App = (): JSX.Element => {
     handleSenderError,
     handleYargError,
     handleRb3Error,
+    handleAudioError,
     handleNodeCueRuntimeError,
     handleSenderNetworkError,
     handleCueStateUpdate,
@@ -433,13 +363,16 @@ export const App = (): JSX.Element => {
     handleAudioConfigUpdate,
   })
 
+  useNoticesSync()
+  usePacketFormatWarningsSync()
+
   useEffect(() => {
     return () => {
       audioCaptureManagerRef.current?.stop()
     }
   }, [])
 
-  const sidebarWidth = isLeftMenuCollapsed ? 80 : 218
+  const sidebarWidth = isLeftMenuCollapsed ? 96 : 218
 
   return (
     <div className="flex h-screen bg-gray-100 dark:bg-gray-900 text-black dark:text-gray-200">
@@ -449,57 +382,69 @@ export const App = (): JSX.Element => {
         style={{ width: `${sidebarWidth}px` }}>
         {/* Sidebar Header */}
         <div
-          className={`h-16 bg-gray-800 dark:bg-gray-950 text-white flex items-center ${isLeftMenuCollapsed ? 'justify-center' : 'p-2'}`}>
+          className={`h-16 bg-gray-800 dark:bg-gray-950 text-white flex items-center ${isLeftMenuCollapsed ? 'justify-center' : 'px-4 py-2'}`}>
           <img
             src={squareLogo}
             alt="Logo"
             className="h-full"
-            style={{ width: 'auto', height: '100%', padding: '4px' }}
+            style={{ width: 'auto', height: '100%', padding: isLeftMenuCollapsed ? '5px' : 0 }}
             title={isLeftMenuCollapsed ? `Photonics ${appVer}` : undefined}
           />
           {!isLeftMenuCollapsed && (
-            <span className="flex-grow text-left ml-2">Photonics {appVer}</span>
+            <span className="grow text-left ml-2">
+              Photonics DMX
+              <br />
+              {appVer}
+            </span>
           )}
         </div>
 
         {/* Sidebar Content with LeftMenu */}
-        <div className={`flex-grow overflow-y-auto ${isLeftMenuCollapsed ? 'p-2' : 'p-4'}`}>
+        <div className={`grow overflow-y-auto ${isLeftMenuCollapsed ? 'p-1' : 'p-4'}`}>
           <LeftMenu
             isDarkMode={isDarkMode}
             toggleDarkMode={toggleDarkMode}
             isCollapsed={isLeftMenuCollapsed}
-            onToggleCollapse={handleToggleLeftMenu}
+            onToggleCollapse={() => void handleToggleLeftMenu()}
           />
         </div>
       </div>
 
-      {/* Right Content Area */}
+      {/* Right Content Area. Both sidebars are `fixed` and out of normal flow, so margins reserve
+          their width: the left one for the whole column, the master output one only below the
+          header, which runs the full width above it. */}
       <div
-        className="flex-grow flex flex-col h-screen transition-all duration-300"
+        className="grow flex flex-col h-screen transition-all duration-300"
         style={{ marginLeft: `${sidebarWidth}px` }}>
         {/* Main Content Header */}
-        <div className="h-16 bg-gray-800 dark:bg-gray-950 text-white flex items-center justify-center z-10">
+        <div className="h-16 shrink-0 bg-gray-800 dark:bg-gray-950 text-white flex items-center justify-center z-10">
           <HeaderProjects />
         </div>
 
-        {/* Controller-failure notice, above the page so it shows whichever page is open */}
-        <LifecycleFailedBanner />
+        <div
+          className="grow flex flex-col min-h-0"
+          style={{ marginRight: `${MASTER_OUTPUT_SIDEBAR_WIDTH_PX}px` }}>
+          {/* Packet format warnings and the controller-failure notice, above the page so they show
+              whichever page is open */}
+          <PacketFormatBanners />
+          <LifecycleFailedBanner />
 
-        {/* Scrollable Content Area - Using flex-grow to fill available space */}
-        <div className="flex-grow overflow-y-auto bg-gray-200 dark:bg-gray-800">
-          <ErrorBoundary name="AppContent">
-            <SenderErrorIndicator />
-            <ErrorBoundary key={currentPage} name={`Page:${currentPage}`}>
-              <AppPageRouter currentPage={currentPage} />
+          {/* Scrollable Content Area - Using grow to fill available space */}
+          <div className="grow overflow-y-auto app-scrollbar bg-gray-200 dark:bg-gray-800">
+            <ErrorBoundary name="AppContent">
+              <SenderErrorIndicator />
+              <ErrorBoundary key={currentPage} name={`Page:${currentPage}`}>
+                <AppPageRouter currentPage={currentPage} />
+              </ErrorBoundary>
             </ErrorBoundary>
-          </ErrorBoundary>
-        </div>
+          </div>
 
-        {/* Status Bar - Positioned at the bottom of the flex container */}
-        <StatusBar />
+          {/* Status Bar - Positioned at the bottom of the flex container */}
+          <StatusBar />
+        </div>
       </div>
-      <ToastContainer toasts={toasts} onDismiss={hideToast} />
-      <ConfirmModalHost />
+      <MasterOutputSidebar />
+      <NoticesPermissionDialog />
     </div>
   )
 }

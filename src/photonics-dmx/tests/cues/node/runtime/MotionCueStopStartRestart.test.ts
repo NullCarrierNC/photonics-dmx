@@ -1,8 +1,4 @@
-/**
- * Motion cues with cue-scoped variables must include cue-started so YARG
- * resetCueLevelVariables runs after onStop; audio relies on the same graph pattern.
- */
-import { beforeEach, describe, expect, it, jest } from '@jest/globals'
+import { beforeEach, describe, expect, it } from '@jest/globals'
 
 import { NodeCueCompiler } from '../../../../cues/node/compiler/NodeCueCompiler'
 import { monotonicNowMs } from '../../../../../shared/time'
@@ -22,6 +18,10 @@ import type { CueData } from '../../../../cues/types/cueTypes'
 import type { AudioCueData } from '../../../../cues/types/audioCueTypes'
 import { DEFAULT_AUDIO_CONFIG } from '../../../../listeners/Audio/AudioConfig'
 import type { AudioEventNodeUnion } from '../../../../cues/types/nodeCueTypes'
+import {
+  fakeLightingController,
+  type FakeLightingController,
+} from '../../../helpers/fakeLightingController'
 
 function minimalYargCueData(overrides?: Partial<CueData>): CueData {
   return {
@@ -139,42 +139,24 @@ function yargMotionWithoutCueStarted(): NetMotionNodeCueDefinition {
 
 describe('MotionNodeCue stop/start variable lifecycle', () => {
   let lightManager: DmxLightManager
-  let sequencer: ILightingController
+  let sequencer: FakeLightingController
 
   beforeEach(() => {
     const config = createMockLightingConfig()
     lightManager = new DmxLightManager(config)
-    sequencer = {
-      addEffect: jest.fn(),
-      setEffect: jest.fn(),
-      removeEffect: jest.fn(),
-      removeAllEffects: jest.fn(),
-      removeEffectByLayer: jest.fn(),
-      addEffectUnblockedName: jest.fn(),
-      setEffectUnblockedName: jest.fn(),
-      cancelPanTiltClear: jest.fn(),
-      addMotionPattern: jest.fn(),
-      removeMotionPattern: jest.fn(),
-      getMotionPattern: jest.fn(),
-      updateMotionPatternConfig: jest.fn(),
-      onBeat: jest.fn(),
-    } as unknown as ILightingController
+    sequencer = fakeLightingController()
   })
 
-  it('second activation after onStop does not reach motion-pattern when cue-started is missing (tick uninitialized)', () => {
-    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      const compiled = NodeCueCompiler.compileCue(yargMotionWithoutCueStarted(), 'yarg')
-      const cue = new MotionNodeCue('g1', compiled)
-      const data = minimalYargCueData()
-      cue.execute(data, sequencer, lightManager)
-      expect(sequencer.addMotionPattern).toHaveBeenCalledTimes(1)
-      cue.onStop()
-      cue.execute(data, sequencer, lightManager)
-      expect(sequencer.addMotionPattern).toHaveBeenCalledTimes(1)
-    } finally {
-      errSpy.mockRestore()
-    }
+  it('second activation after onStop starts tick from its initial value when cue-started is missing', () => {
+    const compiled = NodeCueCompiler.compileCue(yargMotionWithoutCueStarted(), 'yarg')
+    const cue = new MotionNodeCue('g1', compiled)
+    const data = minimalYargCueData()
+    cue.execute(data, sequencer, lightManager)
+    cue.onStopEveryRig()
+    cue.execute(data, sequencer, lightManager)
+    const calls = sequencer.addMotionPattern.mock.calls
+    expect(calls).toHaveLength(2)
+    expect(calls[1][1].speedHz).toBe(calls[0][1].speedHz)
   })
 
   it('second activation after onStop runs motion-pattern when cue-started re-inits tick', () => {
@@ -183,7 +165,7 @@ describe('MotionNodeCue stop/start variable lifecycle', () => {
     const data = minimalYargCueData()
     cue.execute(data, sequencer, lightManager)
     expect(sequencer.addMotionPattern).toHaveBeenCalledTimes(1)
-    cue.onStop()
+    cue.onStopEveryRig()
     cue.execute(data, sequencer, lightManager)
     expect(sequencer.addMotionPattern).toHaveBeenCalledTimes(2)
   })
@@ -249,21 +231,7 @@ describe('AudioMotionNodeCue stop/start variable lifecycle', () => {
   beforeEach(() => {
     const config = createMockLightingConfig()
     lightManager = new DmxLightManager(config)
-    sequencer = {
-      addEffect: jest.fn(),
-      setEffect: jest.fn(),
-      removeEffect: jest.fn(),
-      removeAllEffects: jest.fn(),
-      removeEffectByLayer: jest.fn(),
-      addEffectUnblockedName: jest.fn(),
-      setEffectUnblockedName: jest.fn(),
-      cancelPanTiltClear: jest.fn(),
-      addMotionPattern: jest.fn(),
-      removeMotionPattern: jest.fn(),
-      getMotionPattern: jest.fn(),
-      updateMotionPatternConfig: jest.fn(),
-      onBeat: jest.fn(),
-    } as unknown as ILightingController
+    sequencer = fakeLightingController()
   })
 
   it('second activation after onStop runs cue-started then cue-called (motion-pattern twice)', async () => {
@@ -287,7 +255,7 @@ describe('AudioMotionNodeCue stop/start variable lifecycle', () => {
     }
     await cue.execute(data, sequencer, lightManager)
     expect(sequencer.addMotionPattern).toHaveBeenCalledTimes(1)
-    cue.onStop()
+    cue.onStopEveryRig()
     await cue.execute(data, sequencer, lightManager)
     expect(sequencer.addMotionPattern).toHaveBeenCalledTimes(2)
   })

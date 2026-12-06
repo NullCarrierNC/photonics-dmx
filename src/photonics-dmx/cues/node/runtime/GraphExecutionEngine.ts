@@ -10,18 +10,34 @@ import type { CompiledNetCue } from '../compiler/NodeCueCompiler'
 import type { BaseEventNode } from '../../types/nodeCueTypes'
 import type { VariableDefinition } from '../../types/nodeCueTypes'
 import type { VariableValue } from './executionTypes'
-import type { NodeRuntimeCallbacks } from './executionTypes'
+import type { NodeCueDebugSwitch, NodeRuntimeCallbacks } from './executionTypes'
 import { NodeExecutionEngine } from './NodeExecutionEngine'
 import { EffectRegistry } from './EffectRegistry'
 import { createExecutionStateMachineLifecycle } from './executionStateMachineLifecycle'
 import type { GraphExecutionPolicy } from './GraphExecutionPolicy'
 import type { ExecutionParameters } from './GraphExecutionPolicy'
 import type { RuntimeBroadcaster } from '../../../runtime/broadcaster'
+import { monotonicNowMs } from '../../../../shared/time'
+import { createLogger } from '../../../../shared/logger'
+import { describeHeldLifecycleRun, reportsExpiredRun } from './heldRunReport'
+import type { UnknownValueWarnings } from './valueResolver'
+
+const log = createLogger('GraphExecutionEngine')
+
+/**
+ * How long a cue-started or cue-called run may hold the lifecycle slot while frames wait behind it.
+ * Past this a run is taken to be waiting on something that will not come (a beat in a menu, a delay
+ * of days) and is cancelled so the newest frame can run. Musical waits of a few measures fit well
+ * inside it.
+ */
+export const LIFECYCLE_RUN_EXPIRY_MS = 30_000
 
 /** Session interface: variable stores and initial-clear policy. */
 export interface IGraphExecutionSession {
   getCueLevelVarStore(): Map<string, VariableValue>
   getGroupLevelVarStore(): Map<string, VariableValue>
+  /** The store every cue group on the sequencer shares. Without it the engine keeps its own. */
+  getCrossGroupVarStore?(): Map<string, VariableValue>
   consumeInitialClearPolicy(): boolean
   /** For cue: has cue-started already fired this activation (so we don't re-run cue-started). */
   hasCueStartedFired?(): boolean
@@ -51,6 +67,8 @@ export class GraphExecutionEngine {
   private readonly runtimeBroadcaster: RuntimeBroadcaster
   private effectRegistry?: EffectRegistry
   private compiledCue?: CompiledNetCue
+  private debug?: NodeCueDebugSwitch
+  private unknownValues?: UnknownValueWarnings
   private readonly cueId: string
   private nodeEngine: NodeExecutionEngine | null = null
   /** Per-context state-machine tracking (cue graph only, when delegating to nodeEngine). */
@@ -64,6 +82,10 @@ export class GraphExecutionEngine {
    * the newest frame and the frames in between are dropped.
    */
   private pendingParameters: ExecutionParameters | null = null
+  /** When the lifecycle run holding the slot started, on the monotonic clock. */
+  private lifecycleRunStartedAt = 0
+  /** Tells the node engine the lifecycle run that replaced an expired one has ended. */
+  private onReplacingRunEnd?: () => void
 
   private get compiled(): CompiledNetCue {
     if (!this.compiledCue) {
@@ -74,7 +96,8 @@ export class GraphExecutionEngine {
 
   /**
    * Create engine for a cue graph (YARG or motion node cues).
-   * Effect registry required for effect-raiser nodes.
+   * Effect registry required for effect-raiser nodes. A loaded cue passes its unknown-value
+   * warnings, so each of its activations reports under the one cue.
    */
   static forCue(
     compiledCue: CompiledNetCue,
@@ -87,6 +110,8 @@ export class GraphExecutionEngine {
     effectRegistry: EffectRegistry,
     variableDefinitions: VariableDefinition[],
     callbacks?: NodeRuntimeCallbacks,
+    debug?: NodeCueDebugSwitch,
+    unknownValues?: UnknownValueWarnings,
   ): GraphExecutionEngine {
     const engine = new GraphExecutionEngine(
       policy,
@@ -100,6 +125,8 @@ export class GraphExecutionEngine {
     )
     engine.compiledCue = compiledCue
     engine.effectRegistry = effectRegistry
+    engine.debug = debug
+    engine.unknownValues = unknownValues
     return engine
   }
 
@@ -141,8 +168,12 @@ export class GraphExecutionEngine {
       {
         runtimeCallbacks: this.callbacks,
         consumeInitialClearPolicy: () => this.session.consumeInitialClearPolicy(),
+        overlay: this.policy.overlay,
         onContextLifecycle: this.esmLifecycle.onContextLifecycle,
         revisitPolicy: this.policy.revisitPolicy,
+        debug: this.debug,
+        unknownValues: this.unknownValues,
+        crossGroupVarStore: this.session.getCrossGroupVarStore?.(),
       },
     )
     return this.nodeEngine
@@ -153,7 +184,8 @@ export class GraphExecutionEngine {
    * Caller must pass entryContext.hasCueStartedFired from session when policy uses queuing.
    *
    * Non-lifecycle entry events (beat, measure, instrument notes, etc.) dispatch immediately so
-   * they are not dropped while a cue-started/cue-called chain is blocking.
+   * they are not dropped while a cue-started/cue-called chain is blocking. On the tick that starts
+   * the cue the lifecycle chains go first, so an event chain reads what cue-started set up.
    */
   startCueRun(
     parameters: ExecutionParameters,
@@ -164,12 +196,17 @@ export class GraphExecutionEngine {
     const { cueStartedNodes, cueCalledNodes, nonLifecycleNodes } =
       this.splitLifecycleEntryNodes(entryNodes)
     const hasCueEvent = cueStartedNodes.length > 0 || cueCalledNodes.length > 0
-    const lifecycleWouldQueue = this.policy.queuing && hasCueEvent && this.isExecutingCueStarted
-    if (!lifecycleWouldQueue) {
-      this.applyActivationSetup(cueStartedNodes, cueCalledNodes)
+    const dispatch = (): void => {
+      const lifecycleWouldQueue = this.policy.queuing && hasCueEvent && this.isExecutingCueStarted
+      if (!lifecycleWouldQueue) {
+        this.applyActivationSetup(cueStartedNodes, cueCalledNodes)
+      }
+      const startsCue = cueStartedNodes.length > 0 && !lifecycleWouldQueue
+      if (startsCue) this.dispatchLifecycleEvents(cueStartedNodes, cueCalledNodes, parameters)
+      this.dispatchNonLifecycleEvents(nonLifecycleNodes, parameters)
+      if (!startsCue) this.dispatchLifecycleEvents(cueStartedNodes, cueCalledNodes, parameters)
     }
-    this.dispatchNonLifecycleEvents(nonLifecycleNodes, parameters)
-    this.dispatchLifecycleEvents(cueStartedNodes, cueCalledNodes, parameters)
+    if (!hasCueEvent || !this.expireStuckLifecycleRun(dispatch)) dispatch()
   }
 
   private splitLifecycleEntryNodes(entryNodes: BaseEventNode[]): {
@@ -244,6 +281,7 @@ export class GraphExecutionEngine {
 
     if (hasCueEvent) {
       this.isExecutingCueStarted = true
+      this.lifecycleRunStartedAt = monotonicNowMs()
     }
 
     const params = parameters as CueData
@@ -313,8 +351,40 @@ export class GraphExecutionEngine {
     }
   }
 
+  /**
+   * Restart a lifecycle run that has held the slot past {@link LIFECYCLE_RUN_EXPIRY_MS} with the
+   * arriving frame, which `dispatch` starts, and report whether it did. An effect the stuck run
+   * waits on is taken over by the new run when it submits it again, and removed once the new run
+   * ends without it. The frame waiting behind the stuck run is dropped.
+   */
+  private expireStuckLifecycleRun(dispatch: () => void): boolean {
+    const engine = this.nodeEngine
+    if (!this.isExecutingCueStarted || !engine) return false
+    const heldMs = monotonicNowMs() - this.lifecycleRunStartedAt
+    if (heldMs < LIFECYCLE_RUN_EXPIRY_MS) return false
+    if (reportsExpiredRun(this.compiled)) {
+      log.warn(
+        describeHeldLifecycleRun(this.compiled, this.cueId, heldMs, engine.getExecutionState()),
+      )
+    }
+    const { cueStartedNodes, cueCalledNodes } = this.splitLifecycleEntryNodes([
+      ...this.compiled.eventMap.values(),
+    ])
+    const eventIds = [...cueStartedNodes, ...cueCalledNodes].map((event) => event.id)
+    engine.restartEventRuns(eventIds, (runEnded) => {
+      this.onReplacingRunEnd = runEnded
+      this.isExecutingCueStarted = false
+      this.pendingParameters = null
+      dispatch()
+    })
+    return true
+  }
+
   private onCueEventComplete(): void {
     this.isExecutingCueStarted = false
+    const runEnded = this.onReplacingRunEnd
+    this.onReplacingRunEnd = undefined
+    runEnded?.()
     if (this.pendingParameters) {
       const next = this.pendingParameters
       this.pendingParameters = null
@@ -332,12 +402,23 @@ export class GraphExecutionEngine {
    * @param skipEffectRemoval When true, leave effects on sequencer (e.g. primary cue stop).
    */
   cancelAll(skipEffectRemoval = false): void {
-    this.pendingParameters = null
-    this.isExecutingCueStarted = false
-    this.esmLifecycle.cancelAll()
+    this.cancelLifecycleRuns()
     if (this.nodeEngine) {
       this.nodeEngine.cancelAll(skipEffectRemoval)
     }
+  }
+
+  /** Cancel as {@link cancelAll} leaving effects up does, and return what that leaves showing. */
+  cancelLeavingLook(): { effects: Map<string, number>; motionPatterns: string[] } {
+    this.cancelLifecycleRuns()
+    return this.nodeEngine?.cancelLeavingLook() ?? { effects: new Map(), motionPatterns: [] }
+  }
+
+  private cancelLifecycleRuns(): void {
+    this.pendingParameters = null
+    this.isExecutingCueStarted = false
+    this.onReplacingRunEnd = undefined
+    this.esmLifecycle.cancelAll()
   }
 
   hasActiveContexts(): boolean {

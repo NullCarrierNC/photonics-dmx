@@ -45,15 +45,15 @@ describe('validateAudioLightingData', () => {
     const r = validateAudioLightingData({
       ...validFrame,
       spectralCentroid: 0.4,
-      melBands: [0.1, 0.2],
+      chromagram: [0.1, 0.2],
     })
     expect(r.ok).toBe(true)
   })
 
-  it('rejects invalid melBands element', () => {
+  it('rejects invalid chromagram element', () => {
     const r = validateAudioLightingData({
       ...validFrame,
-      melBands: [0.1, NaN],
+      chromagram: [0.1, NaN],
     })
     expect(r.ok).toBe(false)
   })
@@ -65,11 +65,10 @@ describe('validateAudioLightingData', () => {
     if (!r.ok) expect(r.error).toMatch(/rawFrequencyData length/)
   })
 
-  it('rejects oversized melBands arrays', () => {
-    const huge = new Array(257).fill(0)
-    const r = validateAudioLightingData({ ...validFrame, melBands: huge })
-    expect(r.ok).toBe(false)
-    if (!r.ok) expect(r.error).toMatch(/melBands length/)
+  it('leaves mel bands out of the frame it accepts', () => {
+    const r = validateAudioLightingData({ ...validFrame, melBands: [0.1, 0.2] })
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.value).not.toHaveProperty('melBands')
   })
 
   it('rejects oversized chromagram arrays', () => {

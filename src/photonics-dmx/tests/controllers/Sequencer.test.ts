@@ -1,237 +1,174 @@
-/*
- * Sequencer Test Suite
- *
- * This suite tests the functionality of the Sequencer class, which serves
- * as a facade for the lighting system components.
- *
- * Tests verify that the Sequencer correctly:
- * - Delegates to appropriate controllers
- * - Manages effects through the proper channels
- * - Handles events and system operations as expected
- */
-
-import '@jest/globals'
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
+import { performance } from 'perf_hooks'
 import { Sequencer } from '../../controllers/sequencer/Sequencer'
 import { LightTransitionController } from '../../controllers/sequencer/LightTransitionController'
-import { Clock } from '../../controllers/sequencer/Clock'
-import { Effect, RGBIO, TrackedLight } from '../../types'
-import { createMockTrackedLight, createMockRGBIP } from '../helpers/testFixtures'
-import { afterEach, beforeEach, describe, jest, it, expect } from '@jest/globals'
+import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
+import { getEffectSingleColor } from '../../effects/effectSingleColor'
+import { EasingType } from '../../easing'
+import type { RGBIO, TrackedLight, WaitCondition } from '../../types'
+import {
+  ManualTestClock,
+  createSequencerHarness,
+  type SequencerHarness,
+} from '../helpers/sequencerHarness'
+import { createMockTrackedLight } from '../helpers/testFixtures'
+import { OutputPacing } from '../../controllers/outputPacing'
 
-// Mock all dependencies that Sequencer relies on
-jest.mock('../../controllers/sequencer/LightTransitionController')
-jest.mock('../../controllers/sequencer/EffectTransformer')
-jest.mock('../../controllers/sequencer/LayerManager')
-jest.mock('../../controllers/sequencer/TransitionEngine')
-jest.mock('../../controllers/sequencer/SystemEffectsController')
-jest.mock('../../controllers/sequencer/EffectManager')
-jest.mock('../../controllers/sequencer/SongEventHandler')
-jest.mock('../../controllers/sequencer/DebugMonitor')
-jest.mock('../../controllers/sequencer/Clock')
+const colour = (red: number, green: number, blue: number): RGBIO => ({
+  red,
+  green,
+  blue,
+  intensity: 255,
+  opacity: 1,
+  blendMode: 'replace',
+})
+
+const RED = colour(255, 0, 0)
+const BLUE = colour(0, 0, 255)
+const GREEN = colour(0, 255, 0)
+
+const rgbOf = (state: RGBIO | null) => ({
+  red: state?.red ?? 0,
+  green: state?.green ?? 0,
+  blue: state?.blue ?? 0,
+})
 
 describe('Sequencer', () => {
-  let lightTransitionController: jest.Mocked<LightTransitionController>
-  let clock: jest.Mocked<Clock>
-  let sequencer: Sequencer
+  let harness: SequencerHarness
+  let front: TrackedLight[]
 
   beforeEach(() => {
-    jest.useFakeTimers()
-
-    // Create mock for LightTransitionController
-    lightTransitionController = {
-      setTransition: jest.fn(),
-      removeTransitionsByLayer: jest.fn(),
-      removeLightLayer: jest.fn(),
-      getFinalLightState: jest.fn(),
-      advanceFrame: jest.fn(),
-    } as unknown as jest.Mocked<LightTransitionController>
-
-    // Create mock for Clock
-    clock = {
-      onTick: jest.fn(),
-      offTick: jest.fn(),
-      start: jest.fn(),
-      stop: jest.fn(),
-      getCurrentTime: jest.fn().mockReturnValue(0),
-      getTickCount: jest.fn().mockReturnValue(0),
-      isRunning: jest.fn().mockReturnValue(false),
-    } as unknown as jest.Mocked<Clock>
-
-    // Create Sequencer with mocked LightTransitionController and Clock
-    sequencer = new Sequencer(lightTransitionController, clock)
+    harness = createSequencerHarness({ frontCount: 2, backCount: 0 })
+    front = harness.lightManager.getLights(['front'], 'all')
   })
 
-  afterEach(() => {
-    jest.clearAllTimers()
-    jest.useRealTimers()
-    jest.clearAllMocks()
-  })
+  afterEach(() => harness.cleanup())
+
+  const look = (
+    lights: TrackedLight[],
+    color: RGBIO,
+    layer: number,
+    duration = 0,
+    waitFor: WaitCondition = 'none',
+  ) => getEffectSingleColor({ color, duration, lights, layer, waitFor, easing: EasingType.LINEAR })
 
   describe('addEffect', () => {
-    it('should delegate to EffectManager.addEffect', () => {
-      // Setup spy on internal EffectManager
-      const addEffectSpy = jest.spyOn((sequencer as any).effectManager, 'addEffect')
+    it('fades a light to the effect colour over its duration', () => {
+      harness.sequencer.addEffect('fade-red', look([front[0]], RED, 0, 100))
 
-      // Create test data
-      const effectName = 'test-effect'
-      const effect: Effect = {
-        id: 'test-id',
-        description: 'Test effect',
-        transitions: [
-          {
-            lights: [createMockTrackedLight()],
-            layer: 1,
-            waitForCondition: 'none',
-            waitForTime: 0,
-            transform: {
-              color: createMockRGBIP(),
-              easing: 'linear',
-              duration: 1000,
-            },
-            waitUntilCondition: 'none',
-            waitUntilTime: 0,
-          },
-        ],
-      }
+      harness.advanceBy(50)
+      const halfway = harness.getLightState(front[0].id)?.red ?? 0
+      expect(halfway).toBeGreaterThan(0)
+      expect(halfway).toBeLessThan(255)
 
-      const isPersistent = true
+      harness.advanceBy(60)
+      expect(rgbOf(harness.getLightState(front[0].id))).toEqual({ red: 255, green: 0, blue: 0 })
+    })
 
-      // Call the method
-      sequencer.addEffect(effectName, effect, isPersistent)
+    it('leaves the effects on other lights and layers running', () => {
+      harness.sequencer.addEffect('red', look([front[0]], RED, 0), true)
+      harness.sequencer.addEffect('blue', look([front[1]], BLUE, 1), true)
+      harness.advanceBy(20)
 
-      // Verify the delegation
-      expect(addEffectSpy).toHaveBeenCalledWith(effectName, effect, isPersistent)
+      expect(rgbOf(harness.getLightState(front[0].id))).toEqual({ red: 255, green: 0, blue: 0 })
+      expect(rgbOf(harness.getLightState(front[1].id))).toEqual({ red: 0, green: 0, blue: 255 })
     })
   })
 
   describe('setEffect', () => {
-    it('should delegate to EffectManager.setEffect', async () => {
-      // Setup spy on internal EffectManager
-      const setEffectSpy = jest
-        .spyOn((sequencer as any).effectManager, 'setEffect')
-        .mockResolvedValue(undefined)
+    it('clears every running effect before starting its own', () => {
+      harness.sequencer.addEffect('red', look([front[0]], RED, 0), true)
+      harness.sequencer.addEffect('blue', look([front[1]], BLUE, 1), true)
+      harness.advanceBy(20)
 
-      // Create test data
-      const effectName = 'test-effect'
-      const effect: Effect = {
-        id: 'test-id',
-        description: 'Test effect',
-        transitions: [],
-      }
+      harness.sequencer.setEffect('green', look([front[0]], GREEN, 0), true)
+      harness.advanceBy(20)
 
-      const isPersistent = true
-
-      // Call the method
-      sequencer.setEffect(effectName, effect, isPersistent)
-
-      // Verify the delegation
-      expect(setEffectSpy).toHaveBeenCalledWith(effectName, effect, isPersistent)
+      expect(rgbOf(harness.getLightState(front[0].id))).toEqual({ red: 0, green: 255, blue: 0 })
+      expect(harness.sequencer.getActiveEffectsForLight(front[1].id).size).toBe(0)
     })
   })
 
   describe('setState', () => {
-    it('should delegate to EffectManager.setState', () => {
-      // Setup spy on internal EffectManager
-      const setStateSpy = jest.spyOn((sequencer as any).effectManager, 'setState')
+    it('brings the lights to the colour once the time has run', () => {
+      harness.sequencer.setState(front, BLUE, 100)
+      harness.advanceBy(120)
 
-      // Create test data
-      const lights: TrackedLight[] = [createMockTrackedLight()]
-      const color: RGBIO = createMockRGBIP()
-      const time = 1000
-
-      // Call the method
-      sequencer.setState(lights, color, time)
-
-      // Verify the delegation
-      expect(setStateSpy).toHaveBeenCalledWith(lights, color, time)
+      for (const light of front) {
+        expect(rgbOf(harness.getLightState(light.id))).toEqual({ red: 0, green: 0, blue: 255 })
+      }
     })
   })
 
-  describe('blackout', () => {
-    it('should delegate to SystemEffectsController.blackout', async () => {
-      // Setup spy on internal SystemEffectsController
-      const blackoutSpy = jest
-        .spyOn((sequencer as any).systemEffectsController, 'blackout')
-        .mockResolvedValue(undefined)
+  describe('song events', () => {
+    it.each<[WaitCondition, (sequencer: Sequencer) => void]>([
+      ['keyframe', (sequencer) => sequencer.onKeyframe()],
+      ['keyframe-next', (sequencer) => sequencer.onKeyframeNext()],
+      ['keyframe-previous', (sequencer) => sequencer.onKeyframePrevious()],
+      ['keyframe-first', (sequencer) => sequencer.onKeyframeFirst()],
+    ])('holds a %s-gated transition until that event arrives', (condition, fire) => {
+      harness.sequencer.addEffect('gated', look([front[0]], RED, 0, 0, condition))
+      harness.advanceBy(20)
+      expect(harness.getLightState(front[0].id)?.red ?? 0).toBe(0)
 
-      // Create test data
-      const duration = 1000
-
-      // Call the method
-      sequencer.blackout(duration)
-
-      // Verify the delegation
-      expect(blackoutSpy).toHaveBeenCalledWith(duration)
+      fire(harness.sequencer)
+      harness.advanceBy(20)
+      expect(rgbOf(harness.getLightState(front[0].id))).toEqual({ red: 255, green: 0, blue: 0 })
     })
   })
 
   describe('cancelBlackout', () => {
-    it('should delegate to SystemEffectsController.cancelBlackout', () => {
-      // Setup spy on internal SystemEffectsController
-      const cancelBlackoutSpy = jest.spyOn(
-        (sequencer as any).systemEffectsController,
-        'cancelBlackout',
-      )
+    it('lets a look submitted after the cancel light the rig', () => {
+      void harness.sequencer.blackout(1000)
+      harness.advanceBy(20)
+      harness.sequencer.cancelBlackout()
+      expect(harness.sequencer.isBlackoutActive()).toBe(false)
 
-      // Call the method
-      sequencer.cancelBlackout()
-
-      // Verify the delegation
-      expect(cancelBlackoutSpy).toHaveBeenCalled()
-    })
-  })
-
-  describe('onBeat', () => {
-    it('should delegate to SongEventHandler.onBeat', () => {
-      // Setup spy on internal SongEventHandler
-      const onBeatSpy = jest.spyOn((sequencer as any).eventHandler, 'onBeat')
-
-      // Call the method
-      sequencer.onBeat()
-
-      // Verify the delegation
-      expect(onBeatSpy).toHaveBeenCalled()
-    })
-  })
-
-  describe('onMeasure', () => {
-    it('should delegate to SongEventHandler.onMeasure', () => {
-      // Setup spy on internal SongEventHandler
-      const onMeasureSpy = jest.spyOn((sequencer as any).eventHandler, 'onMeasure')
-
-      // Call the method
-      sequencer.onMeasure()
-
-      // Verify the delegation
-      expect(onMeasureSpy).toHaveBeenCalled()
-    })
-  })
-
-  describe('onKeyframe', () => {
-    it('should delegate to SongEventHandler.onKeyframe', () => {
-      // Setup spy on internal SongEventHandler
-      const onKeyframeSpy = jest.spyOn((sequencer as any).eventHandler, 'onKeyframe')
-
-      // Call the method
-      sequencer.onKeyframe()
-
-      // Verify the delegation
-      expect(onKeyframeSpy).toHaveBeenCalled()
+      harness.sequencer.addEffect('red', look(front, RED, 0), true)
+      harness.advanceBy(20)
+      for (const light of front) {
+        expect(rgbOf(harness.getLightState(light.id))).toEqual({ red: 255, green: 0, blue: 0 })
+      }
     })
   })
 
   describe('shutdown', () => {
-    it('unregisters its tick callback without stopping the externally-owned clock', () => {
-      const clock = (sequencer as any).clock
-      const clockStopSpy = jest.spyOn(clock, 'stop')
-      const offTickSpy = jest.spyOn(clock, 'offTick')
+    it('removes its effects and leaves the clock it shares, which keeps driving the other sequencer', () => {
+      const clock = new ManualTestClock()
+      const nowSpy = jest
+        .spyOn(performance, 'now')
+        .mockImplementation(() => clock.getCurrentTimeMs())
+      const stoppedState = new LightStateManager()
+      const runningState = new LightStateManager()
+      const stopped = new Sequencer(
+        new LightTransitionController(stoppedState),
+        clock,
+        '',
+        new OutputPacing(),
+      )
+      const running = new Sequencer(
+        new LightTransitionController(runningState),
+        clock,
+        '',
+        new OutputPacing(),
+      )
+      const light = createMockTrackedLight({ id: 'shared-clock-light' })
+      try {
+        stopped.addEffect('fade', look([light], RED, 0, 200))
+        running.addEffect('fade', look([light], RED, 0, 200))
+        clock.tick(100)
+        expect(stoppedState.getLightState(light.id)?.red ?? 0).toBeGreaterThan(0)
 
-      sequencer.shutdown()
+        stopped.shutdown()
+        stopped.addEffect('after-shutdown', look([light], BLUE, 0))
+        clock.tick(150)
 
-      // Clock is owned by whoever constructed it (so multiple sequencers can share one tick
-      // source); sequencer shutdown only removes its own subscription.
-      expect(clockStopSpy).not.toHaveBeenCalled()
-      expect(offTickSpy).toHaveBeenCalled()
+        expect(rgbOf(stoppedState.getLightState(light.id))).toEqual({ red: 0, green: 0, blue: 0 })
+        expect(runningState.getLightState(light.id)?.red).toBe(255)
+      } finally {
+        running.shutdown()
+        nowSpy.mockRestore()
+      }
     })
   })
 })

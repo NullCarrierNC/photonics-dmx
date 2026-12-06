@@ -18,6 +18,7 @@ import { DmxLightManager } from '../../../controllers/DmxLightManager'
 import { CueData } from '../../../cues/types/cueTypes'
 import { VariableValue } from '../../../cues/node/runtime/executionTypes'
 import { noopRuntimeBroadcaster } from '../../../runtime/broadcaster'
+import { createSequencerHarness } from '../../helpers/sequencerHarness'
 
 describe('Runtime Event System', () => {
   let mockSequencer: ILightingController
@@ -54,20 +55,15 @@ describe('Runtime Event System', () => {
   beforeEach(() => {
     mockSequencer = {
       addEffect: jest.fn(),
-      addEffectWithCallback: jest.fn((_name, _effect, callback) => {
-        // Simulate immediate completion for testing
-        setTimeout(() => callback(), 0)
-      }),
       removeEffectCallback: jest.fn(),
       setEffect: jest.fn(),
-      setEffectWithCallback: jest.fn((_name, _effect, callback) => {
-        setTimeout(() => callback(), 0)
-      }),
       addEffectUnblockedNameWithCallback: jest.fn((_name, _effect, callback) => {
         setTimeout(() => callback(), 0)
+        return true
       }),
       setEffectUnblockedNameWithCallback: jest.fn((_name, _effect, callback) => {
         setTimeout(() => callback(), 0)
+        return true
       }),
       removeEffect: jest.fn(),
       removeAllEffects: jest.fn(),
@@ -86,8 +82,6 @@ describe('Runtime Event System', () => {
       onKeysNote: jest.fn(),
       blackout: jest.fn(),
       cancelBlackout: jest.fn(),
-      enableDebug: jest.fn(),
-      debugLightLayers: jest.fn(),
       shutdown: jest.fn(),
     } as any
 
@@ -745,7 +739,7 @@ describe('Runtime Event System', () => {
       expect(mockSequencer.addEffect).toHaveBeenCalledTimes(1)
     })
 
-    it('LightingNodeCue (Primary): first execute uses setEffect, second uses addEffect, after onStop first again uses setEffect', async () => {
+    it('LightingNodeCue (Primary): first execute uses setEffect, second uses addEffect, after onStop first again uses setEffect', () => {
       const cueStartedEvent: NetEventNode = {
         id: 'e-start',
         type: 'event',
@@ -797,24 +791,24 @@ describe('Runtime Event System', () => {
       const cue = new LightingNodeCue('group1', compiled)
       const cueData = createCueData()
 
-      await cue.execute(cueData, mockSequencer, mockLightManager)
+      cue.execute(cueData, mockSequencer, mockLightManager)
       expect(mockSequencer.setEffectUnblockedName).toHaveBeenCalledTimes(1)
       expect(mockSequencer.removeAllEffects).not.toHaveBeenCalled()
       const addEffectAfterFirst = (mockSequencer.addEffect as jest.Mock).mock.calls.length
       expect(addEffectAfterFirst).toBeGreaterThanOrEqual(0)
 
-      await cue.execute(cueData, mockSequencer, mockLightManager)
+      cue.execute(cueData, mockSequencer, mockLightManager)
       expect(mockSequencer.setEffectUnblockedName).toHaveBeenCalledTimes(1)
       expect((mockSequencer.addEffect as jest.Mock).mock.calls.length).toBeGreaterThan(
         addEffectAfterFirst,
       )
 
-      cue.onStop()
-      await cue.execute(cueData, mockSequencer, mockLightManager)
+      cue.onStopEveryRig()
+      cue.execute(cueData, mockSequencer, mockLightManager)
       expect(mockSequencer.setEffectUnblockedName).toHaveBeenCalledTimes(2)
     })
 
-    it('LightingNodeCue onStop does not remove effects from sequencer so lights stay lit during cue transition', async () => {
+    it('LightingNodeCue onStop does not remove effects from sequencer so lights stay lit during cue transition', () => {
       const cueStartedEvent: NetEventNode = {
         id: 'e-start',
         type: 'event',
@@ -858,16 +852,69 @@ describe('Runtime Event System', () => {
       const cue = new LightingNodeCue('group1', compiled)
       const cueData = createCueData()
 
-      await cue.execute(cueData, mockSequencer, mockLightManager)
+      cue.execute(cueData, mockSequencer, mockLightManager)
       expect(mockSequencer.setEffectUnblockedName).toHaveBeenCalled()
 
       const removeEffectCallsBefore = (mockSequencer.removeEffect as jest.Mock).mock.calls.length
-      cue.onStop()
+      cue.onStopEveryRig()
       // Effects must not be removed so the next cue's setEffect can transition from them instead of from black
       expect(mockSequencer.removeEffect).toHaveBeenCalledTimes(removeEffectCallsBefore)
     })
 
-    it('LightingNodeCue (Secondary): execute submits effect via addEffect', async () => {
+    it('the next primary fades in from the look a stopped primary left, on a real sequencer', () => {
+      const h = createSequencerHarness({ frontCount: 2, backCount: 0 })
+      const primary = (id: string, color: string, duration: number): LightingNodeCue => {
+        const start: NetEventNode = { id: `${id}-start`, type: 'event', eventType: 'cue-started' }
+        const action: ActionNode = {
+          id: `${id}-set`,
+          type: 'action',
+          effectType: 'set-color',
+          target: {
+            groups: { source: 'literal', value: 'front' },
+            filter: { source: 'literal', value: 'all' },
+          },
+          color: {
+            name: { source: 'literal', value: color },
+            brightness: { source: 'literal', value: 'high' },
+          },
+          timing: {
+            waitForCondition: { source: 'literal', value: 'none' },
+            waitForTime: { source: 'literal', value: 0 },
+            duration: { source: 'literal', value: duration },
+            waitUntilCondition: { source: 'literal', value: 'none' },
+            waitUntilTime: { source: 'literal', value: 0 },
+          },
+        }
+        const definition: NetNodeCueDefinition = {
+          id,
+          name: id,
+          kind: 'lighting',
+          cueType: 'Intro' as never,
+          style: 'primary',
+          nodes: { events: [start], actions: [action], logic: [] },
+          connections: [{ from: start.id, to: action.id }],
+          layout: { nodePositions: {} },
+        }
+        return new LightingNodeCue('group1', NodeCueCompiler.compileCue(definition, 'yarg'))
+      }
+      try {
+        const red = primary('red-cue', 'red', 0)
+        red.execute(createCueData(), h.sequencer, h.lightManager)
+        h.advanceBy(50)
+        const redLevel = h.getLightState(h.frontLightIds[0])?.red ?? 0
+        red.onStopEveryRig()
+
+        primary('green-cue', 'green', 300).execute(createCueData(), h.sequencer, h.lightManager)
+        h.advanceBy(10)
+
+        expect(redLevel).toBeGreaterThan(0)
+        expect(h.getLightState(h.frontLightIds[0])?.red ?? 0).toBeGreaterThan(redLevel * 0.8)
+      } finally {
+        h.cleanup()
+      }
+    })
+
+    it('LightingNodeCue (Secondary): execute adds its effect without clearing the sequencer', () => {
       const cueStartedEvent: NetEventNode = {
         id: 'e-start',
         type: 'event',
@@ -911,13 +958,13 @@ describe('Runtime Event System', () => {
       const cue = new LightingNodeCue('group1', compiled)
       const cueData = createCueData()
 
-      await cue.execute(cueData, mockSequencer, mockLightManager)
-      const setCalls = (mockSequencer.setEffectUnblockedName as jest.Mock).mock.calls.length
-      const addCalls = (mockSequencer.addEffect as jest.Mock).mock.calls.length
-      expect(setCalls + addCalls).toBeGreaterThanOrEqual(1)
+      cue.execute(cueData, mockSequencer, mockLightManager)
+      expect(mockSequencer.setEffectUnblockedName).not.toHaveBeenCalled()
+      expect(mockSequencer.removeAllEffects).not.toHaveBeenCalled()
+      expect(mockSequencer.addEffect).toHaveBeenCalledTimes(1)
     })
 
-    it('LightingNodeCue (Primary, no cue-started node): first execute uses setEffect', async () => {
+    it('LightingNodeCue (Primary, no cue-started node): first execute uses setEffect', () => {
       const cueCalledEvent: NetEventNode = {
         id: 'e-called',
         type: 'event',
@@ -961,7 +1008,7 @@ describe('Runtime Event System', () => {
       const cue = new LightingNodeCue('group1', compiled)
       const cueData = createCueData()
 
-      await cue.execute(cueData, mockSequencer, mockLightManager)
+      cue.execute(cueData, mockSequencer, mockLightManager)
       expect(mockSequencer.setEffectUnblockedName).toHaveBeenCalledTimes(1)
       expect(mockSequencer.removeAllEffects).not.toHaveBeenCalled()
     })
@@ -972,17 +1019,15 @@ describe('Runtime Event System', () => {
       // Mock that never calls the effect completion callback so the effect engine keeps activeContexts
       const neverCallMockSequencer = {
         ...mockSequencer,
-        addEffectWithCallback: jest.fn(
-          (_name: string, _effect: unknown, _callback: () => void) => {},
-        ),
-        setEffectWithCallback: jest.fn(
-          (_name: string, _effect: unknown, _callback: () => void) => {},
-        ),
         addEffectUnblockedNameWithCallback: jest.fn(
-          (_name: string, _effect: unknown, _callback: () => void) => {},
+          (_name: string, _effect: unknown, _callback: () => void) => {
+            return true
+          },
         ),
         setEffectUnblockedNameWithCallback: jest.fn(
-          (_name: string, _effect: unknown, _callback: () => void) => {},
+          (_name: string, _effect: unknown, _callback: () => void) => {
+            return true
+          },
         ),
       } as any
 

@@ -1,7 +1,8 @@
-import { ConfigFile } from './ConfigFile'
+import { ConfigFile, type ConfigWriteOptions } from './ConfigFile'
 import { PreferencesConfigFile } from './PreferencesConfigFile'
 import type { ConfigCorruptInfo } from './configCorruptTypes'
 import {
+  validateAccessoriesData,
   validateDmxRigsData,
   validateLightingLayoutData,
   validateUserLightsData,
@@ -15,12 +16,26 @@ import {
   DmxRigsConfig,
 } from '../../photonics-dmx/types'
 import {
+  FIXTURE_FILES_SCHEMA_VERSION,
+  loadDmxRigsFixtures,
+  loadLightingLayoutFixtures,
+  loadUserLightsFixtures,
+  stampFixtureFile,
+  stampRigsFixtureSchema,
+} from './fixtureLoading'
+import { assertOwnLightIds } from './rigLightIds'
+import { DEFAULT_ACCESSORIES, loadAccessories, stampAccessoriesFile } from './accessoryLoading'
+import { blackoutShortcutOf } from '../../shared/blackoutShortcut'
+import {
+  ACCESSORIES_SCHEMA_VERSION,
+  type DmxAccessoriesConfig,
+  type DmxAccessory,
+} from '../../photonics-dmx/types/accessories'
+import {
+  CURRENT_RIGS_SCHEMA_VERSION,
   migrateDmxRigsConfig,
-  migrateLightingConfiguration,
-  migrateUserLightsSchema,
 } from '../../photonics-dmx/helpers/lightingConfigMigration'
 import { syncRigsConfigWithUserLights } from '../../photonics-dmx/helpers/rigTemplateSync'
-import equal from 'fast-deep-equal'
 
 import {
   type AudioConfig,
@@ -28,32 +43,30 @@ import {
   DEFAULT_AUDIO_GAME_MODE,
 } from '../../photonics-dmx/listeners/Audio/AudioTypes'
 import { DEFAULT_AUDIO_CONFIG } from '../../photonics-dmx/listeners/Audio'
-import { DEFAULT_PREFERENCES, type AppPreferences } from './configurationDefaults'
-import { type CueDomain, type CueDomainPrefs, mergePartialCueDomains } from './cueDomainTypes'
+import { type AppPreferences } from './configurationDefaults'
 import {
-  applyLegacySenderFlatToNested,
-  hasStraySenderFlatKeys,
-  LEGACY_FLAT_SENDER_PREF_KEYS,
-} from './preferencesMigration'
+  type CueDomain,
+  type CueDomainPrefs,
+  type MotionCueDomain,
+  mergePartialCueDomains,
+} from './cueDomainTypes'
+import { migrateToDmxRigs, type UserLightsConfig } from './startupMigrations'
+import { isPlainObject } from '../../shared/plainObject'
+import { clampClockRateMs } from '../../shared/clockRate'
 import { createLogger } from '../../shared/logger'
 
 const log = createLogger('ConfigurationManager')
 
 export type { AppPreferences } from './configurationDefaults'
 export type { CueDomain, CueDomainPrefs } from './cueDomainTypes'
-
-/**
- * User's lights configuration interface
- */
-export interface UserLightsConfig {
-  lights: DmxFixture[]
-}
+export type { UserLightsConfig } from './startupMigrations'
 
 const DEFAULT_USER_LIGHTS: UserLightsConfig = {
   lights: [],
 }
 
-const DEFAULT_LIGHTING_LAYOUT: LightingConfiguration = {
+/** The layout read when `lightsLayout.json` is missing or will not load, which builds no rig. */
+const NO_LEGACY_LAYOUT: LightingConfiguration = {
   numLights: 0,
   lightLayout: {
     id: 'default-layout',
@@ -67,6 +80,27 @@ const DEFAULT_LIGHTING_LAYOUT: LightingConfiguration = {
 
 const DEFAULT_DMX_RIGS: DmxRigsConfig = {
   rigs: [],
+  schemaVersion: CURRENT_RIGS_SCHEMA_VERSION,
+}
+
+/** The version a stored lights, layout or rigs file holds under `key`, if it carries one. */
+function storedVersion(key: 'schemaVersion' | 'fixtureSchemaVersion') {
+  return (data: unknown): number | undefined => {
+    const stored = isPlainObject(data) ? data[key] : undefined
+    return typeof stored === 'number' ? stored : undefined
+  }
+}
+
+/** Whether `config` holds the rig `id` and has it active. */
+function isActiveIn(config: DmxRigsConfig, id: string): boolean {
+  return config.rigs.some((rig) => rig.id === id && rig.active === true)
+}
+
+/** Whether the active rigs of `a` and `b` differ in which rigs they are or in what they hold. */
+function activeRigsDiffer(a: DmxRigsConfig, b: DmxRigsConfig): boolean {
+  const active = (config: DmxRigsConfig): string =>
+    JSON.stringify(config.rigs.filter((rig) => rig.active === true))
+  return active(a) !== active(b)
 }
 
 /**
@@ -75,15 +109,11 @@ const DEFAULT_DMX_RIGS: DmxRigsConfig = {
 export class ConfigurationManager {
   private preferences: PreferencesConfigFile
   private userLights: ConfigFile<UserLightsConfig>
-  private lightingLayout: ConfigFile<LightingConfiguration>
   private dmxRigs: ConfigFile<DmxRigsConfig>
-  /**
-   * Last DmxRigsConfig getDmxRigs() scheduled to persist. Lets a read storm coalesce identical
-   * heal-writes while the async update() is still in flight (the in-memory config is not updated
-   * until save() resolves). Reset to null by other dmxRigs writers so a real change still persists.
-   */
-  private lastScheduledDmxRigsPersist: DmxRigsConfig | null = null
+  private accessories: ConfigFile<DmxAccessoriesConfig>
   private configCorruptRecovery: ConfigCorruptInfo[] = []
+  private onRecoveryQueued: (() => void) | undefined
+  private onUserLightsChanged: ((lights: DmxFixture[]) => void) | undefined
 
   /** Clears and returns batched config recovery events (for one main → renderer send). */
   public drainConfigCorruptRecovery(): ConfigCorruptInfo[] {
@@ -92,158 +122,111 @@ export class ConfigurationManager {
     return out
   }
 
+  /** Resolves once every settings file has finished the saves queued so far, landed or not. */
+  public async settled(): Promise<void> {
+    const files = [this.preferences, this.userLights, this.dmxRigs, this.accessories]
+    await Promise.all(files.map((file) => file.settled()))
+  }
+
+  /**
+   * Called each time a recovery event is queued after startup, so a running window can collect it.
+   * Startup's own events wait for the window's first collection.
+   */
+  public setRecoveryQueuedListener(listener: () => void): void {
+    this.onRecoveryQueued = listener
+  }
+
+  /** Called with the stored fixture templates each time a write changes them. */
+  public setUserLightsChangedListener(listener: (lights: DmxFixture[]) => void): void {
+    this.onUserLightsChanged = listener
+  }
+
   constructor() {
     const onCorrupt = (info: ConfigCorruptInfo): void => {
       this.configCorruptRecovery.push(info)
+      this.onRecoveryQueued?.()
+    }
+
+    const fixtureFilesVersion = {
+      of: storedVersion('schemaVersion'),
+      readsUpTo: FIXTURE_FILES_SCHEMA_VERSION,
+      stamp: stampFixtureFile,
     }
 
     this.preferences = new PreferencesConfigFile({ onCorruptRecovery: onCorrupt })
     this.userLights = new ConfigFile('lights.json', DEFAULT_USER_LIGHTS, 1, {
       onCorruptRecovery: onCorrupt,
       validate: validateUserLightsData,
-      coerceUnversioned: (raw) => (Array.isArray(raw) ? { lights: raw } : raw) as UserLightsConfig,
+      normalizeLoaded: loadUserLightsFixtures,
+      dataVersions: [fixtureFilesVersion],
     })
-    this.lightingLayout = new ConfigFile('lightsLayout.json', DEFAULT_LIGHTING_LAYOUT, 1, {
-      onCorruptRecovery: onCorrupt,
-      validate: validateLightingLayoutData,
-    })
-    // The ConfigFile envelope version stays at 1; rig migrations run on read through a separate
+    // The ConfigFile envelope version stays at 1, and rig migrations run at load through a separate
     // internal schemaVersion (migrateDmxRigsConfig) because they need the userLights library to
-    // realign each rig against its template, which ConfigFile.applyMigration has no access to.
+    // realign each rig against its template, which ConfigFile.applyMigration has no access to. A
+    // schemaVersion or fixtureSchemaVersion above this build's holds the file as one from a newer
+    // build. A missing file is created by the first rig migration or rig save, so a rig built from
+    // an older layout is the first thing written to it.
     this.dmxRigs = new ConfigFile('dmxRigs.json', DEFAULT_DMX_RIGS, 1, {
       onCorruptRecovery: onCorrupt,
       validate: validateDmxRigsData,
+      normalizeLoaded: (data, reportRepair) =>
+        loadDmxRigsFixtures(data, this.getUserLights(), reportRepair),
+      loadWritesWait: () => this.userLights.isHeld(),
+      dataVersions: [
+        { of: storedVersion('schemaVersion'), readsUpTo: CURRENT_RIGS_SCHEMA_VERSION },
+        {
+          of: storedVersion('fixtureSchemaVersion'),
+          readsUpTo: FIXTURE_FILES_SCHEMA_VERSION,
+          stamp: stampRigsFixtureSchema,
+        },
+      ],
+      writeDefaultsWhenMissing: false,
     })
 
-    // Handle legacy lights format migration
-    this.migrateLegacyLightsFormat()
-    this.migrateUserLightsFixtureSchema()
-    this.migrateLightingLayoutFixtureSchema()
-    this.normalizeStraySenderFlatKeys()
-    this.migrateToDmxRigs()
+    // The layout of a build before rigs is read, never written, and its repairs go unreported.
+    migrateToDmxRigs(
+      this.dmxRigs,
+      () =>
+        new ConfigFile('lightsLayout.json', NO_LEGACY_LAYOUT, 1, {
+          validate: validateLightingLayoutData,
+          normalizeLoaded: loadLightingLayoutFixtures,
+          dataVersions: [fixtureFilesVersion],
+          readOnly: true,
+        }),
+    )
+    this.reconcileDmxRigsAtLoad()
+    // Created by the first save, so an install with no accessories has no file for them.
+    this.accessories = new ConfigFile('accessories.json', DEFAULT_ACCESSORIES, 1, {
+      onCorruptRecovery: onCorrupt,
+      validate: validateAccessoriesData,
+      normalizeLoaded: (data, reportRepair) =>
+        loadAccessories(data, reportRepair, blackoutShortcutOf(this.getAllPreferences())),
+      dataVersions: [
+        {
+          of: storedVersion('schemaVersion'),
+          readsUpTo: ACCESSORIES_SCHEMA_VERSION,
+          stamp: stampAccessoriesFile,
+        },
+      ],
+      writeDefaultsWhenMissing: false,
+    })
   }
 
   /**
-   * One-time fixture-shape migrations for the user-defined fixture library (`MyLights`): the
-   * strobe-channel schema (legacy `rgb/s`/`rgbw/s` onto `channels.strobeChannel` + `strobeValues`,
-   * stray `channels.strobeSpeed` renamed) and the RGBW collapse (`rgbw`/`rgbw/mh` onto `rgb`/`rgb/mh`
-   * with the white channel re-expressed as an extra channel).
+   * Brings rigs up to the current rig schema ({@link migrateDmxRigsConfig}) and aligns their light
+   * snapshots to the MyLights templates ({@link syncRigsConfigWithUserLights}). Runs at load and on
+   * every rig or template write, so reads return the stored rigs as they are.
    */
-  private migrateUserLightsFixtureSchema(): void {
-    const current = this.userLights.get()
-    if (!current || !Array.isArray(current.lights)) {
-      return
-    }
-    const { lights, changed } = migrateUserLightsSchema(current.lights)
-    if (!changed) {
-      return
-    }
-    this.userLights.applyLoadMigration({ ...current, lights })
-    log.info('[Photonics Config] Migrated user lights to the current fixture schema')
+  private reconcileRigs(config: DmxRigsConfig): { config: DmxRigsConfig; changed: boolean } {
+    const migrated = migrateDmxRigsConfig(config, this.getUserLights())
+    const synced = syncRigsConfigWithUserLights(migrated.config, this.getUserLights())
+    return { config: synced.config, changed: migrated.changed || synced.changed }
   }
 
-  /**
-   * Same fixture-shape migrations for the standalone lighting layout. It is still served to the
-   * renderer and seeds the default rig on first run, so it must not keep serving fixture types the
-   * rest of the app no longer knows. The legacy `front-back` rename is deliberately skipped: that
-   * was the rigs' v1 migration, and a layout naming `front-back` today means the current semantic.
-   */
-  private migrateLightingLayoutFixtureSchema(): void {
-    const current = this.lightingLayout.get()
-    if (!current) {
-      return
-    }
-    const { config, changed } = migrateLightingConfiguration(current, { skipLegacyRename: true })
-    if (!changed) {
-      return
-    }
-    this.lightingLayout.applyLoadMigration(config)
-    log.info('[Photonics Config] Migrated lighting layout to the current fixture schema')
-  }
-
-  /**
-   * Migrates legacy lights format (array) to new format ({lights: [...]})
-   */
-  private migrateLegacyLightsFormat(): void {
-    const currentData = this.userLights.get()
-
-    // If already in new format, do nothing
-    if (currentData && Array.isArray(currentData.lights)) {
-      return
-    }
-
-    // If legacy format (just an array), migrate
-    if (Array.isArray(currentData)) {
-      const migratedData: UserLightsConfig = { lights: currentData }
-      this.userLights
-        .update(migratedData)
-        .catch((err) => log.error('[Photonics Config] Failed to persist migrated lights:', err))
-      log.info(`[Photonics Config] Migrated legacy lights format to new format`)
-    }
-  }
-
-  /**
-   * v4+ prefs already nest USB sender config; if `enttecProPort` / `openDmxPort` / `openDmxSpeed`
-   * appear (e.g. manual file edit or pre-v4 stragglers), fold them into `enttecProConfig` and
-   * `openDmxConfig` and persist. Normal migration runs in PreferencesConfigFile v3→v4.
-   */
-  private normalizeStraySenderFlatKeys(): void {
-    const full = { ...this.preferences.get() } as unknown as Record<string, unknown>
-    if (!hasStraySenderFlatKeys(full)) {
-      return
-    }
-
-    const base = { ...this.preferences.get() } as AppPreferences
-    for (const k of LEGACY_FLAT_SENDER_PREF_KEYS) {
-      delete (base as unknown as Record<string, unknown>)[k]
-    }
-    const next = applyLegacySenderFlatToNested(full, base)
-    this.preferences
-      .update(next)
-      .catch((err) => log.error('[Photonics Config] Failed to persist sender key cleanup:', err))
-  }
-
-  /**
-   * Migrates existing lighting layout to a default DMX rig
-   */
-  private migrateToDmxRigs(): void {
-    const currentRigs = this.dmxRigs.get()
-    const rigs = Array.isArray(currentRigs?.rigs) ? currentRigs.rigs : []
-
-    // If rigs already exist, no migration needed
-    if (rigs.length > 0) {
-      return
-    }
-
-    // Check if we have an existing layout to migrate
-    const existingLayout = this.lightingLayout.get() ?? ({} as LightingConfiguration)
-    const safeLayout: LightingConfiguration = {
-      numLights: existingLayout.numLights ?? 0,
-      lightLayout: existingLayout.lightLayout ?? { id: 'default-layout', label: 'Default Layout' },
-      strobeType: existingLayout.strobeType ?? ConfigStrobeType.None,
-      frontLights: Array.isArray(existingLayout.frontLights) ? existingLayout.frontLights : [],
-      backLights: Array.isArray(existingLayout.backLights) ? existingLayout.backLights : [],
-      strobeLights: Array.isArray(existingLayout.strobeLights) ? existingLayout.strobeLights : [],
-    }
-
-    // Only migrate if layout has actual lights configured
-    if (
-      safeLayout.numLights > 0 ||
-      safeLayout.frontLights.length > 0 ||
-      safeLayout.backLights.length > 0 ||
-      safeLayout.strobeLights.length > 0
-    ) {
-      const defaultRig: DmxRig = {
-        id: crypto.randomUUID(),
-        name: 'Default Rig',
-        active: true,
-        config: safeLayout,
-      }
-
-      this.dmxRigs
-        .update({ ...currentRigs, rigs: [defaultRig] })
-        .catch((err) => log.error('[Photonics Config] Failed to persist migrated DMX rigs:', err))
-      log.info('[Photonics Config] Migrated existing layout to default DMX rig')
+  private reconcileDmxRigsAtLoad(): void {
+    const { config, changed } = this.reconcileRigs(this.dmxRigs.get())
+    if (changed) {
+      this.dmxRigs.applyLoadMigration(config)
     }
   }
 
@@ -262,9 +245,9 @@ export class ConfigurationManager {
   async setPreference<K extends keyof AppPreferences>(
     key: K,
     value: AppPreferences[K],
+    options?: ConfigWriteOptions,
   ): Promise<void> {
-    const current = this.preferences.get()
-    await this.preferences.update({ ...current, [key]: value })
+    await this.preferences.mutate((current) => ({ ...current, [key]: value }), options)
   }
 
   /**
@@ -275,42 +258,56 @@ export class ConfigurationManager {
   }
 
   /**
-   * Updates multiple preferences at once
+   * Updates multiple preferences at once. A nested settings object merges into the stored one, so
+   * the fields a partial object leaves out keep their stored values.
    */
-  async updatePreferences(updates: Partial<AppPreferences>): Promise<void> {
-    const currentPrefs = this.preferences.get()
-    let newPrefs: AppPreferences = { ...currentPrefs, ...updates }
-    if (updates.cueDomains) {
-      newPrefs = {
-        ...newPrefs,
-        cueDomains: mergePartialCueDomains(
-          currentPrefs.cueDomains,
-          updates.cueDomains as Partial<Record<CueDomain, Partial<CueDomainPrefs>>>,
-        ),
+  async updatePreferences(
+    updates: Partial<AppPreferences>,
+    options?: ConfigWriteOptions,
+  ): Promise<void> {
+    await this.preferences.mutate((currentPrefs) => {
+      const merged: Record<string, unknown> = { ...currentPrefs }
+      for (const [key, value] of Object.entries(updates)) {
+        const stored = merged[key]
+        merged[key] =
+          isPlainObject(value) && isPlainObject(stored) ? { ...stored, ...value } : value
       }
-    }
-    await this.preferences.update(newPrefs)
-  }
-
-  /**
-   * Resets preferences to default values
-   */
-  async resetPreferencesToDefaults(): Promise<void> {
-    await this.preferences.update(DEFAULT_PREFERENCES)
+      if (updates.audioConfig && isPlainObject(merged.audioConfig)) {
+        // Whether audio runs is session state and is never stored.
+        const { enabled: _enabled, ...audioConfig } = merged.audioConfig
+        merged.audioConfig = audioConfig
+      }
+      let newPrefs = merged as unknown as AppPreferences
+      if (updates.cueDomains) {
+        newPrefs = {
+          ...newPrefs,
+          cueDomains: mergePartialCueDomains(
+            currentPrefs.cueDomains,
+            updates.cueDomains as Partial<Record<CueDomain, Partial<CueDomainPrefs>>>,
+          ),
+        }
+      }
+      return newPrefs
+    }, options)
   }
 
   /**
    * Patch a single `cueDomains` entry. Not a simple `updatePreferences` partial merge: when
    * `disabledCues` is present, it replaces the stored per-group map for that domain (important for IPC).
    */
-  async updateCueDomain(domain: CueDomain, patch: Partial<CueDomainPrefs>): Promise<void> {
-    const current = this.preferences.get()
-    const base = current.cueDomains[domain]
-    const next: CueDomainPrefs = { ...base, ...patch }
-    if (Object.prototype.hasOwnProperty.call(patch, 'disabledCues') && patch.disabledCues) {
-      next.disabledCues = { ...patch.disabledCues }
-    }
-    await this.setPreference('cueDomains', { ...current.cueDomains, [domain]: next })
+  async updateCueDomain(
+    domain: CueDomain,
+    patch: Partial<CueDomainPrefs>,
+    options?: ConfigWriteOptions,
+  ): Promise<void> {
+    await this.preferences.mutate((current) => {
+      const base = current.cueDomains[domain]
+      const next: CueDomainPrefs = { ...base, ...patch }
+      if (Object.prototype.hasOwnProperty.call(patch, 'disabledCues') && patch.disabledCues) {
+        next.disabledCues = { ...patch.disabledCues }
+      }
+      return { ...current, cueDomains: { ...current.cueDomains, [domain]: next } }
+    }, options)
   }
 
   /**
@@ -334,38 +331,42 @@ export class ConfigurationManager {
       : 'withinSong'
   }
 
-  getMotionGroupSelectionMode(): 'oncePerSong' | 'perCueChange' | 'none' {
-    const m = this.preferences.get().cueDomains.yargMotion.selectionMode
+  /**
+   * The motion selection mode stored for one domain, held to the three a motion domain can take.
+   *
+   * The schema allows a fourth mode that only means something for lighting, so a stored value has
+   * to be narrowed here rather than read straight through, or it reaches the renderer outside the
+   * union its channel declares.
+   */
+  private motionSelectionModeFor(domain: MotionCueDomain): 'oncePerSong' | 'perCueChange' | 'none' {
+    const m = this.preferences.get().cueDomains?.[domain]?.selectionMode
     if (m === 'oncePerSong' || m === 'perCueChange' || m === 'none') {
       return m
     }
     return 'perCueChange'
+  }
+
+  getMotionGroupSelectionMode(): 'oncePerSong' | 'perCueChange' | 'none' {
+    return this.motionSelectionModeFor('yargMotion')
+  }
+
+  getRb3MotionGroupSelectionMode(): 'oncePerSong' | 'perCueChange' | 'none' {
+    return this.motionSelectionModeFor('rb3Motion')
   }
 
   getAudioMotionGroupSelectionMode(): 'oncePerSong' | 'perCueChange' | 'none' {
-    const m = this.preferences.get().cueDomains.audioMotion.selectionMode
-    if (m === 'oncePerSong' || m === 'perCueChange' || m === 'none') {
-      return m
-    }
-    return 'perCueChange'
+    return this.motionSelectionModeFor('audioMotion')
   }
 
-  /**
-   * Shared min-hold (ms) for YARG and audio motion; updates both motion domains in one write.
-   */
-  async setMotionCueMinimumHoldMs(ms: number): Promise<void> {
+  /** One motion domain's minimum hold (ms), held to 0-600000 and rounded. */
+  async setMotionCueMinimumHoldMs(domain: MotionCueDomain, ms: number): Promise<void> {
     const clamped = Math.max(0, Math.min(600000, Math.round(ms)))
-    const c = this.preferences.get()
-    await this.setPreference('cueDomains', {
-      ...c.cueDomains,
-      yargMotion: { ...c.cueDomains.yargMotion, minimumHoldMs: clamped },
-      audioMotion: { ...c.cueDomains.audioMotion, minimumHoldMs: clamped },
-    })
+    await this.updateCueDomain(domain, { minimumHoldMs: clamped })
   }
 
   /**
    * Fallback cue time (ms): how long with no new YARG lighting cue before the auto Fallback cue
-   * fires while a song plays. Clamps to 0–600000; 0 disables the feature.
+   * fires while a song plays. Clamps to 0 to 600000; 0 disables the feature.
    */
   async setYargFallbackCueTimeMs(ms: number): Promise<void> {
     const clamped = Math.max(0, Math.min(600000, Math.round(ms)))
@@ -382,10 +383,9 @@ export class ConfigurationManager {
     await this.updateCueDomain('audioMotion', { probabilityPercent: clamped })
   }
 
-  /** Clamps to 1–100 ms. */
+  /** Holds the rate to the clock rate window, rounded to whole milliseconds. */
   async setClockRate(rate: number): Promise<void> {
-    const clampedRate = Math.max(1, Math.min(100, rate))
-    await this.setPreference('clockRate', clampedRate)
+    await this.setPreference('clockRate', clampClockRateMs(rate))
   }
 
   // User Lights Methods
@@ -398,17 +398,79 @@ export class ConfigurationManager {
   }
 
   /**
-   * Updates the user's lights
+   * Saves the fixture templates and realigns every rig to them. Returns true when at least one rig
+   * changed. A failed save leaves both files as they were, see {@link writeTemplatesAndSyncRigs}.
    */
-  async updateUserLights(lights: DmxFixture[]): Promise<void> {
-    await this.userLights.update({ lights })
+  async saveUserLights(lights: DmxFixture[]): Promise<boolean> {
+    return this.writeTemplatesAndSyncRigs((current) => ({ ...current, lights }))
+  }
+
+  /**
+   * Changes one fixture template, starting from the stored one, and realigns the rigs to it. Writes
+   * no template when it is gone by the time the change runs.
+   */
+  async updateUserLight(
+    fixtureId: string,
+    change: (fixture: DmxFixture) => DmxFixture,
+  ): Promise<void> {
+    await this.writeTemplatesAndSyncRigs((current) => {
+      const index = current.lights.findIndex((f) => f.id === fixtureId)
+      if (index < 0) {
+        return current
+      }
+      const lights = [...current.lights]
+      lights[index] = change(lights[index])
+      return { ...current, lights }
+    })
+  }
+
+  /**
+   * Writes the templates `change` makes from the stored ones, then realigns every rig to them. A
+   * rig write that fails puts the previous templates back, unless another write has replaced the
+   * templates since. Returns true when at least one rig changed. Announces the stored templates
+   * whenever the call leaves them changed.
+   */
+  private async writeTemplatesAndSyncRigs(
+    change: (current: UserLightsConfig) => UserLightsConfig,
+  ): Promise<boolean> {
+    const before = this.userLights.get()
+    try {
+      return await this.writeTemplatesThenSyncRigs(change)
+    } finally {
+      if (this.userLights.get() !== before) this.onUserLightsChanged?.(this.getUserLights())
+    }
+  }
+
+  private async writeTemplatesThenSyncRigs(
+    change: (current: UserLightsConfig) => UserLightsConfig,
+  ): Promise<boolean> {
+    let previous: UserLightsConfig | undefined
+    let written: UserLightsConfig | undefined
+    await this.userLights.mutate((current) => {
+      previous = current
+      written = change(current)
+      return written
+    })
+    try {
+      return await this.syncRigsWithUserLights()
+    } catch (error) {
+      await this.userLights
+        .mutate((current) => (current === written && previous ? previous : current))
+        .catch((restoreError) =>
+          log.error(
+            '[Photonics Config] Could not put the previous fixture templates back:',
+            restoreError,
+          ),
+        )
+      throw error
+    }
   }
 
   /**
    * Resets user's lights to default values (empty)
    */
   async resetUserLightsToDefaults(): Promise<void> {
-    await this.userLights.update(DEFAULT_USER_LIGHTS)
+    await this.saveUserLights(DEFAULT_USER_LIGHTS.lights)
   }
 
   // Light Library Methods (Default Templates)
@@ -416,49 +478,31 @@ export class ConfigurationManager {
   /**
    * Gets the default light types (templates)
    */
+  getAccessories(): DmxAccessory[] {
+    return this.accessories.get().accessories
+  }
+
+  async saveAccessories(accessories: DmxAccessory[]): Promise<void> {
+    await this.accessories.mutate((current) => ({ ...current, accessories }))
+  }
+
+  /**
+   * Saves the list `change` makes of the stored one, read in the same serialised turn as the
+   * write. Returns the list it leaves.
+   */
+  async updateAccessories(
+    change: (current: DmxAccessory[]) => DmxAccessory[],
+  ): Promise<DmxAccessory[]> {
+    let next: DmxAccessory[] = []
+    await this.accessories.mutate((current) => {
+      next = change(current.accessories)
+      return next === current.accessories ? current : { ...current, accessories: next }
+    })
+    return next
+  }
+
   getLightLibrary(): DmxFixture[] {
     return LightTypes
-  }
-
-  // Layout Methods
-
-  /**
-   * Gets the lighting layout configuration
-   */
-  getLightingLayout(): LightingConfiguration {
-    return this.lightingLayout.get()
-  }
-
-  /**
-   * Updates the lighting layout configuration
-   */
-  async updateLightingLayout(layout: LightingConfiguration): Promise<void> {
-    await this.lightingLayout.update(layout)
-  }
-
-  /**
-   * Gets a specific property from the lighting layout
-   */
-  getLayoutProperty<K extends keyof LightingConfiguration>(key: K): LightingConfiguration[K] {
-    return this.lightingLayout.get()[key]
-  }
-
-  /**
-   * Updates a specific property in the lighting layout
-   */
-  async updateLayoutProperty<K extends keyof LightingConfiguration>(
-    key: K,
-    value: LightingConfiguration[K],
-  ): Promise<void> {
-    const current = this.lightingLayout.get()
-    await this.lightingLayout.update({ ...current, [key]: value })
-  }
-
-  /**
-   * Resets the lighting layout to default values
-   */
-  async resetLayoutToDefaults(): Promise<void> {
-    await this.lightingLayout.update(DEFAULT_LIGHTING_LAYOUT)
   }
 
   // Audio Configuration Methods
@@ -467,7 +511,7 @@ export class ConfigurationManager {
    * Gets audio configuration
    */
   getAudioConfig(): AudioConfig {
-    const savedConfig = this.getPreference('audioConfig') as Partial<AudioConfig> | undefined
+    const savedConfig = this.getPreference('audioConfig')
     const merged = { ...DEFAULT_AUDIO_CONFIG, ...savedConfig }
     const idleDetection = {
       ...DEFAULT_AUDIO_CONFIG.idleDetection,
@@ -477,24 +521,14 @@ export class ConfigurationManager {
   }
 
   /**
-   * Sets audio configuration
-   */
-  async setAudioConfig(config: AppPreferences['audioConfig']): Promise<void> {
-    await this.setPreference('audioConfig', config)
-  }
-
-  /**
    * Updates audio configuration (partial update)
    * Note: The 'enabled' field is never persisted (runtime-only state)
    */
-  async updateAudioConfig(updates: Partial<AppPreferences['audioConfig']>): Promise<void> {
-    const current = this.getPreference('audioConfig') || {}
-    const updated = { ...current, ...updates }
-
-    const { enabled: _enabled, ...configToSave } = updated
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- stripped audio config shape
-    await this.setPreference('audioConfig', configToSave as any)
+  async updateAudioConfig(updates: Partial<AudioConfig>): Promise<void> {
+    await this.preferences.mutate((current) => {
+      const { enabled: _enabled, ...configToSave } = { ...current.audioConfig, ...updates }
+      return { ...current, audioConfig: configToSave }
+    })
   }
 
   /**
@@ -510,60 +544,33 @@ export class ConfigurationManager {
   }
 
   async updateAudioGameModeConfig(updates: Partial<AudioGameModeConfig>): Promise<void> {
-    const merged = { ...this.getAudioGameModeConfig(), ...updates }
-    await this.setPreference('audioGameMode', merged)
+    await this.preferences.mutate((current) => {
+      const stored = current.audioGameMode
+      const base = stored ? { ...DEFAULT_AUDIO_GAME_MODE, ...stored } : DEFAULT_AUDIO_GAME_MODE
+      return { ...current, audioGameMode: { ...base, ...updates } }
+    })
   }
 
   // DMX Rigs Methods
 
-  /**
-   * Gets all DMX rigs. Two reconciliation passes run on read and persist if anything changed:
-   *  1. {@link migrateDmxRigsConfig} — one-time schema migrations (layout rename, mount backfill,
-   *     strobe-channel schema upgrade, …).
-   *  2. {@link syncRigsConfigWithUserLights} — rig lights aligned to their current MyLights
-   *     templates so template edits (e.g. adding a Strobe Channel) reach the rig automatically.
-   */
+  /** Gets all DMX rigs, migrated and aligned to their templates at load and on every write. */
   getDmxRigs(): DmxRig[] {
-    const current = this.dmxRigs.get()
-    const { config: migrated, changed: migrationChanged } = migrateDmxRigsConfig(current)
-    const { config: synced, changed: syncChanged } = syncRigsConfigWithUserLights(
-      migrated,
-      this.getUserLights(),
-    )
-    if (migrationChanged || syncChanged) {
-      // Coalesce identical heal-writes during a read storm. getActiveRigs/getDmxRig call this in
-      // bursts, and the in-memory config is not updated until the async update() resolves, so each
-      // call would otherwise re-detect the same change and schedule another identical write. Skip
-      // when an equal payload is already scheduled; other dmxRigs writers reset the memo so a real
-      // change still persists.
-      if (
-        this.lastScheduledDmxRigsPersist === null ||
-        !equal(this.lastScheduledDmxRigsPersist, synced)
-      ) {
-        this.lastScheduledDmxRigsPersist = synced
-        void this.dmxRigs
-          .update(synced)
-          .catch((err) =>
-            log.error('[Photonics Config] Failed to persist migrated/synced DMX rigs:', err),
-          )
-      }
-    }
-    return synced.rigs
+    return this.dmxRigs.get().rigs
   }
 
   /**
    * Realigns all rigs to the current MyLights library and persists if anything changed. Returns
-   * true when at least one rig was updated. Called after a successful `SAVE_MY_LIGHTS` so template
-   * edits propagate to rig snapshots without waiting for the next process restart.
+   * true when at least one rig was updated. {@link saveUserLights} runs it after the templates are
+   * written, so template edits reach rig snapshots without waiting for the next process restart.
    */
   async syncRigsWithUserLights(): Promise<boolean> {
-    const current = this.dmxRigs.get()
-    const { config: synced, changed } = syncRigsConfigWithUserLights(current, this.getUserLights())
+    const { changed } = syncRigsConfigWithUserLights(this.dmxRigs.get(), this.getUserLights())
     if (!changed) {
       return false
     }
-    this.lastScheduledDmxRigsPersist = null
-    await this.dmxRigs.update(synced)
+    await this.dmxRigs.mutate(
+      (latest) => syncRigsConfigWithUserLights(latest, this.getUserLights()).config,
+    )
     return true
   }
 
@@ -576,40 +583,54 @@ export class ConfigurationManager {
   }
 
   /**
-   * Saves or updates a DMX rig
-   */
-  /**
+   * Saves or updates a DMX rig. Returns true when the rig is active before or after the write, or
+   * when the write changes which rigs are active or what they hold, all read in the write's own
+   * serialised turn.
+   *
    * @param opts.deactivateOthers Clear `active` on every other rig when the saved one is active,
    *   enforcing the single-active-rig invariant in the same write. Callers that are editing an
    *   already-selected rig (console-mode channel and fixture edits) leave this off, so a routine
    *   edit never changes which rigs are active as a side effect.
    */
-  async saveDmxRig(rig: DmxRig, opts: { deactivateOthers?: boolean } = {}): Promise<void> {
-    const current = this.dmxRigs.get()
+  async saveDmxRig(rig: DmxRig, opts: { deactivateOthers?: boolean } = {}): Promise<boolean> {
     const exclusive = opts.deactivateOthers === true && rig.active === true
-    const rigs = current.rigs.map((r) =>
-      exclusive && r.id !== rig.id && r.active ? { ...r, active: false } : r,
-    )
-    const existingIndex = rigs.findIndex((r) => r.id === rig.id)
+    let touchedActiveRig = false
+    await this.dmxRigs.mutate((current) => {
+      assertOwnLightIds(
+        rig,
+        current.rigs.filter((r) => r.id !== rig.id),
+      )
+      const rigs = current.rigs.map((r) =>
+        exclusive && r.id !== rig.id && r.active ? { ...r, active: false } : r,
+      )
+      const existingIndex = rigs.findIndex((r) => r.id === rig.id)
 
-    if (existingIndex >= 0) {
-      rigs[existingIndex] = rig
-    } else {
-      rigs.push(rig)
-    }
+      if (existingIndex >= 0) {
+        rigs[existingIndex] = rig
+      } else {
+        rigs.push(rig)
+      }
 
-    this.lastScheduledDmxRigsPersist = null
-    await this.dmxRigs.update({ ...current, rigs })
+      const next = this.reconcileRigs({ ...current, rigs }).config
+      touchedActiveRig =
+        isActiveIn(current, rig.id) || isActiveIn(next, rig.id) || activeRigsDiffer(current, next)
+      return next
+    })
+    return touchedActiveRig
   }
 
   /**
-   * Deletes a DMX rig by ID
+   * Deletes a DMX rig by ID. Returns true when the rig is active in the rigs the delete starts
+   * from, read in the delete's own serialised turn, so a rig write still queued ahead of it is
+   * counted.
    */
-  async deleteDmxRig(id: string): Promise<void> {
-    const current = this.dmxRigs.get()
-    const rigs = current.rigs.filter((rig) => rig.id !== id)
-    this.lastScheduledDmxRigsPersist = null
-    await this.dmxRigs.update({ ...current, rigs })
+  async deleteDmxRig(id: string): Promise<boolean> {
+    let wasActive = false
+    await this.dmxRigs.mutate((current) => {
+      wasActive = isActiveIn(current, id)
+      return { ...current, rigs: current.rigs.filter((rig) => rig.id !== id) }
+    })
+    return wasActive
   }
 
   /**

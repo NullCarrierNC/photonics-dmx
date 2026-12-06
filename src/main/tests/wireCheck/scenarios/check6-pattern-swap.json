@@ -1,0 +1,264 @@
+{
+  "name": "Check 6: a pattern re-sized on every measure never sends the heads home",
+  "rig": {
+    "templates": [
+      {
+        "id": "head",
+        "fixture": "rgb/mh",
+        "label": "Head",
+        "config": {
+          "panHome": 50,
+          "panMin": 0,
+          "panMax": 255,
+          "panRangeDeg": 540,
+          "panDirectionCW": true,
+          "panStageDeg": 270,
+          "tiltHome": 50,
+          "tiltMin": 0,
+          "tiltMax": 255,
+          "tiltRangeDeg": 180,
+          "tiltStageDeg": 90,
+          "invertPan": false,
+          "invertTilt": false
+        },
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4,
+          "pan": 5,
+          "tilt": 6
+        }
+      }
+    ],
+    "lights": [
+      {
+        "id": "H1",
+        "template": "head",
+        "group": "front",
+        "address": 1
+      },
+      {
+        "id": "H2",
+        "template": "head",
+        "group": "front",
+        "address": 7
+      }
+    ]
+  },
+  "cueFiles": {
+    "cues/yarg/pattern-swap-check.json": {
+      "version": 1,
+      "cueVersion": 1,
+      "mode": "yarg",
+      "group": {
+        "id": "pattern-swap-check",
+        "name": "Pattern swap check",
+        "description": "A motion cue that re-sizes its pattern on every measure"
+      },
+      "cues": [
+        {
+          "id": "pattern-swap",
+          "name": "Pattern swap",
+          "description": "Tilts away from home and re-sizes its pattern on every measure.",
+          "kind": "motion",
+          "variables": [
+            {
+              "name": "swapSize",
+              "type": "number",
+              "scope": "cue",
+              "initialValue": 40
+            }
+          ],
+          "nodes": {
+            "events": [
+              {
+                "id": "swap-start",
+                "type": "event",
+                "eventType": "cue-started"
+              },
+              {
+                "id": "swap-measure",
+                "type": "event",
+                "eventType": "measure"
+              }
+            ],
+            "actions": [
+              {
+                "id": "swap-motion",
+                "type": "action",
+                "effectType": "motion-pattern",
+                "target": {
+                  "groups": {
+                    "source": "literal",
+                    "value": "front,back"
+                  },
+                  "filter": {
+                    "source": "literal",
+                    "value": "all"
+                  }
+                },
+                "timing": {
+                  "waitForCondition": {
+                    "source": "literal",
+                    "value": "none"
+                  },
+                  "waitForTime": {
+                    "source": "literal",
+                    "value": 0
+                  },
+                  "duration": {
+                    "source": "literal",
+                    "value": 0
+                  },
+                  "waitUntilCondition": {
+                    "source": "literal",
+                    "value": "none"
+                  },
+                  "waitUntilTime": {
+                    "source": "literal",
+                    "value": 0
+                  },
+                  "easing": {
+                    "source": "literal",
+                    "value": "linear"
+                  },
+                  "level": {
+                    "source": "literal",
+                    "value": 1
+                  }
+                },
+                "layer": {
+                  "source": "literal",
+                  "value": 120
+                },
+                "motionPattern": {
+                  "pattern": {
+                    "source": "literal",
+                    "value": "custom"
+                  },
+                  "speed": {
+                    "source": "literal",
+                    "value": 0.05
+                  },
+                  "size": {
+                    "source": "variable",
+                    "name": "swapSize"
+                  },
+                  "panWaveform": {
+                    "source": "literal",
+                    "value": "sine"
+                  },
+                  "panAmplitude": {
+                    "source": "literal",
+                    "value": 0
+                  },
+                  "tiltWaveform": {
+                    "source": "literal",
+                    "value": "cosine"
+                  },
+                  "tiltAmplitude": {
+                    "source": "variable",
+                    "name": "swapSize"
+                  },
+                  "fanSpread": {
+                    "source": "literal",
+                    "value": 0
+                  },
+                  "reverse": {
+                    "source": "literal",
+                    "value": false
+                  }
+                }
+              }
+            ],
+            "logic": [
+              {
+                "id": "swap-flip",
+                "type": "logic",
+                "logicType": "math",
+                "operator": "subtract",
+                "left": {
+                  "source": "literal",
+                  "value": 100
+                },
+                "right": {
+                  "source": "variable",
+                  "name": "swapSize"
+                },
+                "assignTo": "swapSize"
+              }
+            ],
+            "eventRaisers": [],
+            "eventListeners": [],
+            "effectRaisers": [],
+            "notes": []
+          },
+          "connections": [
+            {
+              "from": "swap-start",
+              "to": "swap-motion"
+            },
+            {
+              "from": "swap-measure",
+              "to": "swap-flip"
+            },
+            {
+              "from": "swap-flip",
+              "to": "swap-motion"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "motion": {
+    "groupId": "pattern-swap-check",
+    "cueId": "pattern-swap"
+  },
+  "steps": [
+    {
+      "type": "yarg",
+      "cue": "Cool_Automatic",
+      "bpm": 130,
+      "durationMs": 12000,
+      "mark": "start"
+    }
+  ],
+  "channels": "1-12",
+  "t0": "mark:start",
+  "expect": {
+    "states": [
+      {
+        "label": "aimed above home from the first frame",
+        "ch": {
+          "6": 212,
+          "12": 212
+        },
+        "atMs": 10
+      },
+      {
+        "label": "re-sized on the next measure",
+        "ch": {
+          "6": 184,
+          "12": 184
+        },
+        "atMs": 1900
+      },
+      {
+        "label": "tilt never returns home",
+        "never": {
+          "6": 128
+        },
+        "fromMs": 100
+      },
+      {
+        "label": "tilt never returns home",
+        "never": {
+          "12": 128
+        },
+        "fromMs": 100
+      }
+    ]
+  }
+}

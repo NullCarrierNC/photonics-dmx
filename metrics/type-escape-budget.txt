@@ -1,0 +1,5 @@
+escapes 504
+never-casts 362
+unchecked-casts 305
+Auto-generated: escapes are casts through unknown, any or never, and @ts-expect-error, @ts-ignore and @ts-nocheck directives. never-casts are single casts to never. unchecked-casts are single casts to any and casts of a value typed any or unknown. All under src/ with the tests included.
+Lower these when removing type escapes or casts to never. Do not raise them without a deliberate pass.

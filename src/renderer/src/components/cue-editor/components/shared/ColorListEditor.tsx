@@ -1,30 +1,33 @@
 import React from 'react'
-import type { Color } from '../../../../../../photonics-dmx/types'
-import { COLOR_OPTIONS } from '../../../../../../photonics-dmx/constants/options'
+import { COLOR_OPTIONS, isColor, type Color } from '../../../../../../photonics-dmx/types'
 
-export interface ColorListEditorProps {
-  colors: Color[]
-  onColorsChange: (colors: Color[]) => void
+export interface ColorListEditorProps<T extends string> {
+  /** The stored list, which may hold a name this build does not know. */
+  colors: readonly T[]
+  onColorsChange: (colors: Array<T | Color>) => void
   label?: string
   emptyMessage?: string
 }
 
-/** Edits an ordered list of colours via COLOR_OPTIONS dropdowns (add/remove). Used for color-array
- * literals and palettes; dropdown-only entry means invalid colour names can't be authored. */
-const ColorListEditor: React.FC<ColorListEditorProps> = ({
+/**
+ * Edits an ordered list of colours with COLOR_OPTIONS dropdowns, adding and removing entries. Used
+ * for color-array literals and palettes. Only listed colours can be picked, and a stored name the
+ * list leaves out stays shown as it is.
+ */
+function ColorListEditor<T extends string>({
   colors,
   onColorsChange,
   label = 'Palette (one colour per step, in order)',
-  emptyMessage = 'No colours yet — add at least one.',
-}) => {
+  emptyMessage = 'No colours yet. Add at least one.',
+}: ColorListEditorProps<T>): React.JSX.Element {
   const updateColorAt = (index: number, value: Color): void => {
-    const next = [...colors]
+    const next: Array<T | Color> = [...colors]
     next[index] = value
     onColorsChange(next)
   }
 
   const addColor = (): void => {
-    const fallback = (COLOR_OPTIONS[0] ?? 'blue') as Color
+    const fallback: Color = COLOR_OPTIONS[0]
     onColorsChange([...colors, colors[colors.length - 1] ?? fallback])
   }
 
@@ -40,9 +43,16 @@ const ColorListEditor: React.FC<ColorListEditorProps> = ({
         <div key={index} className="flex items-center gap-1">
           <span className="w-5 text-right text-gray-500">{index}</span>
           <select
-            className="flex-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+            className="flex-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
             value={color}
-            onChange={(event) => updateColorAt(index, event.target.value as Color)}>
+            onChange={(event) => {
+              if (isColor(event.target.value)) updateColorAt(index, event.target.value)
+            }}>
+            {!isColor(color) && (
+              <option value={color} disabled>
+                {color}
+              </option>
+            )}
             {COLOR_OPTIONS.map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -51,7 +61,7 @@ const ColorListEditor: React.FC<ColorListEditorProps> = ({
           </select>
           <button
             type="button"
-            className="rounded border px-2 py-1 text-red-700 hover:bg-red-50 dark:hover:bg-red-900/30"
+            className="rounded-sm border px-2 py-1 text-red-700 hover:bg-red-50 dark:hover:bg-red-900/30"
             onClick={() => removeColorAt(index)}
             aria-label={`Remove colour ${index}`}>
             ✕
@@ -60,7 +70,7 @@ const ColorListEditor: React.FC<ColorListEditorProps> = ({
       ))}
       <button
         type="button"
-        className="rounded border px-2 py-1 hover:bg-gray-100 dark:hover:bg-gray-700"
+        className="rounded-sm border px-2 py-1 hover:bg-gray-100 dark:hover:bg-gray-700"
         onClick={addColor}>
         + Add colour
       </button>

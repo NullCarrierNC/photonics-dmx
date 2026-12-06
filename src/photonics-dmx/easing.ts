@@ -31,6 +31,12 @@ export enum EasingType {
   CUBIC_IN_OUT = 'cubicInOut',
 }
 
+const EASING_TYPES: readonly string[] = Object.values(EasingType)
+
+export function isEasingType(value: unknown): value is EasingType {
+  return typeof value === 'string' && EASING_TYPES.includes(value)
+}
+
 /**
  * Sin easing-in function.
  * @param t Normalized time (0 to 1).
@@ -146,7 +152,5 @@ export const EASING_MAP: Record<string, EasingFunction> = {
  * @param easingType The easing type (can be enum value or string)
  * @returns The corresponding easing function
  */
-export const getEasingFunction = (easingType: EasingType | string): EasingFunction => {
-  const easingKey = typeof easingType === 'string' ? easingType : easingType
-  return EASING_MAP[easingKey] || linear
-}
+export const getEasingFunction = (easingType: EasingType | string): EasingFunction =>
+  Object.hasOwn(EASING_MAP, easingType) ? EASING_MAP[easingType] : linear

@@ -5,12 +5,17 @@ import { INetCue } from '../interfaces/INetCue'
 import { CueGroupCatalog } from './CueGroupCatalog'
 import {
   CueSelectionPolicy,
+  type CueSlot,
   type CueStateUpdate,
   type RoleDebugInfo,
   type TrackedCueStatus,
 } from './CueSelectionPolicy'
 import { MotionCueAccess } from './MotionCueAccess'
+import type { PreferredCueEntry } from './preferredCueRoll'
+import type { CueGroupWeights } from '../../../shared/cueGroupWeights'
+import { MotionNodeCue } from '../node/runtime/MotionNodeCue'
 import {
+  releaseGroupFrom,
   releaseSequencersFor,
   type MotionCueDetail,
   type MotionGroupInfo,
@@ -20,6 +25,15 @@ import { createLogger } from '../../../shared/logger'
 const log = createLogger('CueRegistry')
 
 export type { CueStateUpdate }
+
+/** How a net motion program reads in the motion-cue picker. */
+function describeNetMotionCue(cue: INetCue): MotionCueDetail {
+  return {
+    id: cue.cueId,
+    name: cue instanceof MotionNodeCue ? cue.name : cue.cueId,
+    description: cue.description ?? '',
+  }
+}
 
 /**
  * Registry for managing multiple sets of cue implementations.
@@ -42,9 +56,9 @@ export class CueRegistry {
   /** The singleton instance of the CueRegistry */
   private static instance: CueRegistry
 
-  private readonly catalog = new CueGroupCatalog()
+  private readonly catalog = new CueGroupCatalog<CueType, INetCue, ICueGroup>()
   private readonly selection = new CueSelectionPolicy(this.catalog)
-  private readonly motion = new MotionCueAccess(this.catalog)
+  private readonly motion = new MotionCueAccess(this.catalog, describeNetMotionCue)
 
   private constructor() {}
 
@@ -77,11 +91,11 @@ export class CueRegistry {
   }
 
   /**
-   * Reset the registry to its initial state. Registered groups stay known; preferences, selection
-   * state and motion state are cleared.
+   * Reset the registry to its initial state, dropping the registered groups along with
+   * preferences, selection state and motion state.
    */
   public reset(): void {
-    this.catalog.clearPreferences()
+    this.catalog.clear()
     this.selection.reset()
     this.motion.reset()
     log.info('CueRegistry reset to initial state')
@@ -101,16 +115,43 @@ export class CueRegistry {
    * @param groupId The group identifier to remove
    */
   public unregisterGroup(groupId: string): boolean {
-    if (!this.catalog.unregister(groupId)) {
+    const group = this.catalog.getGroup(groupId)
+    if (!group || !this.catalog.unregister(groupId)) {
       return false
     }
-    this.motion.onUnregisterGroup(groupId)
+    releaseGroupFrom(group)
+    this.motion.onUnregisterGroup(group)
     this.selection.clearGroupConsistencyTracking(groupId)
     return true
   }
 
   /**
-   * Set the group serving fallback lighting cues.
+   * Hand the selection held for a group that left, lighting and motion, to the id its file gives
+   * it now, so a library whose group id changes keeps the state the user gave it.
+   */
+  public renameHeldGroup(fromId: string, toId: string): void {
+    this.catalog.renameHeld(fromId, toId)
+    this.motion.renameHeld(fromId, toId)
+  }
+
+  /**
+   * Swap a rebuilt group in for the registered group with the same id. The group keeps its place,
+   * its membership, its motion state and the selections pinned to it, so a held cue stays on this
+   * group and runs the rebuilt instance on its next resolution. An id not yet registered is
+   * registered.
+   */
+  public replaceGroup(group: ICueGroup): void {
+    const previous = this.catalog.getGroup(group.id)
+    if (!previous || !this.catalog.replace(group)) {
+      this.registerGroup(group)
+      return
+    }
+    releaseGroupFrom(previous)
+    this.motion.onReplaceGroup(previous, group)
+  }
+
+  /**
+   * Flag the group serving fallback lighting cues.
    * @param groupId The name of the group to set as default
    * @throws Error if the group doesn't exist
    */
@@ -119,7 +160,7 @@ export class CueRegistry {
   }
 
   /**
-   * Set the group serving fallback motion programs.
+   * Flag the group serving fallback motion programs.
    * @param groupId The name of the group to set as motion default
    * @throws Error if the group doesn't exist
    */
@@ -128,31 +169,20 @@ export class CueRegistry {
   }
 
   /**
-   * Apply a cue file's group designations to a registered group. A group's default claim is routed
-   * by what it actually holds, so a motion-only group becomes the motion fallback and leaves the
-   * lighting fallback to a group that serves lighting cues. A group holding both serves both.
+   * Apply a cue file's group designations to a registered group. See
+   * CueGroupCatalog.designateDefaults for how a default claim is routed.
    */
   public applyGroupDesignations(
     meta: { isDefault?: boolean; isStageKit?: boolean },
     group: ICueGroup,
   ): void {
-    if (meta.isDefault) {
-      if (group.cues.size > 0) {
-        this.catalog.setDefaultGroup(group.id)
-      }
-      if (group.motionCues && group.motionCues.size > 0) {
-        this.catalog.setDefaultMotionGroup(group.id)
-      }
-    }
-    if (meta.isStageKit) {
-      this.catalog.setStageKitGroup(group.id)
-    }
+    this.catalog.designateDefaults(meta, group.id)
   }
 
   /**
    * Get a cue implementation with randomized selection for new cues. See CueSelectionPolicy for
-   * the full priority ladder (stage kit priority, once-per-song lock, consistency window, and
-   * random with default fallback).
+   * the full priority ladder (stage kit priority, once-per-song lock, consistency window, the
+   * Preferred Cue List, and random with default fallback).
    * @param cueType The type of cue to get
    * @param trackMode The track mode ('tracked', 'autogen', or 'simulated')
    * @returns The cue implementation or null if not found
@@ -167,24 +197,25 @@ export class CueRegistry {
   /**
    * Get cue implementation from a specific group (deterministic, for simulation and callers that
    * rotate groups themselves, e.g. RB3 preferredCueGroup). Does not use random selection or mutate
-   * activeGroups; the resolution is still recorded so counters, cue-state updates and getCueState
-   * stay accurate.
+   * activeGroups. The resolution is still recorded, a simulated one apart from live selection, so
+   * counters, cue-state updates and getCueState stay accurate.
    * @param cueType The cue type to resolve
    * @param groupId The group to use (must exist and contain the cue, or fallback to defaultGroup if it has the cue)
-   * @param _trackMode Unused; kept so call sites that pass a mode keep compiling
+   * @param trackMode The track mode, which picks the selection state the resolution records into
    * @returns The cue implementation or null if not found in the group or default fallback
    */
   public getCueImplementationFromGroup(
     cueType: CueType,
     groupId: string,
-    _trackMode: 'tracked' | 'autogen' | 'simulated' = 'simulated',
+    trackMode: 'tracked' | 'autogen' | 'simulated' = 'simulated',
   ): INetCue | null {
-    return this.selection.selectFromGroup(cueType, groupId)
+    return this.selection.selectFromGroup(cueType, groupId, trackMode)
   }
 
   /**
-   * Set the cue consistency window to prevent rapid randomization changes.
-   * @param windowMs The consistency window in milliseconds (default: 2000ms)
+   * Set how long a cue called again after another cue reuses the group it last got. A held cue
+   * keeps its group whatever the window.
+   * @param windowMs The consistency window in milliseconds
    */
   public setCueConsistencyWindow(windowMs: number): void {
     this.selection.setCueConsistencyWindow(windowMs)
@@ -196,6 +227,21 @@ export class CueRegistry {
    */
   public getCueConsistencyWindow(): number {
     return this.selection.getCueConsistencyWindow()
+  }
+
+  /** Replace the Preferred Cue List from preferences. */
+  public setPreferredCueList(entries: readonly PreferredCueEntry[]): void {
+    this.selection.setPreferredCueList(entries)
+  }
+
+  /** Replace each lighting group's weight in the random pick from preferences. */
+  public setGroupWeights(weights: Readonly<CueGroupWeights>): void {
+    this.selection.setGroupWeights(weights)
+  }
+
+  /** One of the candidate lighting groups by group weight, for a caller that rotates groups. */
+  public pickGroupByWeight(candidates: readonly string[]): string | undefined {
+    return this.selection.pickGroup(candidates)
   }
 
   /**
@@ -292,6 +338,14 @@ export class CueRegistry {
   }
 
   /**
+   * Hold the stored selection for each known group that is not registered, so one that registers
+   * later takes the state the user gave it.
+   */
+  public holdStoredGroups(enabledIds: readonly string[], knownIds: readonly string[]): void {
+    this.catalog.holdStoredGroups(enabledIds, knownIds)
+  }
+
+  /**
    * Set the active groups for cue selection.
    * Clears consistency tracking only when the active set actually changes (e.g. DMX preview toggle).
    * @param groupIds Array of group IDs to set as active
@@ -308,6 +362,16 @@ export class CueRegistry {
    */
   public clearConsistencyTracking(): void {
     this.selection.clearConsistencyTracking()
+  }
+
+  /** The cue type outlived its lifetime, so its next pick avoids the group it holds. */
+  public expireCueSelection(cueType: CueType): void {
+    this.selection.expireSelection(cueType)
+  }
+
+  /** A CueHandler slot stopped, which ends the hold on the cue type it played. */
+  public slotStopped(slot: CueSlot): void {
+    this.selection.slotStopped(slot)
   }
 
   /**
@@ -431,6 +495,8 @@ export class CueRegistry {
   public getDebugInfo(): {
     lastPrimaryCue: RoleDebugInfo
     lastSecondaryCue: RoleDebugInfo
+    lastStrobeCue: RoleDebugInfo
+    lastStarPowerCue: RoleDebugInfo
     activeGroups: string[]
     enabledGroups: string[]
     defaultGroup: string | null
@@ -506,6 +572,15 @@ export class CueRegistry {
     return this.motion.getRandomMotionCue()
   }
 
+  /** Replace each motion group's weight in the random motion pick from preferences. */
+  public setMotionGroupWeights(weights: Readonly<CueGroupWeights>): void {
+    this.motion.setMotionGroupWeights(weights)
+  }
+
+  public noteMotionPlaying(ref: MotionCueRef | null): void {
+    this.motion.noteMotionPlaying(ref)
+  }
+
   /**
    * Resolve a specific motion program when manual selection is active.
    * Returns null if the group is not motion-enabled, the cue is disabled, or the id is unknown.
@@ -537,6 +612,14 @@ export class CueRegistry {
 
   public setEnabledMotionGroups(groupIds: string[]): void {
     this.motion.setEnabledMotionGroups(groupIds)
+  }
+
+  /**
+   * Hold the stored motion selection for each known motion group that is not registered, so one
+   * that registers later takes the state the user gave it.
+   */
+  public holdStoredMotionGroups(enabledIds: readonly string[], knownIds: readonly string[]): void {
+    this.motion.holdStoredMotionGroups(enabledIds, knownIds)
   }
 
   public getEnabledMotionGroups(): string[] {

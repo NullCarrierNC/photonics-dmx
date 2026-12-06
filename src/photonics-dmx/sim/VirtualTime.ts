@@ -1,6 +1,7 @@
 import * as FakeTimers from '@sinonjs/fake-timers'
 import type { InstalledClock } from '@sinonjs/fake-timers'
 import { performance as nodePerformance } from 'perf_hooks'
+import type { ClockSource } from '../controllers/sequencer/Clock'
 
 /**
  * Coherent virtual clock for headless cue simulation.
@@ -25,7 +26,7 @@ export interface VirtualTimeOptions {
   frameStepMs?: number
 }
 
-export class VirtualTime {
+export class VirtualTime implements ClockSource {
   /**
    * The sinon clock and the `performance.now` patch are process-global, so exactly one VirtualTime
    * owns them at a time. The owner is tracked here so the next install can reclaim them from an
@@ -54,9 +55,8 @@ export class VirtualTime {
     VirtualTime.activeInstance?.dispose()
     this.clock = FakeTimers.install({
       now: 0,
-      // `performance` is patched directly below rather than via fake-timers: the Sequencer holds
-      // a `perf_hooks` reference captured at import, and fake-timers swaps the global instead of
-      // patching that object in place, which would leave the sequencer on real wall-clock time.
+      // `performance` is patched in place below, so code holding the `perf_hooks` object and code
+      // reading the global one (the same object) both see virtual time.
       toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
     })
     VirtualTime.activeInstance = this
@@ -114,7 +114,26 @@ export class VirtualTime {
     }
   }
 
-  // ---- Clock-compatible surface consumed by Sequencer -----------------------
+  /**
+   * Let the promise chains already started run to their next timer wait, without moving time on or
+   * driving a sequencer frame.
+   */
+  public async settle(): Promise<void> {
+    if (!this.clock) {
+      throw new Error('VirtualTime.settle called before install()')
+    }
+    await this.clock.tickAsync(0)
+  }
+
+  // ---- ClockSource surface consumed by Sequencer ---------------------------
+
+  public getIntervalMs(): number {
+    return this.frameStepMs
+  }
+
+  public destroy(): void {
+    this.subscribers.clear()
+  }
 
   public onTick(callback: (deltaMs: number) => void): void {
     this.subscribers.add(callback)

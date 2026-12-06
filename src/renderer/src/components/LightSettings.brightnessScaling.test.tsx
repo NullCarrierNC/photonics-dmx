@@ -5,12 +5,21 @@
  */
 import { describe, expect, it, jest, afterEach } from '@jest/globals'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
-import { FixtureTypes, type DmxFixture, type ExtraChannel } from '../../../photonics-dmx/types'
+import {
+  FixtureTypes,
+  type DmxFixture,
+  type ExtraChannel,
+  type RgbFixture,
+} from '../../../photonics-dmx/types'
+import {
+  singleChannelFixture,
+  strobeFixture,
+} from '../../../photonics-dmx/tests/helpers/testFixtures'
 import LightSettings from './LightSettings'
 
 afterEach(() => cleanup())
 
-function fixture(overrides: Partial<DmxFixture> = {}): DmxFixture {
+function fixture(overrides: Partial<RgbFixture> = {}): RgbFixture {
   return {
     id: 't',
     position: 0,
@@ -18,7 +27,7 @@ function fixture(overrides: Partial<DmxFixture> = {}): DmxFixture {
     label: 'L',
     name: 'L',
     isStrobeEnabled: false,
-    channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 } as unknown as DmxFixture['channels'],
+    channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 },
     ...overrides,
   }
 }
@@ -32,7 +41,10 @@ function scaleInput(channel: 'Red' | 'Green' | 'Blue'): HTMLInputElement {
 }
 
 /** Renders with state wired up, so a change and its follow-up render both apply. */
-function renderEditor(initial: DmxFixture): { latest: () => DmxFixture; setter: jest.Mock } {
+function renderEditor(initial: DmxFixture): {
+  latest: () => DmxFixture
+  setter: jest.Mock<(next: DmxFixture | null) => void>
+} {
   let current = initial
   const setter = jest.fn((next: DmxFixture | null) => {
     if (next === null) return
@@ -40,7 +52,7 @@ function renderEditor(initial: DmxFixture): { latest: () => DmxFixture; setter: 
     rerender(<LightSettings currentLight={current} setCurrentLight={setter} />)
   })
   const { rerender } = render(<LightSettings currentLight={current} setCurrentLight={setter} />)
-  return { latest: () => current, setter: setter as unknown as jest.Mock }
+  return { latest: () => current, setter }
 }
 
 describe('LightSettings brightness scaling', () => {
@@ -72,9 +84,11 @@ describe('LightSettings brightness scaling', () => {
     fireEvent.click(toggle())
 
     fireEvent.change(scaleInput('Green'), { target: { value: '80' } })
+    fireEvent.blur(scaleInput('Green'))
     expect(latest().brightnessScaling).toEqual({ green: 80 })
 
     fireEvent.change(scaleInput('Green'), { target: { value: '100' } })
+    fireEvent.blur(scaleInput('Green'))
     expect('brightnessScaling' in latest()).toBe(false)
   })
 
@@ -83,10 +97,33 @@ describe('LightSettings brightness scaling', () => {
     fireEvent.click(toggle())
 
     fireEvent.change(scaleInput('Red'), { target: { value: '250' } })
+    fireEvent.blur(scaleInput('Red'))
     expect('brightnessScaling' in latest()).toBe(false) // clamped to 100, which is never stored
 
     fireEvent.change(scaleInput('Red'), { target: { value: '-40' } })
+    fireEvent.blur(scaleInput('Red'))
     expect(latest().brightnessScaling).toEqual({ red: 0 })
+  })
+
+  it('keeps the stored percent when a colour box is emptied', () => {
+    const { latest } = renderEditor(fixture({ brightnessScaling: { green: 80 } }))
+
+    fireEvent.change(scaleInput('Green'), { target: { value: '' } })
+    fireEvent.blur(scaleInput('Green'))
+
+    expect(latest().brightnessScaling).toEqual({ green: 80 })
+    expect(scaleInput('Green').value).toBe('80')
+  })
+
+  it('keeps the stored percent when an extra channel box is emptied', () => {
+    const { latest } = renderEditor(
+      fixture({ extraChannels: [{ type: 'amber', channel: 5, scale: 60 }] }),
+    )
+
+    fireEvent.change(screen.getByLabelText('Amber:'), { target: { value: '' } })
+    fireEvent.blur(screen.getByLabelText('Amber:'))
+
+    expect(latest().extraChannels).toEqual([{ type: 'amber', channel: 5, scale: 60 }])
   })
 
   it('offers a row per colour extra and none for a fixed channel', () => {
@@ -99,10 +136,35 @@ describe('LightSettings brightness scaling', () => {
 
     expect(screen.queryByLabelText('Fixed value:')).toBeNull()
     fireEvent.change(screen.getByLabelText('Amber:'), { target: { value: '60' } })
+    fireEvent.blur(screen.getByLabelText('Amber:'))
     expect(latest().extraChannels).toEqual([
       { type: 'amber', channel: 5, scale: 60 },
       { type: 'fixed', channel: 6, value: 200 },
     ])
+  })
+
+  it('offers no row for a dimmer channel', () => {
+    renderEditor(
+      fixture({
+        extraChannels: [
+          { type: 'dimmer', channel: 5 },
+          { type: 'amber', channel: 6 },
+        ],
+      }),
+    )
+    fireEvent.click(toggle())
+
+    expect(screen.getByLabelText('Amber:')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Dimmer:')).toBeNull()
+  })
+
+  it('drops an extra channel scale when its type becomes dimmer', () => {
+    const { latest } = renderEditor(
+      fixture({ extraChannels: [{ type: 'amber', channel: 5, scale: 60 }] }),
+    )
+    fireEvent.change(screen.getByLabelText('Amber type'), { target: { value: 'dimmer' } })
+    expect(latest().extraChannels).toEqual([{ type: 'dimmer', channel: 5 }])
+    expect(toggle().checked).toBe(false)
   })
 
   it('keeps an extra channel scale when its colour type changes', () => {
@@ -136,13 +198,11 @@ describe('LightSettings brightness scaling', () => {
     expect(screen.queryByLabelText('Green:')).toBeNull()
   })
 
-  it('offers no scaling at all for a colour-less strobe fixture', () => {
-    renderEditor(
-      fixture({
-        fixture: FixtureTypes.STROBE,
-        channels: { masterDimmer: 1, strobeChannel: 2 } as unknown as DmxFixture['channels'],
-      }),
-    )
+  it.each([
+    ['strobe fixture', strobeFixture()],
+    ['single channel light', singleChannelFixture()],
+  ])('offers no scaling at all for a colour-less %s', (_label, light) => {
+    renderEditor(light)
     expect(screen.queryByLabelText('Use Brightness Scaling')).toBeNull()
   })
 

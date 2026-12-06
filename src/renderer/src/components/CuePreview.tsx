@@ -1,5 +1,6 @@
 import React from 'react'
-import { useCuePreviewInputPlatform } from '../hooks/useCuePreviewInputPlatform'
+import { useAtomValue } from 'jotai'
+import { liveInputAtom } from '../atoms'
 import CuePreviewYarg from './CuePreviewYarg'
 import CuePreviewRb3e from './CuePreviewRb3e'
 import CuePreviewAudio from './CuePreviewAudio'
@@ -26,7 +27,7 @@ const CuePreview: React.FC<CuePreviewProps> = ({
   manualMeasureType = 'Manual Measure',
   manualKeyframeType = 'Manual Keyframe',
 }) => {
-  const platform = useCuePreviewInputPlatform()
+  const platform = useAtomValue(liveInputAtom)
 
   // Render the appropriate component based on platform
   if (platform === 'RB3E') {
@@ -43,8 +44,14 @@ const CuePreview: React.FC<CuePreviewProps> = ({
         manualKeyframeType={manualKeyframeType}
       />
     )
-  } else if (platform === 'AUDIO') {
-    return <CuePreviewAudio className={className} showAudioQuickControls={showAudioQuickControls} />
+  } else if (platform === 'Audio') {
+    return (
+      <CuePreviewAudio
+        className={className}
+        showAudioQuickControls={showAudioQuickControls}
+        canPopOut
+      />
+    )
   }
 
   // Default state when no platform is detected yet

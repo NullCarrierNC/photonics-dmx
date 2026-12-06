@@ -3,7 +3,7 @@
  * sequencer can be garbage collected. Without this hook the cue instance (a registry
  * singleton) would accumulate one stale state entry per `restartControllers` cycle.
  */
-import { describe, expect, it, jest } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 
 import { NodeCueCompiler } from '../../../../cues/node/compiler/NodeCueCompiler'
 import { monotonicNowMs } from '../../../../../shared/time'
@@ -24,29 +24,13 @@ import type { CueData } from '../../../../cues/types/cueTypes'
 import type { AudioCueData } from '../../../../cues/types/audioCueTypes'
 import { DEFAULT_AUDIO_CONFIG } from '../../../../listeners/Audio/AudioConfig'
 import type { AudioEventNodeUnion } from '../../../../cues/types/nodeCueTypes'
+import { fakeLightingController } from '../../../helpers/fakeLightingController'
+import { getCueRegistry } from '../../../../cues/registries/cueRegistries'
+import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
+import { CueType } from '../../../../cues/types/cueTypes'
 
 function makeSequencerStub(): ILightingController {
-  return {
-    addEffect: jest.fn(),
-    setEffect: jest.fn(),
-    removeEffect: jest.fn(),
-    removeAllEffects: jest.fn(),
-    removeEffectByLayer: jest.fn(),
-    removeEffectCallback: jest.fn(),
-    addEffectUnblockedName: jest.fn(),
-    setEffectUnblockedName: jest.fn(),
-    addEffectUnblockedNameWithCallback: jest.fn(),
-    setEffectUnblockedNameWithCallback: jest.fn(),
-    addEffectWithCallback: jest.fn(),
-    setEffectWithCallback: jest.fn(),
-    cancelPanTiltClear: jest.fn(),
-    schedulePanTiltClear: jest.fn(),
-    addMotionPattern: jest.fn(),
-    removeMotionPattern: jest.fn(),
-    getMotionPattern: jest.fn(),
-    updateMotionPatternConfig: jest.fn(),
-    onBeat: jest.fn(),
-  } as unknown as ILightingController
+  return fakeLightingController()
 }
 
 function minimalYargCueData(): CueData {
@@ -204,7 +188,7 @@ describe('releaseSequencer drops per-sequencer state', () => {
     cue.execute(minimalYargCueData(), seqA, lightManager)
     cue.execute(minimalYargCueData(), seqB, lightManager)
 
-    // The states map is private; cast to peek for this regression assertion.
+    // The states map is private, so cast to peek at it.
     const states = (cue as unknown as { states: Map<ILightingController, unknown> }).states
     expect(states.size).toBe(2)
 
@@ -280,5 +264,68 @@ describe('releaseSequencer drops per-sequencer state', () => {
     expect(groupStores.has(seqA)).toBe(true)
     expect(groupStores.has(seqB)).toBe(true)
     expect(groupStores.get(seqA)).not.toBe(groupStores.get(seqB))
+  })
+})
+
+type GroupStores = Map<ILightingController, Map<string, unknown>>
+
+describe('unregistering a group drops its shared variables', () => {
+  const lightManager = new DmxLightManager(createMockLightingConfig())
+  const lightingStores = (LightingNodeCue as unknown as { groupLevelVarStores: GroupStores })
+    .groupLevelVarStores
+
+  it('drops a lighting group store on every sequencer and keeps other groups', () => {
+    const registry = getCueRegistry('yarg')
+    const compiled = NodeCueCompiler.compileCue(trivialYargLightingCueDef(), 'yarg')
+    const leaving = new LightingNodeCue('g-leaving', compiled)
+    const staying = new LightingNodeCue('g-staying', compiled)
+    registry.registerGroup({
+      id: 'g-leaving',
+      name: 'Leaving',
+      cues: new Map([[CueType.Chorus, leaving]]),
+    })
+    registry.registerGroup({
+      id: 'g-staying',
+      name: 'Staying',
+      cues: new Map([[CueType.Chorus, staying]]),
+    })
+    const seqA = makeSequencerStub()
+    const seqB = makeSequencerStub()
+    for (const sequencer of [seqA, seqB]) {
+      leaving.execute(minimalYargCueData(), sequencer, lightManager)
+    }
+    staying.execute(minimalYargCueData(), seqA, lightManager)
+
+    registry.unregisterGroup('g-leaving')
+
+    expect(lightingStores.get(seqA)?.has('g-leaving')).toBe(false)
+    expect(lightingStores.get(seqA)?.has('g-staying')).toBe(true)
+    expect(lightingStores.has(seqB)).toBe(false)
+    registry.unregisterGroup('g-staying')
+    expect(lightingStores.has(seqA)).toBe(false)
+  })
+
+  it('drops an audio group store on every sequencer', async () => {
+    const registry = AudioCueRegistry.getInstance()
+    const compiled = NodeCueCompiler.compileCue<AudioEventNodeUnion>(
+      trivialAudioLightingCueDef(),
+      'audio',
+    )
+    const cue = new AudioNodeCue('g-audio-leaving', compiled)
+    registry.registerGroup({
+      id: 'g-audio-leaving',
+      name: 'Leaving',
+      description: '',
+      cues: new Map([['trivial-audio', cue]]),
+    })
+    const seqA = makeSequencerStub()
+    await cue.execute(minimalAudioCueData(), seqA, lightManager)
+    const audioStores = (cue.constructor as unknown as { groupLevelVarStores: GroupStores })
+      .groupLevelVarStores
+    expect(audioStores.get(seqA)?.has('g-audio-leaving')).toBe(true)
+
+    registry.unregisterGroup('g-audio-leaving')
+
+    expect(audioStores.has(seqA)).toBe(false)
   })
 })

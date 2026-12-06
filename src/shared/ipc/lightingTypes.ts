@@ -5,11 +5,24 @@
  */
 
 import { LIGHT } from '../ipcChannels'
-import type { CueType } from '../../photonics-dmx/cues/types/cueTypes'
-import type { IpcErrorResult, IpcSuccessResult } from './common'
+import type { LiveInput } from '../liveInput'
+import type { CueType, StarPowerPlayer } from '../../photonics-dmx/cues/types/cueTypes'
+import type { CueStateUpdate } from '../../photonics-dmx/cues/registries/CueSelectionPolicy'
+import type { Rb3RunningMode } from './listenerTypes'
+import type {
+  IpcErrorResult,
+  IpcSuccessResult,
+  MotionCueChangePayload,
+  MotionRuntimeDomain,
+} from './common'
 
 export interface LightingInvokeMap {
   // ---- Light / senders / simulation ----
+  /** The motion cue a domain is running now: a simulation first, else the live handler's pick. */
+  [LIGHT.GET_RUNNING_MOTION_CUE]: {
+    request: { domain: MotionRuntimeDomain }
+    response: MotionCueChangePayload | IpcErrorResult
+  }
   [LIGHT.GET_SYSTEM_STATUS]: {
     request: void
     response:
@@ -17,27 +30,40 @@ export interface LightingInvokeMap {
           success: true
           isYargEnabled: boolean
           isRb3Enabled: boolean
-          senderStatus: { sacn: boolean; artnet: boolean; enttecpro: boolean; ipc: boolean }
+          liveInput: LiveInput | null
+          rb3Mode: Rb3RunningMode
+          senderStatus: {
+            sacn: boolean
+            artnet: boolean
+            enttecpro: boolean
+            opendmx: boolean
+            ipc: boolean
+          }
+          /**
+           * The senders on but not reaching the network, each with the error that opened its run.
+           */
+          notReachingNetwork: Record<string, string>
         }
       | IpcErrorResult
   }
   [LIGHT.GET_CUE_GROUPS]: {
     request: void
-    response: Array<{ id: string; name: string; description: string; cueTypes: CueType[] }>
-  }
-  [LIGHT.ENABLE_CUE_GROUP]: {
-    request: string
-    response: IpcSuccessResult | IpcErrorResult
-  }
-  [LIGHT.DISABLE_CUE_GROUP]: {
-    request: string
-    response: IpcSuccessResult | IpcErrorResult
+    response:
+      | Array<{ id: string; name: string; description: string; cueTypes: CueType[] }>
+      | IpcErrorResult
   }
   [LIGHT.GET_NETWORK_INTERFACES]: {
-    request: void
+    /** The stored sACN interface, to label in the picker. */
+    request: string
     response:
-      | { success: true; interfaces: Array<{ name: string; value: string; family: string }> }
+      | {
+          success: true
+          interfaces: Array<{ name: string; value: string; family: string }>
+          /** The stored interface as the picker shows it when it is not listed. */
+          storedLabel: string
+        }
       | (IpcErrorResult & { interfaces: [] })
+      | IpcErrorResult
   }
   [LIGHT.START_TEST_EFFECT]: {
     request: {
@@ -113,44 +139,52 @@ export interface LightingInvokeMap {
     }
     response: IpcSuccessResult | IpcErrorResult
   }
+  [LIGHT.SIMULATE_STAR_POWER]: {
+    request: {
+      player: StarPowerPlayer
+      active: boolean
+      players?: StarPowerPlayer
+      venueSize?: 'NoVenue' | 'Small' | 'Large'
+      bpm?: number
+      cueGroup?: string
+      effectId?: string | null
+    }
+    response: IpcSuccessResult | IpcErrorResult
+  }
   [LIGHT.GET_AVAILABLE_CUES]: {
     request: string | undefined
-    response: Array<{
-      id: string
-      yargDescription: string
-      rb3Description: string
-      groupName: string
-    }>
+    response:
+      | Array<{
+          id: string
+          yargDescription: string
+          rb3Description: string
+          groupName: string
+        }>
+      | IpcErrorResult
   }
   [LIGHT.GET_AVAILABLE_AUDIO_CUES]: {
     request: string | undefined
-    response: Array<{ id: string; description: string }>
+    response: Array<{ id: string; description: string }> | IpcErrorResult
   }
   [LIGHT.GET_AVAILABLE_RB3_CUES]: {
     request: string | undefined
-    response: Array<{
-      id: string
-      yargDescription: string
-      rb3Description: string
-      groupName: string
-    }>
+    response:
+      | Array<{
+          id: string
+          yargDescription: string
+          rb3Description: string
+          groupName: string
+        }>
+      | IpcErrorResult
   }
   [LIGHT.GET_AUDIO_CUE_GROUPS]: {
     request: void
-    response: Array<{ id: string; name: string; description: string }>
+    response:
+      | Array<{ id: string; name: string; description: string; hasGameModeCue: boolean }>
+      | IpcErrorResult
   }
   [LIGHT.GET_CUE_SOURCE_GROUP]: {
     request: CueType
-    response:
-      | {
-          success: true
-          cueType: CueType
-          groupId: string
-          cueStyle: string
-          isFallback: boolean
-          counter: number
-          limit: number
-        }
-      | IpcErrorResult
+    response: ({ success: true } & CueStateUpdate) | IpcErrorResult
   }
 }

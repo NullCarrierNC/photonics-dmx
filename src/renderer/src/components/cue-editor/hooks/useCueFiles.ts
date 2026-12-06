@@ -22,6 +22,7 @@ import {
   validateEffect,
   validateNodeCue,
 } from '../../../ipcApi'
+import { wasCancelled } from '../../../ipc/ipcResult'
 import { addIpcListener, removeIpcListener } from '../../../utils/ipcHelpers'
 import { RENDERER_RECEIVE } from '../../../../../shared/ipcChannels'
 import {
@@ -44,7 +45,15 @@ import type { EffectFileSummary } from '../../../../../photonics-dmx/cues/node/l
 import { useCueFileIO } from './useCueFileIO'
 import { useCueCrud } from './useCueCrud'
 import { useCueMetadata } from './useCueMetadata'
-import { isCueTypeSelectable, suggestNonConflictingGroupId } from '../lib/cueUtils'
+import {
+  asImportedFile,
+  basenamesLower,
+  effectModeFor,
+  groupIdsLower,
+  importedCueFile,
+  isCueTypeSelectable,
+  suggestNonConflictingGroupId,
+} from '../lib/cueUtils'
 import { createLogger } from '../../../../../shared/logger'
 const log = createLogger('useCueFiles')
 
@@ -73,7 +82,7 @@ type UseCueFilesParams = {
       | AudioEffectDefinition
       | null,
   ) => void
-  getUpdatedDocument: () => NodeCueFile | EffectFile | null
+  getUpdatedDocument: () => EditorDocument | null
   onSaveSuccess?: (message: string) => void
   onError?: (message: string) => void
 }
@@ -176,6 +185,7 @@ const useCueFiles = ({
     setSelectedCueId,
     setFilename,
     mode,
+    editorMode,
     cueKind,
     files,
     effectFiles,
@@ -183,90 +193,91 @@ const useCueFiles = ({
     setIsDirty,
     setCueKind,
     loadCueIntoFlow,
+    getUpdatedDocument,
+    supersedeReads: fileIO.supersedeReads,
+    rememberLastFilePath,
     refreshFiles: fileIO.refreshFiles,
     refreshEffectFiles: fileIO.refreshEffectFiles,
     onError,
   })
 
-  const existingGroupIdsForNewFileModal = useMemo(() => {
-    const list =
+  // The files already in the folder a new or imported file saves into.
+  const newFileFolder = useMemo(
+    () =>
       editorMode === 'effect'
         ? effectFiles.filter((f) => f.mode === mode)
-        : files.filter((f) => f.mode === mode)
-    return new Set(list.map((f) => f.groupId.trim().toLowerCase()))
-  }, [editorMode, effectFiles, files, mode])
-
-  const existingGroupIdsForImportModal = useMemo(() => {
-    if (!pendingImport) {
-      return new Set<string>()
-    }
-    const list =
-      pendingImport.kind === 'effect'
-        ? effectFiles.filter((f) => f.mode === pendingImport.saveMode)
-        : files.filter((f) => f.mode === pendingImport.saveMode)
-    return new Set(list.map((f) => f.groupId.trim().toLowerCase()))
+        : files.filter((f) => f.mode === mode),
+    [editorMode, effectFiles, files, mode],
+  )
+  const importFolder = useMemo(() => {
+    if (!pendingImport) return []
+    return pendingImport.kind === 'effect'
+      ? effectFiles.filter((f) => f.mode === pendingImport.saveMode)
+      : files.filter((f) => f.mode === pendingImport.saveMode)
   }, [pendingImport, effectFiles, files])
 
-  const existingFilenamesLowerForImportModal = useMemo(() => {
-    if (!pendingImport) {
-      return new Set<string>()
-    }
-    const list =
-      pendingImport.kind === 'effect'
-        ? effectFiles.filter((f) => f.mode === pendingImport.saveMode)
-        : files.filter((f) => f.mode === pendingImport.saveMode)
-    return new Set(
-      list.map((f) => {
-        const base = f.path.split(/[/\\]/).pop() ?? ''
-        return base.toLowerCase()
-      }),
-    )
-  }, [pendingImport, effectFiles, files])
+  const existingGroupIdsForNewFileModal = useMemo(
+    () => groupIdsLower(newFileFolder),
+    [newFileFolder],
+  )
+  const existingFilenamesLowerForNewFileModal = useMemo(
+    () => basenamesLower(newFileFolder),
+    [newFileFolder],
+  )
+  const existingGroupIdsForImportModal = useMemo(() => groupIdsLower(importFolder), [importFolder])
+  const existingFilenamesLowerForImportModal = useMemo(
+    () => basenamesLower(importFolder),
+    [importFolder],
+  )
 
   const handleImport = useCallback(async () => {
-    if (editorDoc?.mode === 'effect') {
-      const effectMode: EffectMode = mode === 'audio' ? 'audio' : 'yarg'
-      const result = await pickEffectImportFile(effectMode)
-      if (!result.success) {
-        if (result.error !== 'User cancelled import.') {
-          onError?.(result.error)
+    try {
+      if (editorMode === 'effect') {
+        const result = await pickEffectImportFile(effectModeFor(mode))
+        if (!result.success) {
+          if (!wasCancelled(result)) {
+            onError?.(result.error)
+          }
+          return
         }
-        return
-      }
-      const taken = new Set(
-        effectFiles
-          .filter((f) => f.mode === result.mode)
-          .map((f) => f.groupId.trim().toLowerCase()),
-      )
-      const suggestedGroupId = suggestNonConflictingGroupId(result.content.group.id, taken)
-      setPendingImport({
-        kind: 'effect',
-        sourceBasename: result.sourceBasename,
-        saveMode: result.mode,
-        suggestedGroupId,
-        content: result.content,
-      })
-    } else {
-      const result = await pickNodeCueImportFile(mode)
-      if (!result.success) {
-        if (result.error !== 'User cancelled import.') {
-          onError?.(result.error)
+        const taken = new Set(
+          effectFiles
+            .filter((f) => f.mode === result.mode)
+            .map((f) => f.groupId.trim().toLowerCase()),
+        )
+        const suggestedGroupId = suggestNonConflictingGroupId(result.content.group.id, taken)
+        setPendingImport({
+          kind: 'effect',
+          sourceBasename: result.sourceBasename,
+          saveMode: result.mode,
+          suggestedGroupId,
+          content: result.content,
+        })
+      } else {
+        const result = await pickNodeCueImportFile(mode)
+        if (!result.success) {
+          if (!wasCancelled(result)) {
+            onError?.(result.error)
+          }
+          return
         }
-        return
+        const taken = new Set(
+          files.filter((f) => f.mode === result.mode).map((f) => f.groupId.trim().toLowerCase()),
+        )
+        const suggestedGroupId = suggestNonConflictingGroupId(result.content.group.id, taken)
+        setPendingImport({
+          kind: 'cue',
+          sourceBasename: result.sourceBasename,
+          saveMode: result.mode,
+          suggestedGroupId,
+          content: result.content,
+        })
       }
-      const taken = new Set(
-        files.filter((f) => f.mode === result.mode).map((f) => f.groupId.trim().toLowerCase()),
-      )
-      const suggestedGroupId = suggestNonConflictingGroupId(result.content.group.id, taken)
-      setPendingImport({
-        kind: 'cue',
-        sourceBasename: result.sourceBasename,
-        saveMode: result.mode,
-        suggestedGroupId,
-        content: result.content,
-      })
+    } catch (error) {
+      log.error('Failed to import a cue file', error)
+      onError?.(`Failed to import: ${error instanceof Error ? error.message : String(error)}`)
     }
-  }, [editorDoc?.mode, mode, effectFiles, files, onError])
+  }, [editorMode, mode, effectFiles, files, onError])
 
   const clearPendingImport = useCallback(() => {
     setPendingImport(null)
@@ -278,17 +289,15 @@ const useCueFiles = ({
         return
       }
       try {
-        const raw = JSON.parse(JSON.stringify(pendingImport.content)) as NodeCueFile | EffectFile
-        delete raw.bundled
-        delete raw.cueVersion
-        raw.group = { ...raw.group, id: groupId.trim() }
-
         if (pendingImport.kind === 'cue') {
-          const cuePayload = raw as NodeCueFile
-          // Importing into the rb3 platform re-stamps the file mode so a YARG-shaped cue lands as
-          // an rb3 cue (rb3 reuses the YARG cue shape). yarg/audio imports keep the file's own mode.
-          if (pendingImport.saveMode === 'rb3') {
-            cuePayload.mode = 'rb3'
+          const cuePayload = importedCueFile(
+            pendingImport.content,
+            pendingImport.saveMode,
+            groupId.trim(),
+          )
+          if (!cuePayload) {
+            onError?.('Only a YARG or RB3 cue file can be imported on the RB3 tab.')
+            return
           }
           const validation = await validateNodeCue({ content: cuePayload })
           if (!validation.valid) {
@@ -299,9 +308,10 @@ const useCueFiles = ({
             mode: cuePayload.mode,
             filename: saveFilename,
             content: cuePayload,
+            createOnly: true,
           })
           if (!response.success) {
-            onError?.(`Failed to save imported cue: ${saveFilename}`)
+            onError?.(`Failed to save imported cue: ${response.error}`)
             return
           }
           await refreshFiles()
@@ -313,7 +323,7 @@ const useCueFiles = ({
           }
           onSaveSuccess?.(`Cue imported: ${saveFilename}`)
         } else {
-          const effectPayload = raw as EffectFile
+          const effectPayload = asImportedFile(pendingImport.content, groupId.trim())
           const validation = await validateEffect({ content: effectPayload })
           if (!validation.valid) {
             onError?.(`Import validation failed: ${validation.errors.join(', ')}`)
@@ -323,9 +333,10 @@ const useCueFiles = ({
             mode: effectPayload.mode,
             filename: saveFilename,
             content: effectPayload,
+            createOnly: true,
           })
           if (!response.success) {
-            onError?.(`Failed to save imported effect: ${saveFilename}`)
+            onError?.(`Failed to save imported effect: ${response.error}`)
             return
           }
           await refreshEffectFiles()
@@ -355,13 +366,13 @@ const useCueFiles = ({
 
   const currentCueDefinition = useMemo(() => {
     if (!editorDoc || !selectedCueId || editorDoc.mode !== 'cue') return null
-    const cueFile = editorDoc.file as NodeCueFile
+    const cueFile = editorDoc.file
     return cueFile.cues.find((cue) => cue.id === selectedCueId) ?? null
   }, [editorDoc, selectedCueId])
 
   const currentEffectDefinition = useMemo(() => {
     if (!editorDoc || !selectedCueId || editorDoc.mode !== 'effect') return null
-    const effectFile = editorDoc.file as EffectFile
+    const effectFile = editorDoc.file
     return effectFile.effects.find((effect) => effect.id === selectedCueId) ?? null
   }, [editorDoc, selectedCueId])
 
@@ -385,6 +396,7 @@ const useCueFiles = ({
   const handleModeChange = useCallback(
     (nextMode: string) => {
       const { isEffect, cueMode, nextKind, modeKey } = resolveModeTarget(nextMode)
+      fileIO.supersedeReads()
 
       setMode(cueMode)
       if (!isEffect) {
@@ -465,8 +477,8 @@ const useCueFiles = ({
   )
 
   useEffect(() => {
-    fileIO.refreshFiles()
-    fileIO.refreshEffectFiles()
+    void fileIO.refreshFiles()
+    void fileIO.refreshEffectFiles()
     const handler = (payload: {
       yarg: NodeCueFileSummary[]
       audio: NodeCueFileSummary[]
@@ -498,7 +510,7 @@ const useCueFiles = ({
     const cueMode = editorDoc.file.mode
     const selectedKind = isEffect
       ? undefined
-      : (editorDoc.file as NodeCueFile).cues.find((c) => c.id === selectedCueId)?.kind
+      : editorDoc.file.cues.find((c) => c.id === selectedCueId)?.kind
     const modeKey = modeKeyFor(cueMode, selectedKind === 'motion' ? 'motion' : 'lighting', isEffect)
     setLastItemIdForMode(modeKey, selectedCueId)
   }, [selectedCueId, editorDoc])
@@ -527,17 +539,26 @@ const useCueFiles = ({
       if (effectFiles.length === 0) return
       const summary = effectFiles.find((f) => f.path === storedPath && f.mode === expectedFileMode)
       restoredLastFileRef.current = true
-      if (summary) fileIO.selectEffectFile(summary, preferredItemId)
+      if (summary) void fileIO.selectEffectFile(summary, preferredItemId)
     } else {
       if (files.length === 0) return
       const summary = files.find((f) => f.path === storedPath && f.mode === expectedFileMode)
       restoredLastFileRef.current = true
-      if (summary) fileIO.selectFile(summary, preferredItemId)
+      if (summary) void fileIO.selectFile(summary, preferredItemId)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: one-shot restore
   }, [files, effectFiles, fileIO.selectFile, fileIO.selectEffectFile])
 
+  // A navigation the unsaved-changes prompt holds back drops the startup restore and any read in
+  // flight, so neither can replace the unsaved document while the prompt is open.
+  const { supersedeReads } = fileIO
+  const cancelPendingRestore = useCallback(() => {
+    supersedeReads()
+    restoredLastFileRef.current = true
+  }, [supersedeReads])
+
   return {
+    cancelPendingRestore,
     mode,
     cueKind,
     setCueKind,
@@ -579,6 +600,7 @@ const useCueFiles = ({
     handleReload: fileIO.handleReload,
     revertCurrentFileToDisk: fileIO.revertCurrentFileToDisk,
     existingGroupIdsForNewFileModal,
+    existingFilenamesLowerForNewFileModal,
     pendingImport,
     clearPendingImport,
     commitPendingImport,

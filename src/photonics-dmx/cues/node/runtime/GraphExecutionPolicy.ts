@@ -12,8 +12,8 @@ import { getCueDomain } from '../../domains'
 export type ExecutionParameters = CueData | Record<string, unknown>
 
 /**
- * Whether a per-frame `cueData`-derived condition fires this frame: beat / half-beat / measure,
- * keyframe (any) and directional keyframe-first/next/previous, and the vocal-note, RB3 LED, fog and
+ * Whether a per-frame `cueData`-derived condition fires this frame: beat / measure, keyframe (any)
+ * and directional keyframe-first/next/previous, and the vocal-note, star power, RB3 LED, fog and
  * instrument-note edges. Excludes the entry-only `cue-started`/`cue-called`, which depend on
  * session state rather than cueData. Shared by cue entry-node selection and by condition-based
  * action waits, so an event node and a `waitUntil` on the same condition mean the identical thing.
@@ -36,7 +36,7 @@ export function evaluateEventCondition(
 
 /**
  * Policy aspect: which event types start execution.
- * Cue: cue-started, cue-called; effect: effect-listener (single entry).
+ * Cue: cue-started, cue-called. Effect: effect-listener, one entry per declared listener.
  */
 export type EntryEventConfig = readonly string[]
 
@@ -55,6 +55,8 @@ export interface GraphExecutionPolicy {
   readonly revisitPolicy: RevisitPolicy
   /** When true, first effect submission uses setEffect (consumed from session). */
   readonly useInitialClearPolicy: boolean
+  /** When true, the run's effects draw over the look and a set replacing the look keeps them. */
+  readonly overlay: boolean
   /** When true, this run can spawn nested effect runs (cue only). */
   readonly canInvokeEffects: boolean
   /** Prefix for logging and effect naming (e.g. "cue:groupId:cueType" or "effect:effectId"). */
@@ -77,12 +79,14 @@ function cueLikeGraphPolicy(
   groupId: string,
   cueId: string,
   useInitialClearPolicy: boolean,
+  overlay: boolean,
 ): GraphExecutionPolicy {
   return {
     entryEventTypes: ['cue-started', 'cue-called'],
     queuing: true,
     revisitPolicy: 'strict',
     useInitialClearPolicy,
+    overlay,
     canInvokeEffects: true,
     getLogPrefix: () => `cue:${groupId}:${cueId}`,
     getEntryNodes(compiled, parameters, entryContext): BaseEventNode[] {
@@ -137,7 +141,7 @@ function cueLikeGraphPolicy(
  * First effect submission may use setEffect to clear prior effects (primary visual cue behaviour).
  */
 export function cueGraphPolicy(groupId: string, cueId: string): GraphExecutionPolicy {
-  return cueLikeGraphPolicy(groupId, cueId, true)
+  return cueLikeGraphPolicy(groupId, cueId, true, false)
 }
 
 /**
@@ -146,25 +150,14 @@ export function cueGraphPolicy(groupId: string, cueId: string): GraphExecutionPo
  * Motion-pattern actions skip re-adding when the resolved config matches an active run (see NodeExecutionEngine).
  */
 export function motionCueGraphPolicy(groupId: string, cueId: string): GraphExecutionPolicy {
-  return cueLikeGraphPolicy(groupId, cueId, false)
+  return cueLikeGraphPolicy(groupId, cueId, false, false)
 }
 
 /**
- * Effect graph policy: single effect-listener entry, no queuing, relaxed revisit, no effect invocation.
+ * Secondary lighting cue graph policy: never uses the initial setEffect clear. A secondary look,
+ * strobes among them, draws over the primary. Its first submission leaves the primary's effects
+ * running, and a new primary's clear leaves a strobe's or star power's effects running.
  */
-export function effectGraphPolicy(effectId: string, instanceId?: number): GraphExecutionPolicy {
-  const prefix = instanceId != null ? `effect:${effectId}:${instanceId}` : `effect:${effectId}`
-  return {
-    entryEventTypes: ['effect-listener'],
-    queuing: false,
-    revisitPolicy: 'relaxed',
-    useInitialClearPolicy: true,
-    canInvokeEffects: false,
-    getLogPrefix: () => prefix,
-    getEntryNodes(compiled, _parameters, _entryContext): BaseEventNode[] {
-      const effect = compiled as CompiledEffect<BaseEventNode>
-      // Every effect-listener is an entry point (an effect may declare more than one).
-      return Array.from(effect.effectListenerMap.values()) as unknown as BaseEventNode[]
-    },
-  }
+export function secondaryCueGraphPolicy(groupId: string, cueId: string): GraphExecutionPolicy {
+  return cueLikeGraphPolicy(groupId, cueId, false, true)
 }

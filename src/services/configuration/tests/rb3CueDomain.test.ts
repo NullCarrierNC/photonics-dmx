@@ -16,13 +16,14 @@ describe('RB3 cue domains', () => {
     expect(domains.rb3Motion.minimumHoldMs).toBe(5000)
   })
 
-  it('defaults the switch-timer range (seconds) on every motion domain', () => {
+  it('defaults the switch-timer range (seconds) on every motion domain and RB3 lighting', () => {
     const domains = createDefaultCueDomains()
-    for (const d of ['yargMotion', 'audioMotion', 'rb3Motion'] as const) {
+    for (const d of ['rb3', 'yargMotion', 'audioMotion', 'rb3Motion'] as const) {
       expect(domains[d].cueDurationMin).toBe(5)
       expect(domains[d].cueDurationMax).toBe(20)
     }
-    // Lighting domains carry no switch timer.
-    expect(domains.rb3.cueDurationMin).toBeUndefined()
+    // The YARG and audio lighting domains carry no switch timer.
+    expect(domains.yarg.cueDurationMin).toBeUndefined()
+    expect(domains.audio.cueDurationMin).toBeUndefined()
   })
 })

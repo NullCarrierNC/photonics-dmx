@@ -14,24 +14,32 @@ import type {
   VariableDefinition,
   VariableType,
 } from '../../../types/nodeCueTypes'
-import type { Color, TrackedLight } from '../../../../types'
 import type { DmxLightManager } from '../../../../controllers/DmxLightManager'
 import type { ExecutionContext } from '../ExecutionContext'
+import type { FlashTiming } from '../dataExtractors'
 import type { VariableValue } from '../executionTypes'
 import { createLogger } from '../../../../../shared/logger'
 
 /** Shared by every handler, so log lines carry one prefix whichever module they come from. */
 export const log = createLogger('logicNodeEvaluator')
 
-/** The empty-slot / uninitialised value for a variable type, matching resolveValue's no-source defaults
- *  (arrays -> [], number -> 0, boolean -> false, others -> ''), with 'transparent' for a colour so an
- *  unwritten colour cell shows through rather than resolving to black. */
-export function zeroForType(t: VariableType): number | boolean | string | TrackedLight[] | Color[] {
-  if (t === 'light-array' || t === 'color-array') return []
-  if (t === 'number') return 0
-  if (t === 'boolean') return false
-  if (t === 'color') return 'transparent'
-  return ''
+/** The empty-slot / uninitialised value for a variable type, matching the readers' no-source
+ *  defaults (arrays -> [], number -> 0, boolean -> false, others -> ''), with 'transparent' for a
+ *  colour so an unwritten colour cell shows through. */
+export function zeroForType(type: VariableType): VariableValue {
+  switch (type) {
+    case 'number':
+      return { type, value: 0 }
+    case 'boolean':
+      return { type, value: false }
+    case 'light-array':
+    case 'color-array':
+      return { type, value: [] }
+    case 'color':
+      return { type, value: 'transparent' }
+    default:
+      return { type, value: '' }
+  }
 }
 
 /** Expression nodes whose formula failed to parse and have already been warned about, keyed by
@@ -61,10 +69,12 @@ export interface HandlerCtx {
   mode: NodeCueMode
   /** Absent for graphs that drive no lights; the light-dependent handlers throw when it is needed. */
   lightManager?: DmxLightManager
+  /** The running sequencer's frame interval and output rate, when the graph runs on one. */
+  flashTiming?: FlashTiming
   variableDefinitions: VariableDefinition[]
   /** Needed directly by `frame-gate`, which keeps its counter in an internal cue-store key. */
   cueLevelVarStore: Map<string, VariableValue>
-  /** Resolves a variable name to the store its declared scope puts it in (cue vs cue-group). */
+  /** Resolves a variable name to the store its declared scope puts it in. */
   getVarStore: (varName: string) => Map<string, VariableValue>
   /** Once-only warning key for a degenerate input, carrying the rig id so a node that is fine on
    *  one rig and degenerate on another warns per rig. */
@@ -73,6 +83,11 @@ export interface HandlerCtx {
   rigSuffix: string
   /** When set, debugger nodes send payloads here (e.g. to the renderer via IPC). */
   debugOutput?: (channel: string, data: unknown) => void
+  /**
+   * Stops the effect the named effect-raiser has running. Absent for a graph that raises no
+   * effects.
+   */
+  stopRaisedEffect?: (raiserId: string) => void
   /** Every outgoing edge's target: the default "carry on" result most handlers return. */
   next: () => string[]
 }

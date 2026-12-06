@@ -1,17 +1,17 @@
 {
-  "version": 1,
-  "cueVersion": 1,
+  "version": 2,
+  "cueVersion": 4,
   "mode": "rb3",
   "group": {
     "id": "rb3-bloom",
     "name": "RB3 Bloom",
-    "description": "Stage Kit rendering that reads each bank's density: lone LEDs punch bright with a glow, big fills bloom across the whole rig, and the plain mirror is always the fallback."
+    "description": "Stage Kit that reacts to how many LEDs are lit. A lone LED shines bright with a soft glow, and a big fill floods the whole stage."
   },
   "cues": [
     {
       "id": "cue-rb3-bloom",
       "name": "Bloom",
-      "description": "Stage Kit rendering that reads each bank's density: lone LEDs punch bright with a glow, big fills bloom across the whole rig, and the plain mirror is always the fallback.",
+      "description": "Stage Kit where lone LEDs shine bright and big fills flood the whole stage.",
       "cueType": "RB3",
       "style": "primary",
       "kind": "lighting",
@@ -1499,9 +1499,9 @@
             "id": "rb3-bloom-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Density decides the treatment",
+            "title": "How many LEDs are lit",
             "style": "notes",
-            "note": "Every call counts how many LEDs each bank has lit and picks a treatment for that bank alone. One or two lit is 'sparse': the lights go to high brightness and their ring neighbours pick up a low glow. Six or more is 'dense': the bank also floods the whole rig in its colour. Three to five, and any bank that matches nothing, renders as plain Stage Kit, so the real LED positions and colours are always on show."
+            "note": "Each colour counts its own lit LEDs. One or two shine bright with a soft glow beside them, and with six or more that colour also floods the stage."
           },
           {
             "id": "rb3-bloom-note-2",
@@ -1509,15 +1509,15 @@
             "label": "Notes",
             "title": "Always a fallback",
             "style": "notes",
-            "note": "The lights are drawn unconditionally from the bank masks, exactly as the Stage Kit library does, and the density rules only add to them. If no rule matches, what is left is the faithful Stage Kit render rather than an empty rig."
+            "note": "The Stage Kit lights are always drawn, and the bright and flood rules only add on top. With no rule in play you see plain Stage Kit."
           },
           {
             "id": "rb3-bloom-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Layers",
+            "title": "How colours mix",
             "style": "notes",
-            "note": "Black floor on layer 0, per-bank floods on layers 6-9, per-bank lights on the 10/20/30/40 bands plus the ring cell, and the neighbour glow on the 50/60/70/80 bands plus the ring cell. Everything blends with 'add', so overlapping banks composite the way the direct processor does and a dense bank saturates its lit cells."
+            "note": "Each colour paints on its own layers and they add together, so overlapping colours mix. A colour that floods the stage also lifts its own lit lights."
           }
         ]
       },

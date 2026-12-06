@@ -15,7 +15,9 @@
  */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
-import { SenderManager } from '../../controllers/SenderManager'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
+import { StrobeStateManager } from '../../controllers/StrobeStateManager'
+import { fakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import type { DmxRig, FixtureConfig, LightingConfiguration, RGBIO } from '../../types'
 import { FixtureTypes } from '../../types'
@@ -24,18 +26,7 @@ import {
   mirrorPercentAroundHome,
   percentToDmx,
 } from '../../helpers/dmxHelpers'
-
-function makeMockSenderManager(): {
-  send: ReturnType<typeof jest.fn>
-  getEnabledWireSenders: ReturnType<typeof jest.fn>
-  isIpcEnabled: ReturnType<typeof jest.fn>
-} {
-  return {
-    send: jest.fn().mockImplementation(() => Promise.resolve()),
-    getEnabledWireSenders: jest.fn(() => ['sacn']),
-    isIpcEnabled: jest.fn(() => false),
-  }
-}
+import { OutputPacing } from '../../controllers/outputPacing'
 
 function makeMhRig(
   rigId: string,
@@ -104,9 +95,12 @@ function rgbio(values: Partial<RGBIO>): RGBIO {
 }
 
 function publishOne(rig: DmxRig, lightId: string, value: RGBIO): Record<number, number> {
-  const sender = makeMockSenderManager()
+  const sender = fakeSenderManager()
   const lsm = new LightStateManager()
-  const pub = new DmxPublisher(sender as unknown as SenderManager, lsm)
+  const pub = new DmxPublisher(sender, lsm, new StrobeStateManager(), {
+    outputPacing: new OutputPacing(),
+    faultHold: new OutputFaultHold(),
+  })
   pub.updateActiveRigs([rig])
   const lights = new Map<string, RGBIO>()
   lights.set(lightId, value)
@@ -200,9 +194,12 @@ describe('DmxPublisher — mirror is per-rig isolated', () => {
   it('two rigs with the same cue pan emit different DMX when only one is Horiz-mirrored', () => {
     // Channel-base offsets keep the two rigs' fixtures on non-overlapping wire channels so we
     // can assert each rig's pan independently in the merged sACN buffer.
-    const sender = makeMockSenderManager()
+    const sender = fakeSenderManager()
     const lsm = new LightStateManager()
-    const pub = new DmxPublisher(sender as unknown as SenderManager, lsm)
+    const pub = new DmxPublisher(sender, lsm, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
+      faultHold: new OutputFaultHold(),
+    })
 
     const mirroredRig = makeMhRig('rig-mirrored', { panHome: 50 }, { mirrorHoriz: true }, 0)
     const plainRig = makeMhRig('rig-plain', { panHome: 50 }, {}, 100)
@@ -227,9 +224,12 @@ describe('DmxPublisher — mirror does not affect non-moving-head fixtures', () 
   })
 
   it('plain RGB fixture in a Horiz-mirrored rig produces unmirrored channel output', () => {
-    const sender = makeMockSenderManager()
+    const sender = fakeSenderManager()
     const lsm = new LightStateManager()
-    const pub = new DmxPublisher(sender as unknown as SenderManager, lsm)
+    const pub = new DmxPublisher(sender, lsm, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
+      faultHold: new OutputFaultHold(),
+    })
 
     const lightingConfig: LightingConfiguration = {
       numLights: 1,

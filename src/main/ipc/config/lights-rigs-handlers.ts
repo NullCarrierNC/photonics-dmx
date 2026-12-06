@@ -1,20 +1,21 @@
+import { handleInvoke, handlePersistingInvoke } from '../handleInvoke'
 import { IpcMain, dialog } from 'electron'
-import * as fs from 'fs/promises'
+import { withNativeDialog } from '../../nativeDialogs'
 import * as path from 'path'
 import { ControllerManager } from '../../controllers/ControllerManager'
-import { ipcError, ipcSuccess } from '../ipcResult'
-import { CONFIG, RIGS } from '../../../shared/ipcChannels'
-import {
-  validateLightingConfiguration,
-  validateDmxFixturesArray,
-  validateDmxRigPayload,
-} from '../inputValidation'
+import { ipcSuccess, restartAfterSave } from '../ipcResult'
+import { CONFIG, RENDERER_RECEIVE, RIGS } from '../../../shared/ipcChannels'
+import { validateDmxFixturesArray, validateDmxRigPayload, validateRigId } from '../inputValidation'
 import {
   buildRigExportFile,
-  migrateRigExportFixtures,
+  loadRigExportFixtures,
   validateRigExportFile,
 } from '../../../photonics-dmx/helpers/rigImportExport'
+import { migrateImportedRigConfig } from '../../../photonics-dmx/helpers/lightingConfigMigration'
 import { createLogger } from '../../../shared/logger'
+import { writeFileAtomic } from '../../../photonics-dmx/helpers/atomicFileWrite'
+import { sendToAllWindows } from '../../utils/windowUtils'
+import { readImportFile } from '../importFile'
 
 const log = createLogger('Ipc.LightsRigs')
 
@@ -32,63 +33,30 @@ export function registerLightsRigsConfigHandlers(
   ipcMain: IpcMain,
   controllerManager: ControllerManager,
 ): void {
-  ipcMain.handle(CONFIG.GET_LIGHT_LIBRARY, async () => {
+  handleInvoke(ipcMain, CONFIG.GET_LIGHT_LIBRARY, log, async () => {
     return controllerManager.getConfig().getLightLibrary()
   })
 
-  ipcMain.handle(CONFIG.GET_MY_LIGHTS, async () => {
+  handleInvoke(ipcMain, CONFIG.GET_MY_LIGHTS, log, async () => {
     return controllerManager.getConfig().getUserLights()
   })
 
-  ipcMain.handle(CONFIG.SAVE_MY_LIGHTS, async (_, data: unknown) => {
+  handlePersistingInvoke(ipcMain, CONFIG.SAVE_MY_LIGHTS, log, async (_, data: unknown) => {
     const v = validateDmxFixturesArray(data, 'myLights')
     if (!v.ok) {
       return { success: false, error: v.error }
     }
-    try {
-      const config = controllerManager.getConfig()
-      await config.updateUserLights(v.value)
-      // Template edits in MyLights cascade to rig snapshots so changes like adding a Strobe Channel
-      // reach the rig — and therefore the runtime publisher — without the user having to re-pick
-      // the fixture in LightsLayout. Restart controllers when at least one rig actually changed.
-      const rigsChanged = await config.syncRigsWithUserLights()
-      if (rigsChanged) {
-        await controllerManager.restartControllers()
-      }
-      return ipcSuccess()
-    } catch (err) {
-      log.error('SAVE_MY_LIGHTS failed:', err)
-      return ipcError(err)
+    // Template edits in MyLights cascade to rig snapshots so changes like adding a Strobe Channel
+    // reach the rig, and therefore the runtime publisher, without the user having to re-pick the
+    // fixture in LightsLayout. Restart controllers when at least one rig actually changed.
+    const rigsChanged = await controllerManager.getConfig().saveUserLights(v.value)
+    if (rigsChanged) {
+      return restartAfterSave(() => controllerManager.restartControllers())
     }
+    return ipcSuccess()
   })
 
-  ipcMain.handle(CONFIG.GET_LIGHT_LAYOUT, async () => {
-    try {
-      return controllerManager.getConfig().getLightingLayout()
-    } catch (error) {
-      log.error('Error fetching light layout:', error)
-      throw error
-    }
-  })
-
-  ipcMain.handle(CONFIG.SAVE_LIGHT_LAYOUT, async (_, data: unknown) => {
-    try {
-      const validation = validateLightingConfiguration(data)
-      if (!validation.ok) {
-        return { success: false, error: validation.error }
-      }
-      await controllerManager.getConfig().updateLightingLayout(validation.value)
-
-      await controllerManager.restartControllers()
-
-      return { success: true }
-    } catch (error) {
-      log.error('Error saving light layout:', error)
-      return ipcError(error)
-    }
-  })
-
-  ipcMain.handle(CONFIG.GET_DMX_RIGS, async () => {
+  handleInvoke(ipcMain, CONFIG.GET_DMX_RIGS, log, async () => {
     try {
       return controllerManager.getConfig().getDmxRigs()
     } catch (error) {
@@ -97,7 +65,12 @@ export function registerLightsRigsConfigHandlers(
     }
   })
 
-  ipcMain.handle(CONFIG.GET_DMX_RIG, async (_, id: string) => {
+  handleInvoke(ipcMain, CONFIG.GET_DMX_RIG, log, async (_, data: unknown) => {
+    const validation = validateRigId(data)
+    if (!validation.ok) {
+      return { success: false, error: validation.error }
+    }
+    const id = validation.value
     try {
       return controllerManager.getConfig().getDmxRig(id)
     } catch (error) {
@@ -106,7 +79,7 @@ export function registerLightsRigsConfigHandlers(
     }
   })
 
-  ipcMain.handle(CONFIG.GET_ACTIVE_RIGS, async () => {
+  handleInvoke(ipcMain, CONFIG.GET_ACTIVE_RIGS, log, async () => {
     try {
       return controllerManager.getConfig().getActiveRigs()
     } catch (error) {
@@ -115,133 +88,117 @@ export function registerLightsRigsConfigHandlers(
     }
   })
 
-  ipcMain.handle(CONFIG.SAVE_DMX_RIG, async (_, payload: unknown) => {
-    try {
-      const validation = validateDmxRigPayload(payload)
-      if (!validation.ok) {
-        return { success: false, error: validation.error }
-      }
-      const rig = validation.value
-      const config = controllerManager.getConfig()
-      const existingRig = config.getDmxRig(rig.id)
-      const previousActiveState = existingRig?.active ?? false
-
-      // With multiple active rigs disallowed, activating one deactivates the rest. New Rig, import,
-      // duplicate and the settings screen all save through this handler, so the invariant holds
-      // whichever path created the rig.
-      await config.saveDmxRig(rig, {
-        deactivateOthers: config.getPreference('allowMultipleActiveRigs') !== true,
-      })
-
-      const isNowOrWasActive = rig.active || previousActiveState
-      if (isNowOrWasActive) {
-        await controllerManager.restartControllers()
-      }
-
-      return { success: true }
-    } catch (error) {
-      log.error('Error saving DMX rig:', error)
-      return ipcError(error)
+  handlePersistingInvoke(ipcMain, CONFIG.SAVE_DMX_RIG, log, async (_, payload: unknown) => {
+    const validation = validateDmxRigPayload(payload)
+    if (!validation.ok) {
+      return { success: false, error: validation.error }
     }
+    const rig = validation.value
+    const config = controllerManager.getConfig()
+
+    // With multiple active rigs disallowed, activating one deactivates the rest. New Rig, import,
+    // duplicate and the settings screen all save through this handler, so the invariant holds
+    // whichever path created the rig. The controllers restart when saveDmxRig answers true: the
+    // saved rig is active before or after the write, or the write changed the active rigs.
+    const touchedActiveRig = await config.saveDmxRig(rig, {
+      deactivateOthers: config.getPreference('allowMultipleActiveRigs') !== true,
+    })
+    sendToAllWindows(RENDERER_RECEIVE.DMX_RIGS_CHANGED, undefined)
+
+    if (touchedActiveRig) {
+      return restartAfterSave(() => controllerManager.restartControllers())
+    }
+    return { success: true }
   })
 
-  ipcMain.handle(CONFIG.DELETE_DMX_RIG, async (_, id: string) => {
-    try {
-      const config = controllerManager.getConfig()
-      const rig = config.getDmxRig(id)
-      const wasActive = rig?.active ?? false
-
-      await config.deleteDmxRig(id)
-
-      if (wasActive) {
-        await controllerManager.restartControllers()
-      }
-
-      return { success: true }
-    } catch (error) {
-      log.error(`Error deleting DMX rig ${id}:`, error)
-      return ipcError(error)
+  handleInvoke(ipcMain, CONFIG.DELETE_DMX_RIG, log, async (_, data: unknown) => {
+    const validation = validateRigId(data)
+    if (!validation.ok) {
+      return { success: false, error: validation.error }
     }
+    const id = validation.value
+    const wasActive = await controllerManager.getConfig().deleteDmxRig(id)
+    sendToAllWindows(RENDERER_RECEIVE.DMX_RIGS_CHANGED, undefined)
+
+    if (wasActive) {
+      return restartAfterSave(() => controllerManager.restartControllers())
+    }
+    return { success: true }
   })
 
   // Export a rig to a portable file (rig + the MyLights templates its lights reference). Built from
-  // the canonical saved rig (getDmxRig applies migration + template sync) so the snapshot is
+  // the canonical saved rig (migrated and template-synced on every write) so the snapshot is
   // self-consistent; the editor's unsaved edits are not included.
-  ipcMain.handle(RIGS.EXPORT, async (_, rigId: unknown) => {
-    try {
-      if (typeof rigId !== 'string' || rigId.trim().length === 0) {
-        return { success: false, error: 'A rig id is required to export.' }
-      }
-      const config = controllerManager.getConfig()
-      const rig = config.getDmxRig(rigId)
-      if (!rig) {
-        return { success: false, error: 'Rig not found.' }
-      }
-      const payload = buildRigExportFile(rig, config.getUserLights())
+  handleInvoke(ipcMain, RIGS.EXPORT, log, async (_, rigId: unknown) => {
+    if (typeof rigId !== 'string' || rigId.trim().length === 0) {
+      return { success: false, error: 'A rig id is required to export.' }
+    }
+    const config = controllerManager.getConfig()
+    const rig = config.getDmxRig(rigId)
+    if (!rig) {
+      return { success: false, error: 'Rig not found.' }
+    }
+    const payload = buildRigExportFile(rig, config.getUserLights())
 
-      const result = await dialog.showSaveDialog({
-        title: 'Export Layout',
+    const result = await withNativeDialog(() =>
+      dialog.showSaveDialog({
+        title: 'Export Rig',
         defaultPath: `${sanitizeRigFilename(rig.name)}.json`,
         filters: [{ name: 'Photonics Rig Files', extensions: ['json'] }],
-      })
-      if (result.canceled || !result.filePath) {
-        return { success: false, error: 'User cancelled export.' }
-      }
-
-      await fs.writeFile(result.filePath, JSON.stringify(payload, null, 2), 'utf-8')
-      return { success: true, path: result.filePath }
-    } catch (error) {
-      log.error('Error exporting rig:', error)
-      return ipcError(error)
+      }),
+    )
+    if (result.canceled || !result.filePath) {
+      return { success: false, error: 'User cancelled export.', cancelled: true }
     }
+
+    await writeFileAtomic(result.filePath, JSON.stringify(payload, null, 2))
+    return { success: true, path: result.filePath }
   })
 
-  // Pick + parse + validate a rig export file. Does NOT commit — the renderer resolves template
+  // Pick + parse + validate a rig export file. Does NOT commit: the renderer resolves template
   // de-duplication and the new rig name in a modal, then persists via SAVE_MY_LIGHTS / SAVE_DMX_RIG.
-  ipcMain.handle(RIGS.IMPORT_PICK, async () => {
-    try {
-      const result = await dialog.showOpenDialog({
+  handleInvoke(ipcMain, RIGS.IMPORT_PICK, log, async () => {
+    const result = await withNativeDialog(() =>
+      dialog.showOpenDialog({
         properties: ['openFile'],
         filters: [{ name: 'Photonics Rig Files', extensions: ['json'] }],
-      })
-      if (result.canceled || result.filePaths.length === 0) {
-        return { success: false, error: 'User cancelled import.' }
-      }
+      }),
+    )
+    if (result.canceled || result.filePaths.length === 0) {
+      return { success: false, error: 'User cancelled import.', cancelled: true }
+    }
 
-      const sourcePath = result.filePaths[0]
-      const raw = await fs.readFile(sourcePath, 'utf-8')
-      let parsed: unknown
-      try {
-        parsed = JSON.parse(raw)
-      } catch {
-        return { success: false, error: 'That file is not valid JSON.' }
-      }
+    const sourcePath = result.filePaths[0]
+    const read = await readImportFile(sourcePath, 'a rig export')
+    if (!read.ok) {
+      return { success: false, error: read.error }
+    }
 
-      const envelope = validateRigExportFile(parsed)
-      if (!envelope.ok) {
-        return { success: false, error: envelope.error }
-      }
-      // A rig file exported by an older build can name fixture types this build has since collapsed
-      // (`rgbw`, `rgb/s`). Migrate before validation, which checks against the current type list.
-      const migrated = migrateRigExportFixtures(envelope.value)
-      const rigValidation = validateDmxRigPayload(migrated.rig)
-      if (!rigValidation.ok) {
-        return { success: false, error: `Rig: ${rigValidation.error}` }
-      }
-      const templatesValidation = validateDmxFixturesArray(migrated.templates, 'templates')
-      if (!templatesValidation.ok) {
-        return { success: false, error: `Templates: ${templatesValidation.error}` }
-      }
+    const envelope = validateRigExportFile(read.value)
+    if (!envelope.ok) {
+      return { success: false, error: envelope.error }
+    }
+    // A file from an older build can name retired fixture types (`rgbw`, `rgb/s`), which loading
+    // migrates, and its rig is brought onto the current rig schema after validation.
+    const repairs: string[] = []
+    const loaded = loadRigExportFixtures(envelope.value, repairs)
+    if (!loaded.ok) {
+      return { success: false, error: loaded.error }
+    }
+    const rigValidation = validateDmxRigPayload(loaded.rig)
+    if (!rigValidation.ok) {
+      return { success: false, error: `Rig: ${rigValidation.error}` }
+    }
+    const rig = rigValidation.value
+    const schemaVersion = envelope.value.rigsSchemaVersion
+    const config = migrateImportedRigConfig(rig.config, loaded.templates, schemaVersion)
 
-      return {
-        success: true,
-        sourceBasename: path.basename(sourcePath),
-        rig: rigValidation.value,
-        templates: templatesValidation.value,
-      }
-    } catch (error) {
-      log.error('Error importing rig:', error)
-      return ipcError(error)
+    return {
+      success: true,
+      sourceBasename: path.basename(sourcePath),
+      rig: { ...rig, config },
+      templates: loaded.templates,
+      repairs,
     }
   })
 }

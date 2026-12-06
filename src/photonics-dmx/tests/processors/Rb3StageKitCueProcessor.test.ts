@@ -9,7 +9,11 @@ import type { CueRuntime } from '../../cueHandlers/CueRuntime'
 import { ChainFanout } from '../../controllers/ChainFanout'
 import type { RigChain } from '../../controllers/RigChain'
 import { CueType } from '../../cues/types/cueTypes'
+import { RB3_STROBE_WATCHDOG_MS } from '../../listeners/RB3/StageKitTypes'
+import { Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
+import { parseStageKitData } from '../../listeners/RB3/rb3ePacketParser'
 import type { CueData } from '../../cues/types/cueTypes'
+import { performance as perfHooks } from 'perf_hooks'
 
 function mockRuntime(): {
   runtime: CueRuntime
@@ -35,10 +39,13 @@ function mockRuntime(): {
     handleKeysNote: jest.fn(),
     handleVocalNote: jest.fn(),
     stopActiveStrobe: jest.fn(),
+    stopStarPower: jest.fn(),
     resetSessionState: jest.fn(),
     handleSongEvent: jest.fn((condition: string) => {
       events.push(condition)
     }) as CueRuntime['handleSongEvent'],
+    requestMotionRepick: jest.fn(),
+    expireCueSelection: jest.fn(),
   }
   return { runtime, calls, events }
 }
@@ -49,7 +56,6 @@ function colourPacket(color: string, positions: number[], rightChannel: number):
   return {
     positions,
     color,
-    brightness: 'medium',
     fog: false,
     leftChannel,
     rightChannel,
@@ -110,6 +116,21 @@ describe('Rb3StageKitCueProcessor', () => {
     expect(frame.ledColor).toBe('off')
   })
 
+  it.each([
+    ['red then blue, red cleared', ['red', 'blue'], 'red', 'blue'],
+    ['blue then red, red cleared', ['blue', 'red'], 'red', 'blue'],
+    ['red then blue, blue cleared', ['red', 'blue'], 'blue', 'red'],
+  ] as const)('names a lit bank in ledColor after %s', (_label, lit, cleared, expected) => {
+    const { emitter, calls } = setup()
+    emitter.emit('stagekit:data', colourPacket(lit[0], [0], RC[lit[0]]))
+    emitter.emit('stagekit:data', colourPacket(lit[1], [1], RC[lit[1]]))
+    emitter.emit('stagekit:data', colourPacket(cleared, [], RC[cleared]))
+
+    const frame = lastRb3(calls)!
+    expect(frame.ledColor).toBe(expected)
+    expect(frame.ledPositions).toEqual([lit.indexOf(expected)])
+  })
+
   it('routes strobe commands to the strobe cue and leaves banks intact', () => {
     const { emitter, calls } = setup()
     emitter.emit('stagekit:data', colourPacket('green', [3], RC.green))
@@ -117,7 +138,6 @@ describe('Rb3StageKitCueProcessor', () => {
     emitter.emit('stagekit:data', {
       positions: [],
       color: 'off',
-      brightness: 'medium',
       fog: false,
       strobeEffect: 'fast',
       rightChannel: 0x05,
@@ -136,7 +156,6 @@ describe('Rb3StageKitCueProcessor', () => {
     emitter.emit('stagekit:data', {
       positions: [],
       color: 'off',
-      brightness: 'medium',
       fog: false,
       strobeEffect: 'off',
       rightChannel: 0xff,
@@ -153,7 +172,6 @@ describe('Rb3StageKitCueProcessor', () => {
     emitter.emit('stagekit:data', {
       positions: [0],
       color: 'red',
-      brightness: 'medium',
       fog: true,
       leftChannel: 0b1,
       rightChannel: RC.red,
@@ -172,7 +190,6 @@ describe('Rb3StageKitCueProcessor', () => {
     emitter.emit('stagekit:data', {
       positions: [],
       color: 'off',
-      brightness: 'medium',
       fog: false,
       strobeEffect: 'off',
       leftChannel: 0,
@@ -182,7 +199,6 @@ describe('Rb3StageKitCueProcessor', () => {
     emitter.emit('stagekit:data', {
       positions: [],
       color: 'off',
-      brightness: 'medium',
       fog: false,
       leftChannel: 0,
       rightChannel: 0xff,
@@ -227,10 +243,10 @@ describe('Rb3StageKitCueProcessor', () => {
 
   it('keepalive tick re-dispatches the current look (and strobe when active)', () => {
     const { emitter, proc, calls } = setup(null)
+    emitter.emit('rb3e:packet')
     emitter.emit('stagekit:data', {
       positions: [],
       color: 'off',
-      brightness: 'medium',
       fog: false,
       strobeEffect: 'slow',
       rightChannel: 0x03,
@@ -240,6 +256,148 @@ describe('Rb3StageKitCueProcessor', () => {
     proc.tick()
     expect(calls.some((c) => c.cueType === CueType.RB3)).toBe(true)
     expect(calls.some((c) => c.cueType === CueType.Strobe_Slow)).toBe(true)
+  })
+
+  it('keepalive drops a strobe the console stopped talking about', () => {
+    const { runtime, calls } = mockRuntime()
+    const emitter = new EventEmitter()
+    const proc = new Rb3StageKitCueProcessor(runtime, { keepaliveMs: null, strobeWatchdogMs: 2000 })
+    proc.startListening(emitter)
+    const nowSpy = jest.spyOn(perfHooks, 'now').mockReturnValue(0)
+
+    emitter.emit('stagekit:data', {
+      positions: [],
+      color: 'off',
+      fog: false,
+      strobeEffect: 'fast',
+      rightChannel: 0x05,
+      timestamp: 0,
+    })
+
+    nowSpy.mockReturnValue(1000)
+    calls.length = 0
+    proc.tick()
+    expect(calls.some((c) => c.cueType === CueType.Strobe_Fast)).toBe(true)
+
+    nowSpy.mockReturnValue(2500)
+    calls.length = 0
+    proc.tick()
+
+    expect(calls.some((c) => c.cueType === CueType.Strobe_Fast)).toBe(false)
+    expect(calls.some((c) => c.cueType === CueType.Strobe_Off)).toBe(true)
+    expect(runtime.stopActiveStrobe).toHaveBeenCalledTimes(1)
+
+    proc.stopListening()
+    nowSpy.mockRestore()
+  })
+
+  it('holds a strobe while the game sends packets with no StageKit change', () => {
+    const { runtime, calls } = mockRuntime()
+    const emitter = new EventEmitter()
+    const proc = new Rb3StageKitCueProcessor(runtime, { keepaliveMs: null })
+    proc.startListening(emitter)
+    const nowSpy = jest.spyOn(perfHooks, 'now').mockReturnValue(0)
+
+    emitter.emit('rb3e:packet')
+    emitter.emit('stagekit:data', {
+      positions: [],
+      color: 'off',
+      fog: false,
+      strobeEffect: 'fast',
+      rightChannel: 0x05,
+      timestamp: 0,
+    })
+    for (let at = 1000; at < 20_000; at += 1000) {
+      nowSpy.mockReturnValue(at)
+      emitter.emit('rb3e:packet')
+    }
+
+    nowSpy.mockReturnValue(19_500)
+    calls.length = 0
+    proc.tick()
+
+    expect(calls.some((c) => c.cueType === CueType.Strobe_Fast)).toBe(true)
+    expect(runtime.stopActiveStrobe).not.toHaveBeenCalled()
+
+    proc.stopListening()
+    nowSpy.mockRestore()
+  })
+
+  it('holds a strobe through a quiet stretch of a song by default', () => {
+    const { runtime, calls } = mockRuntime()
+    const emitter = new EventEmitter()
+    const proc = new Rb3StageKitCueProcessor(runtime, { keepaliveMs: null })
+    proc.startListening(emitter)
+    const nowSpy = jest.spyOn(perfHooks, 'now').mockReturnValue(0)
+
+    emitter.emit('stagekit:data', {
+      positions: [],
+      color: 'off',
+      fog: false,
+      strobeEffect: 'fast',
+      rightChannel: 0x05,
+      timestamp: 0,
+    })
+
+    nowSpy.mockReturnValue(RB3_STROBE_WATCHDOG_MS - 500)
+    calls.length = 0
+    proc.tick()
+    expect(calls.some((c) => c.cueType === CueType.Strobe_Fast)).toBe(true)
+    expect(runtime.stopActiveStrobe).not.toHaveBeenCalled()
+
+    nowSpy.mockReturnValue(RB3_STROBE_WATCHDOG_MS)
+    calls.length = 0
+    proc.tick()
+    expect(calls.some((c) => c.cueType === CueType.Strobe_Off)).toBe(true)
+    expect(runtime.stopActiveStrobe).toHaveBeenCalledTimes(1)
+
+    proc.stopListening()
+    nowSpy.mockRestore()
+  })
+
+  it.each(['pause_screen', 'song_select_screen'])(
+    'releases a held strobe when RB3E reports %s',
+    (screenName) => {
+      const { emitter, proc, calls, runtime } = setup(null)
+      emitter.emit('stagekit:data', {
+        positions: [],
+        color: 'off',
+        fog: false,
+        strobeEffect: 'fast',
+        rightChannel: 0x05,
+        timestamp: 0,
+      })
+      calls.length = 0
+
+      emitter.emit('rb3e:screenName', { screenName })
+
+      expect(runtime.stopActiveStrobe).toHaveBeenCalledTimes(1)
+      expect(calls.some((c) => c.cueType === CueType.Strobe_Off)).toBe(true)
+      calls.length = 0
+      proc.tick()
+      expect(calls.some((c) => c.cueType === CueType.Strobe_Fast)).toBe(false)
+    },
+  )
+
+  it('keeps a strobe running when RB3E repeats the screen it started on', () => {
+    const { emitter, proc, calls, runtime } = setup(null)
+    emitter.emit('rb3e:screenName', { screenName: 'pause_screen' })
+    emitter.emit('rb3e:packet')
+    emitter.emit('stagekit:data', {
+      positions: [],
+      color: 'off',
+      fog: false,
+      strobeEffect: 'fast',
+      rightChannel: 0x05,
+      timestamp: 0,
+    })
+
+    emitter.emit('rb3e:screenName', { screenName: 'pause_screen' })
+    calls.length = 0
+    proc.tick()
+
+    expect(runtime.stopActiveStrobe).not.toHaveBeenCalled()
+    expect(calls.some((c) => c.cueType === CueType.Strobe_Fast)).toBe(true)
   })
 
   it('stops dispatching after stopListening', () => {
@@ -274,6 +432,29 @@ describe('Rb3StageKitCueProcessor song span (notifySongStart / notifySongEnd)', 
     emitter.emit('stagekit:data', colourPacket('red', [1], RC.red))
     expect(runtime.notifySongStart).toHaveBeenCalledTimes(1)
     expect(runtime.notifySongEnd).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['DisableAll', Rb3RightChannel.DisableAll],
+    ['strobe off', Rb3RightChannel.StrobeOff],
+    ['fog off', Rb3RightChannel.FogOff],
+    ['a red bank clear', Rb3RightChannel.RedLeds],
+  ])('starts the song on InGame when %s arrives before any menu', (_name, rightChannel) => {
+    const { emitter, proc, calls, runtime } = setup(null)
+    const { data } = parseStageKitData(
+      0,
+      rightChannel,
+      { strobeState: 'Strobe_Off', fogState: false },
+      0,
+    )
+
+    emitter.emit('stagekit:data', data)
+    proc.tick()
+    expect(runtime.notifySongStart).not.toHaveBeenCalled()
+    expect(calls).toHaveLength(0)
+
+    emitter.emit('rb3e:gameState', { gameState: 'InGame' })
+    expect(runtime.notifySongStart).toHaveBeenCalledTimes(1)
   })
 
   it('notifies song start on an InGame game-state with no prior menu', () => {
@@ -349,7 +530,6 @@ describe('Rb3StageKitCueProcessor wait-gate edges (handleSongEvent)', () => {
     emitter.emit('stagekit:data', {
       positions: [0],
       color: 'red',
-      brightness: 'medium',
       fog: true,
       leftChannel: 0b1,
       rightChannel: RC.red,
@@ -366,7 +546,6 @@ describe('Rb3StageKitCueProcessor wait-gate edges (handleSongEvent)', () => {
     emitter.emit('stagekit:data', {
       positions: [0, 2],
       color: 'red',
-      brightness: 'medium',
       fog: true,
       leftChannel: 0b101,
       rightChannel: RC.red,
@@ -376,7 +555,6 @@ describe('Rb3StageKitCueProcessor wait-gate edges (handleSongEvent)', () => {
     emitter.emit('stagekit:data', {
       positions: [],
       color: 'off',
-      brightness: 'medium',
       fog: false,
       strobeEffect: 'off',
       rightChannel: 0xff,

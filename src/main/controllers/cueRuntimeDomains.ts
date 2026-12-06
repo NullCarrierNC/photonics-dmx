@@ -1,12 +1,12 @@
+import type { StrobeStateManager } from '../../photonics-dmx/controllers/StrobeStateManager'
 import { CueHandler } from '../../photonics-dmx/cueHandlers/CueHandler'
+import type { RigClaimState } from '../../photonics-dmx/cueHandlers/RigClaimState'
+import { MotionSelectionCoordinator } from '../../photonics-dmx/cueHandlers/MotionSelectionCoordinator'
 import { getCueRegistry } from '../../photonics-dmx/cues/registries/cueRegistries'
 import type { CueRegistry } from '../../photonics-dmx/cues/registries/CueRegistry'
 import type { NetCueMode } from '../../photonics-dmx/cues/types/nodeCueTypes'
 import type { MotionCueRef } from '../../photonics-dmx/cues/types/cueTypes'
-import {
-  noopRuntimeBroadcaster,
-  type RuntimeBroadcaster,
-} from '../../photonics-dmx/runtime/broadcaster'
+import type { RuntimeBroadcaster } from '../../photonics-dmx/runtime/broadcaster'
 import {
   createDefaultCueDomainPrefs,
   type CueDomain,
@@ -60,15 +60,20 @@ export interface MotionPrefsSnapshot {
   activeCueRef: MotionCueRef | null
   minimumHoldMs: number
   probabilityPercent: number
-  cueDurationMin: number
-  cueDurationMax: number
 }
 
 export function readMotionPrefs(
   config: ConfigurationManager,
   domain: NetCueMode,
 ): MotionPrefsSnapshot {
-  const motionDomain = cueRuntimeDomain(domain).motionPrefs
+  return readMotionDomainPrefs(config, cueRuntimeDomain(domain).motionPrefs)
+}
+
+/** The motion tunables one preference domain stores, with the defaults applied. */
+export function readMotionDomainPrefs(
+  config: ConfigurationManager,
+  motionDomain: CueDomain,
+): MotionPrefsSnapshot {
   const prefs = config.getPreference('cueDomains')[motionDomain]
   // Fall back to what a fresh install would have been seeded with, rather than to literals written
   // out again here: a value the runtime invents is one the preferences UI would report differently.
@@ -77,8 +82,25 @@ export function readMotionPrefs(
     activeCueRef: prefs.activeCueRef ?? null,
     minimumHoldMs: prefs.minimumHoldMs ?? seeded.minimumHoldMs!,
     probabilityPercent: prefs.probabilityPercent ?? seeded.probabilityPercent!,
-    cueDurationMin: prefs.cueDurationMin ?? seeded.cueDurationMin!,
-    cueDurationMax: prefs.cueDurationMax ?? seeded.cueDurationMax!,
+  }
+}
+
+/** The preference domains that store an RB3 switch timer range. */
+export type SwitchTimerDomain = Extract<CueDomain, 'rb3' | 'rb3Motion'>
+
+/**
+ * One RB3 switch timer range in seconds, with the defaults applied: `rb3` is the lighting group
+ * rotation and `rb3Motion` the motion re-roll.
+ */
+export function readSwitchTimerRange(
+  config: ConfigurationManager,
+  domain: SwitchTimerDomain,
+): { min: number; max: number } {
+  const prefs = config.getPreference('cueDomains')[domain]
+  const seeded = createDefaultCueDomainPrefs(domain)
+  return {
+    min: prefs.cueDurationMin ?? seeded.cueDurationMin!,
+    max: prefs.cueDurationMax ?? seeded.cueDurationMax!,
   }
 }
 
@@ -88,6 +110,15 @@ export interface DomainChainHandlerOptions {
   getMotionCueProbabilityPercent: () => number
   getActiveMotionCueRef: () => MotionCueRef | null
   runtimeBroadcaster: RuntimeBroadcaster
+  /** The strobe slot the publisher reads, shared by every handler on the graph. */
+  strobeState: StrobeStateManager
+  /** Whether the star power overlay shows, shared by every handler on the graph. */
+  starPowerShows: RigClaimState
+  /**
+   * Whether a chart blackout or the Fallback holds the look, shared by every handler on the graph,
+   * the RB3 ones included. A handler lets go as it stops or shuts down.
+   */
+  lookHeld: RigClaimState
   /**
    * Replace a handler already in the slot. A listener enabling owns the domain and rebuilds; the
    * simulation top-up only fills empty slots so it never discards a running handler.
@@ -97,9 +128,10 @@ export interface DomainChainHandlerOptions {
 
 /**
  * Attach one {@link CueHandler} per rig chain in a domain's slot, each bound to that chain's own
- * lights and sequencer so a cue renders against every rig's layout. Only the primary chain's
- * handler gets the real broadcaster, so the UI sees one event per logical cue rather than one per
- * rig. Returns that primary handler.
+ * lights and sequencer so a cue renders against every rig's layout. Every handler shares the
+ * domain's {@link MotionSelectionCoordinator}, so all rigs run the same motion cue and the UI sees
+ * one motion event per decision. A top-up joins the coordinator the running handlers already use,
+ * and a rebuild starts a fresh one. Returns the primary chain's handler.
  */
 export function buildDomainChainHandlers(
   domain: NetCueMode,
@@ -107,6 +139,19 @@ export function buildDomainChainHandlers(
   options: DomainChainHandlerOptions,
 ): CueHandler | null {
   const row = cueRuntimeDomain(domain)
+  const running = options.replaceExisting
+    ? undefined
+    : chains.find((c) => c.cueHandlers[domain])?.cueHandlers[domain]?.getMotionCoordinator?.()
+  const motionCoordinator =
+    running ??
+    new MotionSelectionCoordinator({
+      registry: row.registry(),
+      getMotionCueMinimumHoldMs: options.getMotionCueMinimumHoldMs,
+      getMotionCueProbabilityPercent: options.getMotionCueProbabilityPercent,
+      runtimeBroadcaster: options.runtimeBroadcaster,
+      motionChangeChannel: row.motionChangeChannel,
+      domainLabel: row.domain.toUpperCase(),
+    })
   for (const chain of chains) {
     const existing = chain.cueHandlers[domain]
     if (existing) {
@@ -115,10 +160,10 @@ export function buildDomainChainHandlers(
     }
     const handler = new CueHandler(chain.dmxLightManager, chain.sequencer, {
       registry: row.registry(),
-      getMotionCueMinimumHoldMs: options.getMotionCueMinimumHoldMs,
-      getMotionCueProbabilityPercent: options.getMotionCueProbabilityPercent,
-      runtimeBroadcaster: chain.isPrimary ? options.runtimeBroadcaster : noopRuntimeBroadcaster(),
-      motionChangeChannel: row.motionChangeChannel,
+      motionCoordinator,
+      strobeState: options.strobeState,
+      starPowerShows: options.starPowerShows,
+      lookHeld: options.lookHeld,
     })
     handler.setMotionEnabled(options.getMotionEnabled())
     handler.setManualMotionRef(options.getActiveMotionCueRef())

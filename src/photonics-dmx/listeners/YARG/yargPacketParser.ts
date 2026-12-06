@@ -11,6 +11,8 @@ import {
   lightingCueMap,
   InstrumentNoteType,
   DrumNoteType,
+  starPowerPercent,
+  STAR_POWER_PLAYERS,
 } from '../../cues/types/cueTypes'
 import {
   PlatformByte,
@@ -31,6 +33,7 @@ import {
   V5_FIXED_PACKET_SIZE,
   MAX_KNOWN_DATAGRAM_VERSION,
 } from './yargTypes'
+import { readPitch, readTempo } from './yargFieldBounds'
 
 const PLAYER_STAR_POWER_COUNT_SIZE = 2
 const PLAYER_STAR_POWER_ENTRY_SIZE = 2
@@ -222,6 +225,8 @@ export function parseYargPacket(buffer: Buffer, minSupportedVersion: number): Ya
     return { kind: 'shutdown' }
   }
 
+  // A newer version may lay its tail out differently whatever its length, so only the prefix,
+  // which every version shares, is read from it.
   if (datagramVersion > MAX_KNOWN_DATAGRAM_VERSION) {
     if (buffer.length < PREFIX_ONLY_TAIL_END) {
       return {
@@ -229,14 +234,6 @@ export function parseYargPacket(buffer: Buffer, minSupportedVersion: number): Ya
         reason: 'too-short',
         detail: `packet is too short (${buffer.length} bytes) for prefix decode`,
         datagramVersion,
-      }
-    }
-    const v5SizeMatch = matchesV5SizeRule(buffer)
-    if (v5SizeMatch) {
-      return {
-        kind: 'cue',
-        data: decodeFullPacket(buffer, datagramVersion),
-        newerVersionWarning: true,
       }
     }
     return {
@@ -250,14 +247,6 @@ export function parseYargPacket(buffer: Buffer, minSupportedVersion: number): Ya
     kind: 'cue',
     data: decodeFullPacket(buffer, datagramVersion),
   }
-}
-
-function matchesV5SizeRule(buffer: Buffer): boolean {
-  if (buffer.length < V5_FIXED_PACKET_SIZE) {
-    return false
-  }
-  const playerCount = buffer.readUInt16LE(getTailByteOffsets(5).playerStarPowerCount)
-  return buffer.length === getExpectedPacketSize(5, playerCount)
 }
 
 function decodePrefixOnlyPacket(buffer: Buffer, datagramVersion: number): CueData {
@@ -281,12 +270,11 @@ function decodePrefixOnlyPacket(buffer: Buffer, datagramVersion: number): CueDat
   }
 }
 
+/** Decodes a datagram whose version this build knows, at that version's offsets. */
 function decodeFullPacket(buffer: Buffer, datagramVersion: number): CueData {
-  const decodeVersion =
-    datagramVersion > MAX_KNOWN_DATAGRAM_VERSION ? MAX_KNOWN_DATAGRAM_VERSION : datagramVersion
   const prefix = decodePrefixFields(buffer, datagramVersion)
-  const offsets = getTailByteOffsets(decodeVersion)
-  const hasFogDuration = decodeVersion >= DatagramVersionByte.FogRemainingDuration
+  const offsets = getTailByteOffsets(datagramVersion)
+  const hasFogDuration = datagramVersion >= DatagramVersionByte.FogRemainingDuration
 
   const fogState = buffer.readUInt8(36) === 1
   let fogRemainingCentiseconds = 0xffff
@@ -305,9 +293,14 @@ function decodeFullPacket(buffer: Buffer, datagramVersion: number): CueData {
   const cameraCutPriority = buffer.readUInt8(offsets.cameraCutPriority)
   const cameraCutSubject = buffer.readUInt8(offsets.cameraCutSubject)
 
+  // Only the entries of the players star power is read for are kept, so a further player the
+  // datagram lists counts toward no total and raises no event.
   let playerStarPower: ReadonlyArray<{ amount: number; isActive: boolean }> = []
-  if (decodeVersion >= DatagramVersionByte.PlayerStarPower) {
-    const playerCount = buffer.readUInt16LE(offsets.playerStarPowerCount)
+  if (datagramVersion >= DatagramVersionByte.PlayerStarPower) {
+    const playerCount = Math.min(
+      buffer.readUInt16LE(offsets.playerStarPowerCount),
+      STAR_POWER_PLAYERS.length,
+    )
     const entries: Array<{ amount: number; isActive: boolean }> = []
     let entryOffset = offsets.playerStarPowerCount + PLAYER_STAR_POWER_COUNT_SIZE
     for (let i = 0; i < playerCount; i++) {
@@ -323,7 +316,7 @@ function decodeFullPacket(buffer: Buffer, datagramVersion: number): CueData {
   const starPowerActiveCount = playerStarPower.filter((p) => p.isActive).length
   const starPowerMaxPercent =
     playerStarPower.length > 0
-      ? Math.max(...playerStarPower.map((p) => Math.round((p.amount / 255) * 100)))
+      ? Math.max(...playerStarPower.map((p) => starPowerPercent(p.amount)))
       : 0
 
   return {
@@ -374,20 +367,20 @@ function decodePrefixFields(
   const sceneByte = buffer.readUInt8(offset++)
   const pauseStateByte = buffer.readUInt8(offset++)
   const venueSizeByte = buffer.readUInt8(offset++)
-  const beatsPerMinute = buffer.readFloatLE(offset)
+  const beatsPerMinute = readTempo(buffer, offset)
   offset += 4
   const songSectionByte = buffer.readUInt8(offset++)
   const guitarNotesByte = buffer.readUInt8(offset++)
   const bassNotesByte = buffer.readUInt8(offset++)
   const drumNotesByte = buffer.readUInt8(offset++)
   const keysNotesByte = buffer.readUInt8(offset++)
-  const vocalNote = buffer.readFloatLE(offset)
+  const vocalNote = readPitch(buffer, offset)
   offset += 4
-  const harmony0Note = buffer.readFloatLE(offset)
+  const harmony0Note = readPitch(buffer, offset)
   offset += 4
-  const harmony1Note = buffer.readFloatLE(offset)
+  const harmony1Note = readPitch(buffer, offset)
   offset += 4
-  const harmony2Note = buffer.readFloatLE(offset)
+  const harmony2Note = readPitch(buffer, offset)
   offset += 4
   const lightingCueValue = buffer.readUInt8(offset++)
   const postProcessingByte = buffer.readUInt8(offset++)

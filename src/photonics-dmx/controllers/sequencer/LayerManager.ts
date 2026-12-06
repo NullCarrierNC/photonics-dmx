@@ -1,6 +1,7 @@
 import { ILayerManager, QueuedEffect, LightEffectState } from './interfaces'
 import { LightTransitionController } from './LightTransitionController'
-import { RGBIO, TrackedLight } from '../../types'
+import { BLACKOUT_LAYER } from '../../constants/nodeConstants'
+import { monotonicNowMs } from '../../../shared/time'
 
 /**
  * @class LayerManager
@@ -11,17 +12,15 @@ import { RGBIO, TrackedLight } from '../../types'
  * - Manages active effects across different layers and lights
  * - Maintains queued effects waiting to be activated per light
  * - Tracks layer usage with timestamps for cleanup operations
- * - Prevents "stuck" lights by cleaning up unused layers after grace periods
+ * - Forgets the tracking of a layer that has held no effect for a grace period
  * - Provides blackout threshold control for layer-specific operations
- * - Manages light state persistence between effects
  *
  * Layer conventions:
  * - Layer 0: Base layer (preserved by design)
  * - Layers 1-99: Standard effect layers
- * - Layers 100+: High priority "flash" layers
- * - Layer 200: Strobe effects
- * - Layers 201-254: Reserved for future use
- * - Layer 255: Blackout layer
+ * - Layers 100+: High priority "flash" layers, which the bundled looks use up to 201
+ * - Layers 240 and over: the bands `RESERVED_LAYERS` (reservedLayers.ts) keeps for star power, the
+ *   look hand-over, the strobe cues and the blackout
  *
  */
 export class LayerManager implements ILayerManager {
@@ -30,11 +29,8 @@ export class LayerManager implements ILayerManager {
   // Per-light queue tracking: Map<layer, Map<lightId, QueuedEffect>>
   private _effectQueue: Map<number, Map<string, QueuedEffect>> = new Map()
   private _layerLastUsed: Map<number, number> = new Map()
-  private _blackoutLayersUnder: number = 255
+  private _blackoutLayersUnder: number = BLACKOUT_LAYER
   private _lightTransitionController: LightTransitionController
-
-  // New property for storing layer states
-  private _layerStates: Map<number, Map<string, RGBIO>> = new Map()
 
   /**
    * Creates a new LayerManager instance
@@ -71,7 +67,6 @@ export class LayerManager implements ILayerManager {
 
   /**
    * Adds an active effect for a specific light on a layer
-   * Populates the effect's lastEndState with appropriate state information
    *
    * @param layer The layer number
    * @param lightId The light ID
@@ -85,18 +80,11 @@ export class LayerManager implements ILayerManager {
 
     const layerMap = this._activeEffects.get(layer)!
 
-    // Initialize lastEndState if it doesn't exist
-    if (!effect.lastEndState) {
-      // Capture state for this specific light
-      const capturedState = this.captureInitialStates(layer, [effect.transitions[0].lights[0]])
-      effect.lastEndState = capturedState.get(lightId)
-    }
-
     // Store the effect for this light on this layer
     layerMap.set(lightId, effect)
 
     // Update layer last used timestamp
-    this.setLayerLastUsed(layer, performance.now())
+    this.setLayerLastUsed(layer, monotonicNowMs())
   }
 
   /**
@@ -198,7 +186,8 @@ export class LayerManager implements ILayerManager {
   }
 
   /**
-   * Cleans up unused layers after a grace period
+   * Drops the empty tracking entries of a layer unused for the grace period. What the lights show
+   * is the transition controller's, and this leaves it alone.
    * @param now The current timestamp
    */
   public cleanupUnusedLayers(now: number): void {
@@ -219,7 +208,6 @@ export class LayerManager implements ILayerManager {
           this._activeEffects.delete(layer)
           this._effectQueue.delete(layer)
           this._layerLastUsed.delete(layer)
-          this._layerStates.delete(layer)
         }
       }
     })
@@ -279,124 +267,6 @@ export class LayerManager implements ILayerManager {
   }
 
   /**
-   * Captures the initial states for lights on a layer when a new effect is starting.
-   * This ensures smooth transitions from current state to new effect state.
-   *
-   * @param layer The layer to capture states for
-   * @param lights The lights to capture state for
-   * @returns A map of light IDs to their current states
-   */
-  public captureInitialStates(layer: number, lights: TrackedLight[]): Map<string, RGBIO> {
-    const stateMap = new Map<string, RGBIO>()
-
-    lights.forEach((light) => {
-      // First check if we have a stored state for this light/layer
-      const storedState = this.getLightState(layer, light.id)
-      if (storedState) {
-        // Use stored state if available
-        stateMap.set(light.id, storedState)
-      } else {
-        // Otherwise get current state from LightTransitionController
-        const currentState = this._lightTransitionController.getLightState(light.id, layer)
-        if (currentState) {
-          stateMap.set(light.id, { ...currentState })
-        } else {
-          // Default to transparent if no current state exists
-          stateMap.set(light.id, this.transparentState())
-        }
-      }
-    })
-
-    return stateMap
-  }
-
-  /**
-   * Captures the final states for an active effect's lights before the effect is removed.
-   * This ensures subsequent effects can transition smoothly from these final states.
-   *
-   * @param layer The layer to capture states for
-   * @param lights The lights to capture final states for
-   */
-  public captureFinalStates(layer: number, lights: TrackedLight[]): void {
-    if (!this._layerStates.has(layer)) {
-      this._layerStates.set(layer, new Map<string, RGBIO>())
-    }
-
-    const layerStates = this._layerStates.get(layer)!
-
-    lights.forEach((light) => {
-      // First try to get the target state from the active effect (what it was trying to achieve)
-      const activeEffect = this.getActiveEffect(layer, light.id)
-      if (activeEffect && activeEffect.lastEndState) {
-        // Use the effect's target state, not the current interpolated state
-        layerStates.set(light.id, { ...activeEffect.lastEndState })
-      }
-      // Fallback to current state if no target state available
-      else {
-        const currentState = this._lightTransitionController.getLightState(light.id, layer)
-        if (currentState) {
-          // Store deep copy of state
-          layerStates.set(light.id, { ...currentState })
-        } else {
-          layerStates.set(light.id, this.transparentState())
-        }
-      }
-    })
-  }
-
-  /**
-   * Gets the stored state for a light on a layer
-   *
-   * @param layer The layer to get state from
-   * @param lightId The light ID to get state for
-   * @returns The state if found, undefined otherwise
-   */
-  public getLightState(layer: number, lightId: string): RGBIO | undefined {
-    const layerStates = this._layerStates.get(layer)
-    if (layerStates) {
-      return layerStates.get(lightId)
-    }
-    return undefined
-  }
-
-  /**
-   * Clears stored states for a layer
-   *
-   * @param layer The layer to clear states for
-   */
-  public clearLayerStates(layer: number): void {
-    this._layerStates.delete(layer)
-  }
-
-  /**
-   * Clears the stored state for a single light on a layer, leaving other lights on that layer
-   * intact. Used when one light's effect on a shared layer ends and the whole layer must not be
-   * wiped out from under the lights still running there.
-   *
-   * @param layer The layer to clear the light's state on
-   * @param lightId The light whose stored state should be removed
-   */
-  public clearLightLayerState(layer: number, lightId: string): void {
-    const layerStates = this._layerStates.get(layer)
-    if (!layerStates) return
-    layerStates.delete(lightId)
-    if (layerStates.size === 0) {
-      this._layerStates.delete(layer)
-    }
-  }
-
-  private transparentState(): RGBIO {
-    return {
-      red: 0,
-      green: 0,
-      blue: 0,
-      intensity: 0,
-      opacity: 0,
-      blendMode: 'replace',
-    }
-  }
-
-  /**
    * Removes the layer from tracking when a layer is explicitly cleared.
    * @param layer The layer to reset tracking for
    */
@@ -422,13 +292,6 @@ export class LayerManager implements ILayerManager {
    */
   public clearAllQueuedEffects(): void {
     this._effectQueue.clear()
-  }
-
-  /**
-   * Clears all layer states across all layers
-   */
-  public clearAllLayerStates(): void {
-    this._layerStates.clear()
   }
 
   /**

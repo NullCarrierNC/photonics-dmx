@@ -47,22 +47,19 @@ const mockConfig = {
   >,
   getDmxRig: jest.fn(),
   drainConfigCorruptRecovery: jest.fn().mockReturnValue([]),
-  saveDmxRig: jest.fn(async () => {}) as jest.MockedFunction<
-    (rig: object, opts?: { deactivateOthers?: boolean }) => Promise<void>
+  saveDmxRig: jest.fn(async () => true) as jest.MockedFunction<
+    (rig: object, opts?: { deactivateOthers?: boolean }) => Promise<boolean>
   >,
-  deleteDmxRig: jest.fn(async () => {}),
+  deleteDmxRig: jest.fn(async () => false),
   getDmxRigs: jest.fn(async () => []),
   getLightLibrary: jest.fn().mockReturnValue([]),
   getUserLights: jest.fn().mockReturnValue([]),
-  getLightingLayout: jest.fn().mockReturnValue(null),
-  updateUserLights: jest.fn(async () => {}),
   getAllPreferences: jest.fn().mockReturnValue({}),
 }
 
 const mockControllerManager = withCollaboratorGetters({
   getConfig: jest.fn().mockReturnValue(mockConfig),
   restartControllers: jest.fn(async () => {}),
-  refreshActiveRigs: jest.fn(),
   setMotionEnabledGlobal: jest.fn(),
   setActiveAudioMotionCueRef: jest.fn(),
   setActiveYargMotionCueRef: jest.fn(),
@@ -80,7 +77,6 @@ jest.mock('electron', () => ({
 
 jest.mock('../../utils/windowUtils', () => ({ sendToAllWindows: mockSendToAllWindows }))
 
-jest.mock('../../../photonics-dmx/cues', () => ({}))
 jest.mock('../../../photonics-dmx/cues/registries/CueRegistry', () => ({
   CueRegistry: {
     getInstance: jest.fn().mockReturnValue({
@@ -104,14 +100,15 @@ jest.mock('../../../photonics-dmx/helpers/dmxHelpers', () => ({
 }))
 
 import { setupConfigHandlers } from '../../ipc/config-handlers'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 function captureHandlers(): Map<string, (event: unknown, ...args: any[]) => Promise<any>> {
   const handlers = new Map<string, (event: unknown, ...args: any[]) => Promise<any>>()
   mockIpcMain.handle.mockImplementation((channel: string, handler: any) => {
-    handlers.set(channel, handler)
+    handlers.set(channel, calledFromRenderer(handler))
   })
   mockIpcMain.on.mockImplementation((channel: string, handler: any) => {
-    handlers.set(channel, handler)
+    handlers.set(channel, calledFromRenderer(handler))
   })
   return handlers
 }
@@ -133,7 +130,7 @@ describe('CONFIG motion IPC (config-handlers)', () => {
     mockConfig.setPreference.mockImplementation(async () => {})
     mockConfig.updateCueDomain.mockImplementation(async () => {})
     handlers = captureHandlers()
-    setupConfigHandlers(mockIpcMain as any, mockControllerManager as any)
+    setupConfigHandlers(mockIpcMain as any, mockControllerManager as any, jest.fn())
   })
 
   describe('GET_MOTION_ENABLED / SET_MOTION_ENABLED', () => {
@@ -333,7 +330,6 @@ describe('CONFIG motion IPC (config-handlers)', () => {
     })
 
     it('persists validated rig', async () => {
-      mockConfig.getDmxRig.mockReturnValue(null)
       const handler = handlers.get(CONFIG.SAVE_DMX_RIG)!
       const result = await handler(
         {},
@@ -347,8 +343,22 @@ describe('CONFIG motion IPC (config-handlers)', () => {
       )
     })
 
+    it('reports a saved rig as saved when the restart after it fails', async () => {
+      jest
+        .mocked(mockControllerManager.restartControllers)
+        .mockRejectedValueOnce(new Error('rig chain failed'))
+      const handler = handlers.get(CONFIG.SAVE_DMX_RIG)!
+
+      const result = await handler(
+        {},
+        { id: 'r1', name: 'My rig', active: true, config: validLayout },
+      )
+
+      expect(result).toEqual({ success: true, restartError: expect.stringContaining('rig chain') })
+      expect(mockConfig.saveDmxRig).toHaveBeenCalled()
+    })
+
     it('leaves the other rigs active when multiple active rigs are allowed', async () => {
-      mockConfig.getDmxRig.mockReturnValue(null)
       mockConfig.getPreference.mockImplementation((key: unknown) =>
         key === 'allowMultipleActiveRigs' ? true : undefined,
       )

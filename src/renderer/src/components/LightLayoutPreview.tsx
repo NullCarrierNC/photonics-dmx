@@ -73,7 +73,7 @@ const LightLayoutPreview: React.FC<LightLayoutPreviewProps> = ({
       highlightedLight >= strobeStart
     return (
       <div
-        className={`w-24 h-8 flex items-center justify-center text-white dark:text-black rounded mt-4 mx-auto
+        className={`w-24 h-8 flex items-center justify-center text-white dark:text-black rounded-sm mt-4 mx-auto
         ${isHighlighted ? 'bg-yellow-500 dark:bg-yellow-600' : 'bg-gray-400 dark:bg-gray-500'}`}>
         Strobe
       </div>

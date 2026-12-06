@@ -21,6 +21,7 @@ import { createMockLightingConfig } from '../../../helpers/testFixtures'
 import { createSequencerHarness } from '../../../helpers/sequencerHarness'
 import type { AudioCueData } from '../../../../cues/types/audioCueTypes'
 import { DEFAULT_AUDIO_CONFIG } from '../../../../listeners/Audio/AudioConfig'
+import { fakeLightingController } from '../../../helpers/fakeLightingController'
 
 function minimalMotionDefinition(): AudioMotionNodeCueDefinition {
   const ev: AudioEventNodeUnion = {
@@ -89,21 +90,7 @@ describe('AudioMotionNodeCue', () => {
   beforeEach(() => {
     const config = createMockLightingConfig()
     lightManager = new DmxLightManager(config)
-    sequencer = {
-      addEffect: jest.fn(),
-      setEffect: jest.fn(),
-      removeEffect: jest.fn(),
-      removeAllEffects: jest.fn(),
-      removeEffectByLayer: jest.fn(),
-      addEffectUnblockedName: jest.fn(),
-      setEffectUnblockedName: jest.fn(),
-      cancelPanTiltClear: jest.fn(),
-      addMotionPattern: jest.fn(),
-      removeMotionPattern: jest.fn(),
-      getMotionPattern: jest.fn(),
-      updateMotionPatternConfig: jest.fn(),
-      onBeat: jest.fn(),
-    } as unknown as ILightingController
+    sequencer = fakeLightingController()
   })
 
   it('omits lighting style (not primary/secondary/strobe)', () => {
@@ -146,8 +133,8 @@ describe('AudioMotionNodeCue', () => {
       },
       motionPattern: {
         pattern: { source: 'literal', value: 'circle' },
-        speed: { source: 'variable', name: 'bpmVar' },
-        size: { source: 'literal', value: 30 },
+        speed: { source: 'literal', value: 0.5 },
+        size: { source: 'variable', name: 'bpmVar' },
       },
       timing: {
         waitForCondition: { source: 'literal', value: 'none' },
@@ -192,8 +179,8 @@ describe('AudioMotionNodeCue', () => {
     await cue.execute(data, sequencer, lightManager)
     expect(sequencer.addMotionPattern).toHaveBeenCalled()
     const call = (sequencer.addMotionPattern as jest.Mock).mock.calls[0]
-    const resolvedMotion = call[1] as { speedHz: number }
-    expect(resolvedMotion.speedHz).toBe(AUDIO_MOTION_MAX_BPM)
+    const resolvedMotion = call[1] as { sizeDeg: number }
+    expect(resolvedMotion.sizeDeg).toBe(AUDIO_MOTION_MAX_BPM)
   })
 
   it('resolves audio-beat-duration-ms via cue-data into motion-pattern ramp (500 when bpm 0, 600 when bpm 100)', async () => {

@@ -7,13 +7,16 @@ import {
 import { DEFAULT_AUDIO_CONFIG, DEFAULT_AUDIO_IDLE_DETECTION } from '../listeners/Audio'
 
 import { AudioCueHandler } from '../cueHandlers/AudioCueHandler'
+import { createAudioMotionCoordinator } from '../cueHandlers/audioMotionCoordinator'
 import type { AudioSecondaryRuntime } from './AudioSecondaryRuntime'
 import type { ChainFanout } from '../controllers/ChainFanout'
-import { pickStrobeCueType } from './audioStrobeHelpers'
+import { firstAudioLook, rollStrobeCueType } from './audioStrobeHelpers'
+import { isStrobeStyle } from '../cues/interfaces/IAudioCue'
 import { AudioGameModeManager } from './AudioGameModeManager'
 import { AudioIdleController } from './AudioIdleController'
+import { DEFAULT_STROBE_WATCHDOG_MS, StrobeWatchdog } from './strobeWatchdog'
 import { AUDIO_IDLE_EFFECT_NAME, AUDIO_IDLE_LAYER } from './audioIdleConstants'
-import { AudioCueType, AudioMotionCueRef } from '../cues/types/audioCueTypes'
+import { AudioCueType, AudioMotionCueRef, audioStrobePeriodMs } from '../cues/types/audioCueTypes'
 import { AudioCueRegistry } from '../cues/registries/AudioCueRegistry'
 import { getIntensityScale } from '../cues/audio/utils/bandUtils'
 import { getColor } from '../helpers/dmxHelpers'
@@ -22,6 +25,23 @@ import { createLogger } from '../../shared/logger'
 import { monotonicNowMs } from '../../shared/time'
 import type { RuntimeBroadcaster } from '../runtime/broadcaster'
 const log = createLogger('AudioCueProcessor')
+
+/**
+ * Fraction of the strobe trigger threshold that energy has to fall to (or below) before a strobe
+ * ends and the next rise can roll again. The gap keeps energy that hovers around the threshold
+ * from counting as a stream of separate loud passages.
+ */
+const STROBE_RELEASE_FRACTION = 0.9
+
+/** What an audio processor starts on, and how its motion cues hold. */
+export interface AudioCueProcessorOptions {
+  /** The look to start on, when it is available. */
+  preferredCueType?: AudioCueType
+  preferredSecondaryCueType?: AudioCueType | null
+  getMotionCueMinimumHoldMs?: () => number
+  /** Probability (0-100) that an automatic motion pick plays on a primary cue change. */
+  getMotionCueProbabilityPercent?: () => number
+}
 
 /**
  * AudioCueProcessor - Processes audio data using cue-based system
@@ -44,7 +64,23 @@ export class AudioCueProcessor {
   private gameModeManager: AudioGameModeManager | null = null
   private strobeActive = false
   private strobeCueType: AudioCueType | null = null
+  /** Whether the probability roll already ran for the current loud passage, so a failed roll does
+   *  not re-evaluate every frame and strobe on most loud passages regardless of odds. */
+  private strobeRolledForThisPeak = false
+  /** When energy fell to the release level, while the running strobe waits out its period. */
+  private strobeQuietSinceMs: number | null = null
+  /** When the next strobe can roll, a period of the last strobe's speed after it ended. */
+  private strobeRollAllowedAtMs = -Infinity
   private onStrobeStateChange: ((active: boolean) => void) | null = null
+  /** The strobe state last reported to {@link onStrobeStateChange}. */
+  private strobeShown = false
+  /**
+   * Releases a strobe the last loud frame left running once frames stop. Capture runs in the main
+   * window, so frames stop whenever that window closes or its page stops.
+   */
+  private readonly strobeWatchdog = new StrobeWatchdog(DEFAULT_STROBE_WATCHDOG_MS, () =>
+    this.cutStrobe(),
+  )
   private onGameModeCueChange: ((cueType: AudioCueType) => void) | null = null
   private onGameModeScheduleChange: ((info: AudioGameModeSchedulePayload) => void) | null = null
   private readonly idleController = new AudioIdleController()
@@ -57,46 +93,48 @@ export class AudioCueProcessor {
    * look is cleared once on the way in, rather than every frame.
    */
   private lightingSuppressed = false
+  /** Whether the lighting is held dark for a strobe at the secondary's request. */
+  private lightingMuted = false
 
   /** Attach or detach the secondary consumer; null restores plain lighting-only behaviour. */
   public setSecondaryRuntime(runtime: AudioSecondaryRuntime | null): void {
     this.secondaryRuntime = runtime
+    this.setLightingMuted(false)
   }
 
   constructor(
     chainFanout: ChainFanout,
     runtimeBroadcaster: RuntimeBroadcaster,
     audioConfig: AudioConfig,
-    preferredCueType?: AudioCueType,
-    preferredSecondaryCueType?: AudioCueType | null,
-    getMotionCueMinimumHoldMs?: () => number,
-    getMotionCueProbabilityPercent?: () => number,
+    {
+      preferredCueType,
+      preferredSecondaryCueType = null,
+      getMotionCueMinimumHoldMs,
+      getMotionCueProbabilityPercent,
+    }: AudioCueProcessorOptions = {},
   ) {
     this.chainFanout = chainFanout
     this.config = this.mergeAudioConfig(audioConfig)
     this.registry = AudioCueRegistry.getInstance()
     this.currentPrimaryCueType = this.selectActiveCueType(preferredCueType)
-    this.currentSecondaryCueType = preferredSecondaryCueType ?? null
-    // Create one AudioCueHandler per chain, bound to that chain's sequencer and light
-    // manager. Only the primary chain emits renderer broadcasts to keep the UI from
-    // receiving duplicate motion-cue change events.
-    const chains = this.chainFanout.getChains()
-    for (const chain of chains) {
-      if (chain.audioCueHandler) {
-        chain.audioCueHandler.destroy()
-      }
+    this.currentSecondaryCueType = preferredSecondaryCueType
+    // One handler per chain, sharing one motion decision so every rig runs the same motion cue.
+    const motionCoordinator = createAudioMotionCoordinator({
+      getMotionCueMinimumHoldMs,
+      getMotionCueProbabilityPercent,
+      runtimeBroadcaster,
+    })
+    for (const chain of this.chainFanout.getChains()) {
+      chain.audioCueHandler?.destroy()
       chain.audioCueHandler = new AudioCueHandler(chain.dmxLightManager, chain.sequencer, {
-        getMotionCueMinimumHoldMs,
-        getMotionCueProbabilityPercent,
-        runtimeBroadcaster: chain.isPrimary ? runtimeBroadcaster : undefined,
+        motionCoordinator,
+        strobeState: this.chainFanout.strobeState,
       })
     }
-    this.chainFanout.audioSyncSlots(
-      this.currentPrimaryCueType,
-      this.currentSecondaryCueType,
-      null,
-      false,
-    )
+    this.chainFanout.audioSyncSlots({
+      primary: this.currentPrimaryCueType,
+      secondary: this.currentSecondaryCueType,
+    })
   }
 
   private mergeAudioConfig(patch: AudioConfig): AudioConfig {
@@ -127,6 +165,7 @@ export class AudioCueProcessor {
       return
     }
     this.isActive = true
+    this.strobeWatchdog.start()
     this.registry.onMotionSongStart()
     log.info(
       'AudioCueProcessor: Started with primary:',
@@ -144,14 +183,10 @@ export class AudioCueProcessor {
 
     this.tearDownIdleState()
     this.isActive = false
+    this.strobeWatchdog.stop()
     this.lightingSuppressed = false
-    if (this.strobeActive) {
-      this.strobeActive = false
-      this.strobeCueType = null
-      this.onStrobeStateChange?.(false)
-    } else {
-      this.strobeCueType = null
-    }
+    this.setLightingMuted(false)
+    this.releaseStrobe()
     this.chainFanout.audioStop()
     this.registry.onMotionSongEnd()
 
@@ -172,36 +207,40 @@ export class AudioCueProcessor {
     log.info('AudioCueProcessor: Configuration updated')
   }
 
-  /**
-   * Process audio data received from renderer via IPC
-   * This is called by ControllerManager when it receives audio:data from renderer
-   */
   private lastBeatTimestamp = 0
 
+  /** Runs one audio frame from the renderer and raises its beat once its cues are dispatched. */
   public processAudioData(data: AudioLightingData): void {
-    if (!this.isActive) return
+    if (!this.isActive || this.chainFanout.inputsHeld()) return
+    this.strobeWatchdog.packetSeen()
 
     const now = monotonicNowMs()
-    if (data.beatDetected && now - this.lastBeatTimestamp >= 100) {
-      this.lastBeatTimestamp = now
-      this.chainFanout.audioOnBeat()
-    }
+    const beat = data.beatDetected && now - this.lastBeatTimestamp >= 100
+    if (beat) this.lastBeatTimestamp = now
+    this.dispatchFrame(data, now)
+    // After the cues, so a transition they submit to wait for this frame's beat starts on it.
+    if (beat) this.chainFanout.audioOnBeat()
+  }
 
+  private dispatchFrame(data: AudioLightingData, now: number): void {
     const processedData =
       this.config.linearResponse === false ? this.applyDiscreteResponse(data) : data
 
     const gameModeActive = this.gameModeManager != null
+    // Idle compares the level as measured, whatever response curve the cues draw with.
     const idleTransition = this.idleController.update({
-      overallLevel: processedData.overallLevel,
+      overallLevel: data.overallLevel,
       gameModeActive,
       nowMs: now,
       config: this.config.idleDetection,
     })
     if (idleTransition === 'enter') {
+      this.releaseStrobe()
       this.applyIdleLook()
       this.secondaryRuntime?.blank()
       // Drop any solo suppression so lighting resumes cleanly when the audio comes back.
       this.lightingSuppressed = false
+      this.setLightingMuted(false)
     }
     if (idleTransition === 'exit') {
       this.clearIdleLook()
@@ -220,7 +259,8 @@ export class AudioCueProcessor {
       : this.currentPrimaryCueType
     const baseSecondary = this.gameModeManager ? null : this.currentSecondaryCueType
 
-    this.evaluateStrobe(processedData)
+    this.evaluateStrobe(processedData, now)
+    this.strobeWatchdog.setStrobeRunning(this.strobeActive)
     const strobe = this.strobeActive && this.strobeCueType ? this.strobeCueType : null
 
     // Tee the same frame to the secondary consumer, following the same primary (manual pick or Game
@@ -237,28 +277,48 @@ export class AudioCueProcessor {
       strobe,
     )
 
-    // When the secondary's look wants to run solo, clear the running lighting once and skip the
-    // dispatch until the decision flips back.
-    if (this.secondaryRuntime?.getLastDispatchDecision().suppress) {
-      if (!this.lightingSuppressed) {
-        this.lightingSuppressed = true
-        this.suppressLighting()
-      }
-      return
-    }
-    this.lightingSuppressed = false
+    this.setLightingMuted(
+      strobe !== null && (this.secondaryRuntime?.shouldMuteLightingForStrobe?.() ?? false),
+    )
 
-    void this.chainFanout
-      .audioHandleData(
-        processedData,
-        this.config,
-        primary,
-        baseSecondary,
-        strobe,
-        this.config.bands.length,
+    // When the secondary's look wants to run solo, clear the running lighting once and hold the
+    // look back until the decision flips. The strobe slot is dispatched either way.
+    const suppress = this.secondaryRuntime?.getLastDispatchDecision().suppress ?? false
+    if (suppress && !this.lightingSuppressed) {
+      this.suppressLighting()
+    }
+    this.lightingSuppressed = suppress
+
+    void this.chainFanout.audioHandleData(
+      processedData,
+      this.config,
+      {
+        primary: suppress ? '' : primary,
+        secondary: suppress ? null : baseSecondary,
+        strobe: this.getLightingStrobeCueType(),
         gameModeActive,
-      )
-      .catch((err) => log.error('AudioCueProcessor: handleAudioData error', err))
+      },
+      this.config.bands.length,
+    )
+    this.reportStrobeState()
+  }
+
+  /**
+   * Reports the strobe as firing while the strobe this processor raised holds a rig's strobe slot,
+   * which it does not while Strobes Disabled refuses it.
+   */
+  private reportStrobeState(): void {
+    const firing = this.strobeActive && this.chainFanout.audioHoldsStrobe()
+    if (firing === this.strobeShown) return
+    this.strobeShown = firing
+    this.onStrobeStateChange?.(firing)
+  }
+
+  /** Hold or release the occluding overlay on every rig, skipping the call when nothing changes. */
+  private setLightingMuted(on: boolean): void {
+    if (this.lightingMuted === on) return
+    this.lightingMuted = on
+    this.chainFanout.muteLighting(on)
   }
 
   /**
@@ -303,7 +363,10 @@ export class AudioCueProcessor {
       this.onGameModeScheduleChange?.(info)
     })
     this.gameModeManager.start()
-    this.chainFanout.audioSyncSlots(this.gameModeManager.getActivePrimaryCue(), null, null, true)
+    this.chainFanout.audioSyncSlots({
+      primary: this.gameModeManager.getActivePrimaryCue(),
+      gameModeActive: true,
+    })
     log.info('AudioCueProcessor: Game Mode enabled')
   }
 
@@ -319,12 +382,11 @@ export class AudioCueProcessor {
     this.gameModeManager.setOnCueSwitch(null)
     this.gameModeManager.setOnScheduleChange(null)
     this.gameModeManager = null
-    this.chainFanout.audioSyncSlots(
-      this.currentPrimaryCueType,
-      this.currentSecondaryCueType,
-      this.getStrobeSlotSyncType(),
-      false,
-    )
+    this.chainFanout.audioSyncSlots({
+      primary: this.currentPrimaryCueType,
+      secondary: this.currentSecondaryCueType,
+      strobe: this.getLightingStrobeCueType(),
+    })
     log.info('AudioCueProcessor: Game Mode disabled')
   }
 
@@ -351,7 +413,10 @@ export class AudioCueProcessor {
       // Re-validate the running Game Mode cue rather than restarting it: an incidental refresh
       // (cue-group toggle, cue hot-reload) must not re-roll the cue and reset its dwell timer.
       this.gameModeManager.ensureValidPrimary()
-      this.chainFanout.audioSyncSlots(this.gameModeManager.getActivePrimaryCue(), null, null, true)
+      this.chainFanout.audioSyncSlots({
+        primary: this.gameModeManager.getActivePrimaryCue(),
+        gameModeActive: true,
+      })
       return
     }
 
@@ -369,16 +434,15 @@ export class AudioCueProcessor {
       log.info(`AudioCueProcessor: Clearing unavailable secondary ${this.currentSecondaryCueType}`)
       this.currentSecondaryCueType = null
     }
-    this.chainFanout.audioSyncSlots(
-      this.currentPrimaryCueType,
-      this.currentSecondaryCueType,
-      this.getStrobeSlotSyncType(),
-      false,
-    )
+    this.chainFanout.audioSyncSlots({
+      primary: this.currentPrimaryCueType,
+      secondary: this.currentSecondaryCueType,
+      strobe: this.getLightingStrobeCueType(),
+    })
   }
 
   /**
-   * Force the primary cue type when it is available
+   * Force the primary cue type when it is available and is a look
    */
   public setActiveCueType(cueType: AudioCueType): boolean {
     const cue = this.registry.getCueImplementation(cueType)
@@ -386,16 +450,19 @@ export class AudioCueProcessor {
       log.warn(`AudioCueProcessor: Requested cue ${cueType} is not available in enabled groups`)
       return false
     }
+    if (isStrobeStyle(cue)) {
+      log.warn(`AudioCueProcessor: Requested cue ${cueType} is a strobe cue`)
+      return false
+    }
 
     if (this.currentPrimaryCueType !== cueType) {
       this.currentPrimaryCueType = cueType
       if (!this.gameModeManager) {
-        this.chainFanout.audioSyncSlots(
-          this.currentPrimaryCueType,
-          this.currentSecondaryCueType,
-          this.getStrobeSlotSyncType(),
-          false,
-        )
+        this.chainFanout.audioSyncSlots({
+          primary: this.currentPrimaryCueType,
+          secondary: this.currentSecondaryCueType,
+          strobe: this.getLightingStrobeCueType(),
+        })
         log.info(`AudioCueProcessor: Active primary cue set to ${cueType}`)
       }
     }
@@ -404,8 +471,13 @@ export class AudioCueProcessor {
 
   /**
    * Optional overlay; null clears the secondary slot (strobe slot is unchanged).
+   * The overlay is a look, so it refuses a strobe cue.
    */
   public setActiveSecondaryCueType(cueType: AudioCueType | null): boolean {
+    if (cueType && isStrobeStyle(this.registry.getCueImplementation(cueType))) {
+      log.warn(`AudioCueProcessor: Requested secondary cue ${cueType} is a strobe cue`)
+      return false
+    }
     if (this.gameModeManager) {
       this.currentSecondaryCueType = cueType
       return true
@@ -413,12 +485,10 @@ export class AudioCueProcessor {
     if (cueType == null || cueType === '') {
       if (this.currentSecondaryCueType != null) {
         this.currentSecondaryCueType = null
-        this.chainFanout.audioSyncSlots(
-          this.currentPrimaryCueType,
-          null,
-          this.getStrobeSlotSyncType(),
-          false,
-        )
+        this.chainFanout.audioSyncSlots({
+          primary: this.currentPrimaryCueType,
+          strobe: this.getLightingStrobeCueType(),
+        })
       }
       return true
     }
@@ -431,12 +501,11 @@ export class AudioCueProcessor {
     }
     if (this.currentSecondaryCueType !== cueType) {
       this.currentSecondaryCueType = cueType
-      this.chainFanout.audioSyncSlots(
-        this.currentPrimaryCueType,
-        this.currentSecondaryCueType,
-        this.getStrobeSlotSyncType(),
-        false,
-      )
+      this.chainFanout.audioSyncSlots({
+        primary: this.currentPrimaryCueType,
+        secondary: this.currentSecondaryCueType,
+        strobe: this.getLightingStrobeCueType(),
+      })
       log.info(`AudioCueProcessor: Active secondary cue set to ${cueType}`)
     }
     return true
@@ -479,8 +548,35 @@ export class AudioCueProcessor {
     return null
   }
 
-  private getStrobeSlotSyncType(): AudioCueType | null {
-    return this.strobeActive && this.strobeCueType ? this.strobeCueType : null
+  /** Drop the strobe the watchdog found running with no frames behind it, and free its slot. */
+  private cutStrobe(): void {
+    log.warn('AudioCueProcessor: strobe outlived its audio frames, cutting it.')
+    this.setLightingMuted(false)
+    this.releaseStrobe()
+  }
+
+  /**
+   * End the running strobe and free the chains' strobe slots. The slots are left alone once
+   * processing has stopped, because audioStop clears every slot on the way out.
+   */
+  private releaseStrobe(): void {
+    const wasActive = this.strobeActive
+    this.endStrobe(monotonicNowMs())
+    this.strobeWatchdog.setStrobeRunning(false)
+    this.reportStrobeState()
+    if (!wasActive || !this.isActive) return
+    this.chainFanout.audioSyncSlots({
+      primary: this.getCurrentCueType(),
+      secondary: this.getEffectiveSecondaryCueType(),
+      gameModeActive: this.gameModeManager != null,
+    })
+  }
+
+  /** The running strobe, unless the secondary holds it back from the lighting. */
+  private getLightingStrobeCueType(): AudioCueType | null {
+    if (!this.strobeActive || !this.strobeCueType) return null
+    const lightingPlays = this.secondaryRuntime?.shouldPlayLightingStrobe?.() ?? true
+    return lightingPlays ? this.strobeCueType : null
   }
 
   public setOnStrobeStateChange(cb: ((active: boolean) => void) | null): void {
@@ -498,28 +594,16 @@ export class AudioCueProcessor {
   }
 
   /**
-   * Determine which cue type should be used
+   * The preferred cue when it is available and is a look, otherwise the first look on offer
    */
   private selectActiveCueType(preferredCueType?: AudioCueType): AudioCueType {
     if (preferredCueType) {
       const preferred = this.registry.getCueImplementation(preferredCueType)
-      if (preferred) {
+      if (preferred && !isStrobeStyle(preferred)) {
         return preferredCueType
       }
     }
-
-    const availableCueTypes = this.registry.getAvailableCueTypes()
-    if (availableCueTypes.length > 0) {
-      return availableCueTypes[0]
-    }
-
-    // Fallback to first cue from any registered group
-    const allCueTypes = this.registry.getAvailableCueTypes(true)
-    if (allCueTypes.length > 0) {
-      return allCueTypes[0]
-    }
-
-    return ''
+    return firstAudioLook(this.registry)
   }
 
   private applyDiscreteResponse(audioData: AudioLightingData): AudioLightingData {
@@ -557,7 +641,9 @@ export class AudioCueProcessor {
         lights,
         layer: AUDIO_IDLE_LAYER,
       })
-      void chain.sequencer.setEffect(AUDIO_IDLE_EFFECT_NAME, effect, true)
+      // The idle look takes over the rig, so a blackout the last cue left fading ends here.
+      chain.sequencer.cancelBlackout()
+      chain.sequencer.setEffect(AUDIO_IDLE_EFFECT_NAME, effect, true)
     }
     this.idleLookActive = true
   }
@@ -579,42 +665,60 @@ export class AudioCueProcessor {
     }
   }
 
-  private evaluateStrobe(audioData: AudioLightingData): void {
-    const strobeBefore = this.strobeActive
+  /**
+   * Ends the strobe at once and holds back the next roll for one period of the ended strobe's
+   * speed, so its last flash and the next strobe's first one are at least a period apart.
+   */
+  private endStrobe(nowMs: number): void {
+    if (this.strobeActive && this.strobeCueType) {
+      this.strobeRollAllowedAtMs = nowMs + audioStrobePeriodMs(this.strobeCueType)
+    }
+    this.strobeActive = false
+    this.strobeCueType = null
+    this.strobeRolledForThisPeak = false
+    this.strobeQuietSinceMs = null
+  }
 
+  /**
+   * Rolls a strobe as energy rises over the trigger threshold and ends it once energy has stayed at
+   * the release level for one period of its speed. Energy pulsing around the threshold faster than
+   * that keeps one strobe at its rolled speed.
+   */
+  private evaluateStrobe(audioData: AudioLightingData, nowMs: number): void {
     if (!this.config.strobeEnabled) {
-      if (this.strobeActive) {
-        this.strobeCueType = null
-        this.strobeActive = false
-      }
-      if (strobeBefore !== this.strobeActive) {
-        this.onStrobeStateChange?.(this.strobeActive)
-      }
+      this.endStrobe(nowMs)
       return
     }
 
     const energy = audioData.energy
-    const above = energy > this.config.strobeTriggerThreshold
+    const threshold = this.config.strobeTriggerThreshold
+    const above = energy > threshold
+    const released = energy <= threshold * STROBE_RELEASE_FRACTION
 
-    if (above && !this.strobeActive) {
-      const prob = this.config.strobeProbability ?? 100
-      if (prob < 100 && Math.random() * 100 >= prob) {
-        return
+    if (above) {
+      this.strobeQuietSinceMs = null
+      // Roll once per loud passage, not once per frame, or a low probability still strobes on
+      // almost every loud passage instead of the configured fraction of them.
+      if (
+        !this.strobeActive &&
+        !this.strobeRolledForThisPeak &&
+        nowMs >= this.strobeRollAllowedAtMs
+      ) {
+        this.strobeRolledForThisPeak = true
+        const chosen = rollStrobeCueType(this.registry, this.config.strobeProbability)
+        if (chosen) {
+          this.strobeCueType = chosen
+          this.strobeActive = true
+        }
       }
-      const available = this.registry.getAvailableCueTypes()
-      const all = available.length > 0 ? available : this.registry.getAvailableCueTypes(true)
-      const chosen = pickStrobeCueType(this.registry, all)
-      if (chosen && this.registry.getCueImplementation(chosen)) {
-        this.strobeCueType = chosen
-        this.strobeActive = true
-      }
-    } else if (!above && this.strobeActive) {
-      this.strobeCueType = null
-      this.strobeActive = false
+      return
     }
-
-    if (strobeBefore !== this.strobeActive) {
-      this.onStrobeStateChange?.(this.strobeActive)
+    if (!released && this.strobeQuietSinceMs === null) return
+    this.strobeQuietSinceMs ??= nowMs
+    const holdMs =
+      this.strobeActive && this.strobeCueType ? audioStrobePeriodMs(this.strobeCueType) : 0
+    if (nowMs - this.strobeQuietSinceMs >= holdMs) {
+      this.endStrobe(nowMs)
     }
   }
 }

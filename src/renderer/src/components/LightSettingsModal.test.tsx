@@ -5,13 +5,13 @@
  * the page decides whether it needs confirming.
  */
 import { describe, expect, it, jest, afterEach } from '@jest/globals'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
-import { FixtureTypes, type DmxFixture } from '../../../photonics-dmx/types'
+import { act, render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { FixtureTypes, type RgbFixture } from '../../../photonics-dmx/types'
 import LightSettingsModal from './LightSettingsModal'
 
 afterEach(() => cleanup())
 
-function fixture(overrides: Partial<DmxFixture> = {}): DmxFixture {
+function fixture(overrides: Partial<RgbFixture> = {}): RgbFixture {
   return {
     id: 't1',
     position: 0,
@@ -19,7 +19,7 @@ function fixture(overrides: Partial<DmxFixture> = {}): DmxFixture {
     label: 'PAR',
     name: 'Front PAR',
     isStrobeEnabled: false,
-    channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 } as unknown as DmxFixture['channels'],
+    channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 },
     ...overrides,
   }
 }
@@ -52,12 +52,12 @@ describe('LightSettingsModal', () => {
 
   it('titles by the light being edited', () => {
     renderModal({ onDelete: noop })
-    expect(screen.getByText('Edit Front PAR')).toBeTruthy()
+    expect(screen.getByText('Edit Front PAR')).toBeInTheDocument()
   })
 
   it('titles as an add when the light cannot be deleted yet', () => {
     renderModal({ light: fixture({ id: null }) })
-    expect(screen.getByText('Add Light')).toBeTruthy()
+    expect(screen.getByText('Add Light')).toBeInTheDocument()
   })
 
   it('reports a cancel from the Cancel button, the backdrop and Escape alike', () => {
@@ -67,11 +67,29 @@ describe('LightSettingsModal', () => {
     fireEvent.click(screen.getByText('Cancel'))
     expect(onCancel).toHaveBeenCalledTimes(1)
 
+    fireEvent.mouseDown(screen.getByRole('presentation'))
     fireEvent.click(screen.getByRole('presentation'))
     expect(onCancel).toHaveBeenCalledTimes(2)
 
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
     expect(onCancel).toHaveBeenCalledTimes(3)
+  })
+
+  it('reports a cancel on Escape after Enter commits a channel number', async () => {
+    const onChange = jest.fn()
+    const onCancel = jest.fn()
+    renderModal({ onChange, onCancel })
+    const red = screen.getByRole('spinbutton', { name: 'red:' })
+    red.focus()
+
+    fireEvent.change(red, { target: { value: '7' } })
+    await act(async () => {
+      fireEvent.keyDown(red, { key: 'Enter' })
+    })
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onCancel).toHaveBeenCalledTimes(1)
   })
 
   it('does not treat a click inside the panel as a dismissal', () => {

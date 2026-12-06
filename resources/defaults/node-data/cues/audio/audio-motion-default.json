@@ -1,18 +1,18 @@
 {
-  "version": 1,
-  "cueVersion": 2,
+  "version": 2,
+  "cueVersion": 10,
   "mode": "audio",
   "group": {
     "id": "audio-motion-default",
-    "name": "Default audio motion",
-    "description": "Photonics' default audio motion library",
+    "name": "Audio Default Motion",
+    "description": "Moving head patterns that keep time with the beat the app hears.",
     "isDefault": true
   },
   "cues": [
     {
       "id": "motion-vogue-slow",
       "name": "Vogue (Slow)",
-      "description": "On each measure, every light moves to its own random stage bearing over 600ms.",
+      "description": "Once a measure, each light swings to point in its own random direction.",
       "variables": [
         {
           "name": "vogueSlowLights",
@@ -53,14 +53,6 @@
       ],
       "nodes": {
         "events": [
-          {
-            "id": "vogue-slow-event-start",
-            "type": "event",
-            "eventType": "cue-started",
-            "triggerMode": "edge",
-            "label": "Cue started",
-            "threshold": 0.5
-          },
           {
             "id": "vogue-slow-event-beat",
             "type": "event",
@@ -134,54 +126,6 @@
         ],
         "logic": [
           {
-            "id": "vogue-slow-init-measure-tick",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "vMeasureTick",
-            "valueType": "number",
-            "value": {
-              "source": "literal",
-              "value": 0
-            }
-          },
-          {
-            "id": "vogue-slow-init-measure-mod",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "vMeasureMod",
-            "valueType": "number",
-            "value": {
-              "source": "literal",
-              "value": 0
-            }
-          },
-          {
-            "id": "vogue-slow-init-current-index",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "vogueSlowCurrentIndex",
-            "valueType": "number",
-            "value": {
-              "source": "literal",
-              "value": 0
-            }
-          },
-          {
-            "id": "vogue-slow-init-bearing",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "vogueSlowBearing",
-            "valueType": "string",
-            "value": {
-              "source": "literal",
-              "value": ""
-            }
-          },
-          {
             "id": "vogue-slow-logic-inc",
             "type": "logic",
             "logicType": "math",
@@ -222,7 +166,7 @@
             },
             "right": {
               "source": "literal",
-              "value": 0
+              "value": 1
             }
           },
           {
@@ -265,22 +209,6 @@
       },
       "connections": [
         {
-          "from": "vogue-slow-event-start",
-          "to": "vogue-slow-init-measure-tick"
-        },
-        {
-          "from": "vogue-slow-init-measure-tick",
-          "to": "vogue-slow-init-measure-mod"
-        },
-        {
-          "from": "vogue-slow-init-measure-mod",
-          "to": "vogue-slow-init-current-index"
-        },
-        {
-          "from": "vogue-slow-init-current-index",
-          "to": "vogue-slow-init-bearing"
-        },
-        {
           "from": "vogue-slow-logic-all-lights",
           "to": "vogue-slow-logic-foreach"
         },
@@ -313,10 +241,6 @@
       ],
       "layout": {
         "nodePositions": {
-          "vogue-slow-event-start": {
-            "x": -339.4327616028638,
-            "y": -153.9774334582657
-          },
           "vogue-slow-event-beat": {
             "x": 9.588739022097002,
             "y": -195.27060721654902
@@ -324,22 +248,6 @@
           "vogue-slow-action-pos": {
             "x": -16.342426938578512,
             "y": 574.3604711671978
-          },
-          "vogue-slow-init-measure-tick": {
-            "x": -355.68283847420827,
-            "y": -77.0454405688464
-          },
-          "vogue-slow-init-measure-mod": {
-            "x": -355.6828384742082,
-            "y": 13.182069760763738
-          },
-          "vogue-slow-init-current-index": {
-            "x": -394.0921110792042,
-            "y": 113.75053809941119
-          },
-          "vogue-slow-init-bearing": {
-            "x": -348.2964398963244,
-            "y": 196.5916498511374
           },
           "vogue-slow-logic-inc": {
             "x": -3.2949024694352147,
@@ -377,13 +285,19 @@
     {
       "id": "motion-wave-slow",
       "name": "Wave (Slow)",
-      "description": "Slow: Horizontal linear sweep ±20° from home; half-cycle per beat (speed = BPM / 240).",
+      "description": "The lights sweep side to side, once a measure.",
       "variables": [
         {
-          "name": "waveBpmSlow",
+          "name": "waveBeatMsSlow",
           "type": "number",
           "scope": "cue",
-          "initialValue": 120
+          "initialValue": 500
+        },
+        {
+          "name": "waveMeasureMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
         },
         {
           "name": "waveSpeedSlow",
@@ -482,11 +396,19 @@
         ],
         "logic": [
           {
-            "id": "wave-slow-logic-bpm",
+            "id": "wave-slow-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "audio-bpm",
-            "assignTo": "waveBpmSlow"
+            "logicType": "tempo",
+            "assignBeatMs": "waveBeatMsSlow",
+            "assignBarMs": "waveMeasureMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
           },
           {
             "id": "wave-slow-logic-speed",
@@ -494,12 +416,12 @@
             "logicType": "math",
             "operator": "divide",
             "left": {
-              "source": "variable",
-              "name": "waveBpmSlow"
+              "source": "literal",
+              "value": 1000
             },
             "right": {
-              "source": "literal",
-              "value": 240
+              "source": "variable",
+              "name": "waveMeasureMsSlow"
             },
             "assignTo": "waveSpeedSlow"
           }
@@ -512,10 +434,10 @@
       "connections": [
         {
           "from": "wave-slow-event-start",
-          "to": "wave-slow-logic-bpm"
+          "to": "wave-slow-logic-tempo"
         },
         {
-          "from": "wave-slow-logic-bpm",
+          "from": "wave-slow-logic-tempo",
           "to": "wave-slow-logic-speed"
         },
         {
@@ -533,7 +455,7 @@
             "x": 7.410998985171318,
             "y": 326.3504655137658
           },
-          "wave-slow-logic-bpm": {
+          "wave-slow-logic-tempo": {
             "x": 10.957673477008939,
             "y": 105.45375321060419
           },
@@ -551,15 +473,205 @@
       "kind": "motion"
     },
     {
-      "id": "motion-nod-slow",
-      "name": "Nod (Slow)",
-      "description": "Slow: Vertical linear sweep toward downstage and back; one full cycle per beat (speed = BPM / 120).",
+      "id": "motion-wave-fan-slow",
+      "name": "Wave Fan Spread (Slow)",
+      "description": "Same as Wave, with each light at a different point in the sweep.",
       "variables": [
         {
-          "name": "nodBpmSlow",
+          "name": "wavefBeatMsSlow",
           "type": "number",
           "scope": "cue",
-          "initialValue": 120
+          "initialValue": 500
+        },
+        {
+          "name": "wavefMeasureMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
+        },
+        {
+          "name": "wavefSpeedSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 1
+        }
+      ],
+      "nodes": {
+        "events": [
+          {
+            "id": "wavef-slow-event-start",
+            "type": "event",
+            "eventType": "cue-started",
+            "triggerMode": "edge",
+            "threshold": 0.5,
+            "label": "Cue started"
+          }
+        ],
+        "actions": [
+          {
+            "id": "wavef-slow-action-motion",
+            "type": "action",
+            "effectType": "motion-pattern",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 800
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "easeInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 120
+            },
+            "motionPattern": {
+              "pattern": {
+                "source": "literal",
+                "value": "linear-sweep"
+              },
+              "linearSweepAxis": {
+                "source": "literal",
+                "value": "horizontal"
+              },
+              "speed": {
+                "source": "variable",
+                "name": "wavefSpeedSlow"
+              },
+              "size": {
+                "source": "literal",
+                "value": 20
+              },
+              "fanSpread": {
+                "source": "literal",
+                "value": 360
+              },
+              "reverse": {
+                "source": "literal",
+                "value": false
+              }
+            }
+          }
+        ],
+        "logic": [
+          {
+            "id": "wavef-slow-logic-tempo",
+            "type": "logic",
+            "logicType": "tempo",
+            "assignBeatMs": "wavefBeatMsSlow",
+            "assignBarMs": "wavefMeasureMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
+          },
+          {
+            "id": "wavef-slow-logic-speed",
+            "type": "logic",
+            "logicType": "math",
+            "operator": "divide",
+            "left": {
+              "source": "literal",
+              "value": 1000
+            },
+            "right": {
+              "source": "variable",
+              "name": "wavefMeasureMsSlow"
+            },
+            "assignTo": "wavefSpeedSlow"
+          }
+        ],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectRaisers": [],
+        "notes": []
+      },
+      "connections": [
+        {
+          "from": "wavef-slow-event-start",
+          "to": "wavef-slow-logic-tempo"
+        },
+        {
+          "from": "wavef-slow-logic-tempo",
+          "to": "wavef-slow-logic-speed"
+        },
+        {
+          "from": "wavef-slow-logic-speed",
+          "to": "wavef-slow-action-motion"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "wavef-slow-event-start": {
+            "x": 21.665974341332912,
+            "y": 1.9370103478431702
+          },
+          "wavef-slow-logic-tempo": {
+            "x": -6.883328832685947,
+            "y": 83.47310524620116
+          },
+          "wavef-slow-logic-speed": {
+            "x": -6.459566988050938,
+            "y": 181.5184913580306
+          },
+          "wavef-slow-action-motion": {
+            "x": 2.418460641056299,
+            "y": 284.28601233055815
+          }
+        },
+        "viewport": {
+          "x": 594.4565079342574,
+          "y": 92.6663664955995,
+          "zoom": 0.75
+        }
+      },
+      "kind": "motion"
+    },
+    {
+      "id": "motion-nod-slow",
+      "name": "Nod (Slow)",
+      "description": "The lights nod up and down, once every two beats.",
+      "variables": [
+        {
+          "name": "nodBeatMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 500
         },
         {
           "name": "nodSpeedSlow",
@@ -658,11 +770,18 @@
         ],
         "logic": [
           {
-            "id": "nod-slow-logic-bpm",
+            "id": "nod-slow-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "audio-bpm",
-            "assignTo": "nodBpmSlow"
+            "logicType": "tempo",
+            "assignBeatMs": "nodBeatMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
           },
           {
             "id": "nod-slow-logic-speed",
@@ -670,12 +789,12 @@
             "logicType": "math",
             "operator": "divide",
             "left": {
-              "source": "variable",
-              "name": "nodBpmSlow"
+              "source": "literal",
+              "value": 500
             },
             "right": {
-              "source": "literal",
-              "value": 120
+              "source": "variable",
+              "name": "nodBeatMsSlow"
             },
             "assignTo": "nodSpeedSlow"
           }
@@ -688,10 +807,10 @@
       "connections": [
         {
           "from": "nod-slow-event-start",
-          "to": "nod-slow-logic-bpm"
+          "to": "nod-slow-logic-tempo"
         },
         {
-          "from": "nod-slow-logic-bpm",
+          "from": "nod-slow-logic-tempo",
           "to": "nod-slow-logic-speed"
         },
         {
@@ -709,7 +828,7 @@
             "x": 4.18859326466918,
             "y": 318.7527578547597
           },
-          "nod-slow-logic-bpm": {
+          "nod-slow-logic-tempo": {
             "x": 11.432236863300204,
             "y": 97.46139249578118
           },
@@ -729,13 +848,19 @@
     {
       "id": "motion-cw-sync-slow",
       "name": "Clockwise Sync (Slow)",
-      "description": "Slow: Circle pattern; one full orbit per 4/4 measure (speed = BPM / 480).",
+      "description": "All the lights circle clockwise together, once every two measures.",
       "variables": [
         {
-          "name": "cwBpmSlow",
+          "name": "cwBeatMsSlow",
           "type": "number",
           "scope": "cue",
-          "initialValue": 120
+          "initialValue": 500
+        },
+        {
+          "name": "cwMeasureMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
         },
         {
           "name": "cwSpeedSlow",
@@ -834,11 +959,19 @@
         ],
         "logic": [
           {
-            "id": "cw-slow-logic-bpm",
+            "id": "cw-slow-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "audio-bpm",
-            "assignTo": "cwBpmSlow"
+            "logicType": "tempo",
+            "assignBeatMs": "cwBeatMsSlow",
+            "assignBarMs": "cwMeasureMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
           },
           {
             "id": "cw-slow-logic-speed",
@@ -846,12 +979,12 @@
             "logicType": "math",
             "operator": "divide",
             "left": {
-              "source": "variable",
-              "name": "cwBpmSlow"
+              "source": "literal",
+              "value": 500
             },
             "right": {
-              "source": "literal",
-              "value": 480
+              "source": "variable",
+              "name": "cwMeasureMsSlow"
             },
             "assignTo": "cwSpeedSlow"
           }
@@ -864,10 +997,10 @@
       "connections": [
         {
           "from": "cw-slow-event-start",
-          "to": "cw-slow-logic-bpm"
+          "to": "cw-slow-logic-tempo"
         },
         {
-          "from": "cw-slow-logic-bpm",
+          "from": "cw-slow-logic-tempo",
           "to": "cw-slow-logic-speed"
         },
         {
@@ -885,7 +1018,7 @@
             "x": 10.627741852775216,
             "y": 329.8024906665087
           },
-          "cw-slow-logic-bpm": {
+          "cw-slow-logic-tempo": {
             "x": -3.2182476930320263,
             "y": 95.84484956786036
           },
@@ -905,13 +1038,19 @@
     {
       "id": "motion-ccw-sync-slow",
       "name": "Counter-Clockwise Sync (Slow)",
-      "description": "Slow: Same as Clockwise Sync with reverse direction (speed = BPM / 480).",
+      "description": "All the lights circle counter-clockwise together, once every two measures.",
       "variables": [
         {
-          "name": "ccwBpmSlow",
+          "name": "ccwBeatMsSlow",
           "type": "number",
           "scope": "cue",
-          "initialValue": 120
+          "initialValue": 500
+        },
+        {
+          "name": "ccwMeasureMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
         },
         {
           "name": "ccwSpeedSlow",
@@ -1010,11 +1149,19 @@
         ],
         "logic": [
           {
-            "id": "ccw-slow-logic-bpm",
+            "id": "ccw-slow-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "audio-bpm",
-            "assignTo": "ccwBpmSlow"
+            "logicType": "tempo",
+            "assignBeatMs": "ccwBeatMsSlow",
+            "assignBarMs": "ccwMeasureMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
           },
           {
             "id": "ccw-slow-logic-speed",
@@ -1022,12 +1169,12 @@
             "logicType": "math",
             "operator": "divide",
             "left": {
-              "source": "variable",
-              "name": "ccwBpmSlow"
+              "source": "literal",
+              "value": 500
             },
             "right": {
-              "source": "literal",
-              "value": 480
+              "source": "variable",
+              "name": "ccwMeasureMsSlow"
             },
             "assignTo": "ccwSpeedSlow"
           }
@@ -1040,10 +1187,10 @@
       "connections": [
         {
           "from": "ccw-slow-event-start",
-          "to": "ccw-slow-logic-bpm"
+          "to": "ccw-slow-logic-tempo"
         },
         {
-          "from": "ccw-slow-logic-bpm",
+          "from": "ccw-slow-logic-tempo",
           "to": "ccw-slow-logic-speed"
         },
         {
@@ -1061,7 +1208,7 @@
             "x": 2.2926741633564234,
             "y": 316.43017694726586
           },
-          "ccw-slow-logic-bpm": {
+          "ccw-slow-logic-tempo": {
             "x": 8.82508991472423,
             "y": 107.07233913242817
           },
@@ -1079,15 +1226,294 @@
       "kind": "motion"
     },
     {
-      "id": "motion-cw-fan-slow",
-      "name": "Clockwise Fan Spread (Slow)",
-      "description": "Slow: Circle with 360° fan spread; measure-synced speed (BPM / 480).",
+      "id": "motion-counter-rotating-slow",
+      "name": "Counter Rotating (Slow)",
+      "description": "Odd lights circle clockwise and even lights counter-clockwise, once every two measures.",
       "variables": [
         {
-          "name": "cwfBpmSlow",
+          "name": "crBeatMsSlow",
           "type": "number",
           "scope": "cue",
-          "initialValue": 120
+          "initialValue": 500
+        },
+        {
+          "name": "crMeasureMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
+        },
+        {
+          "name": "crSpeedSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0.5
+        }
+      ],
+      "nodes": {
+        "events": [
+          {
+            "id": "cr-slow-event-start",
+            "type": "event",
+            "eventType": "cue-started",
+            "triggerMode": "edge",
+            "threshold": 0.5,
+            "label": "Cue started"
+          }
+        ],
+        "actions": [
+          {
+            "id": "cr-slow-action-odd",
+            "type": "action",
+            "effectType": "motion-pattern",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "odd"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 800
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "easeInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 120
+            },
+            "motionPattern": {
+              "pattern": {
+                "source": "literal",
+                "value": "circle"
+              },
+              "speed": {
+                "source": "variable",
+                "name": "crSpeedSlow"
+              },
+              "size": {
+                "source": "literal",
+                "value": 30
+              },
+              "bearing": {
+                "source": "literal",
+                "value": "downstage"
+              },
+              "fanSpread": {
+                "source": "literal",
+                "value": 0
+              },
+              "reverse": {
+                "source": "literal",
+                "value": false
+              }
+            }
+          },
+          {
+            "id": "cr-slow-action-even",
+            "type": "action",
+            "effectType": "motion-pattern",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "even"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 800
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "easeInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 120
+            },
+            "motionPattern": {
+              "pattern": {
+                "source": "literal",
+                "value": "circle"
+              },
+              "speed": {
+                "source": "variable",
+                "name": "crSpeedSlow"
+              },
+              "size": {
+                "source": "literal",
+                "value": 30
+              },
+              "bearing": {
+                "source": "literal",
+                "value": "downstage"
+              },
+              "fanSpread": {
+                "source": "literal",
+                "value": 0
+              },
+              "reverse": {
+                "source": "literal",
+                "value": true
+              }
+            }
+          }
+        ],
+        "logic": [
+          {
+            "id": "cr-slow-logic-tempo",
+            "type": "logic",
+            "logicType": "tempo",
+            "assignBeatMs": "crBeatMsSlow",
+            "assignBarMs": "crMeasureMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
+          },
+          {
+            "id": "cr-slow-logic-speed",
+            "type": "logic",
+            "logicType": "math",
+            "operator": "divide",
+            "left": {
+              "source": "literal",
+              "value": 500
+            },
+            "right": {
+              "source": "variable",
+              "name": "crMeasureMsSlow"
+            },
+            "assignTo": "crSpeedSlow"
+          }
+        ],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectRaisers": [],
+        "notes": []
+      },
+      "connections": [
+        {
+          "from": "cr-slow-event-start",
+          "to": "cr-slow-logic-tempo"
+        },
+        {
+          "from": "cr-slow-logic-tempo",
+          "to": "cr-slow-logic-speed"
+        },
+        {
+          "from": "cr-slow-logic-speed",
+          "to": "cr-slow-action-odd"
+        },
+        {
+          "from": "cr-slow-logic-speed",
+          "to": "cr-slow-action-even"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "cr-slow-event-start": {
+            "x": 145.21241449564695,
+            "y": -2.337640935089439
+          },
+          "cr-slow-logic-tempo": {
+            "x": 119.20003626123071,
+            "y": 84.5079261562787
+          },
+          "cr-slow-logic-speed": {
+            "x": 134.41050794534385,
+            "y": 186.291720432695
+          },
+          "cr-slow-action-odd": {
+            "x": 7.846991138532758,
+            "y": 284.2344258907251
+          },
+          "cr-slow-action-even": {
+            "x": 261.5464361291379,
+            "y": 283.826621260494
+          }
+        },
+        "viewport": {
+          "x": 498.9774647746235,
+          "y": 94.28870564163662,
+          "zoom": 0.75
+        }
+      },
+      "kind": "motion"
+    },
+    {
+      "id": "motion-cw-fan-slow",
+      "name": "Clockwise Fan Spread (Slow)",
+      "description": "Same as Clockwise Sync, with each light at a different point on the circle.",
+      "variables": [
+        {
+          "name": "cwfBeatMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 500
+        },
+        {
+          "name": "cwfMeasureMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
         },
         {
           "name": "cwfSpeedSlow",
@@ -1186,11 +1612,19 @@
         ],
         "logic": [
           {
-            "id": "cwf-slow-logic-bpm",
+            "id": "cwf-slow-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "audio-bpm",
-            "assignTo": "cwfBpmSlow"
+            "logicType": "tempo",
+            "assignBeatMs": "cwfBeatMsSlow",
+            "assignBarMs": "cwfMeasureMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
           },
           {
             "id": "cwf-slow-logic-speed",
@@ -1198,12 +1632,12 @@
             "logicType": "math",
             "operator": "divide",
             "left": {
-              "source": "variable",
-              "name": "cwfBpmSlow"
+              "source": "literal",
+              "value": 500
             },
             "right": {
-              "source": "literal",
-              "value": 480
+              "source": "variable",
+              "name": "cwfMeasureMsSlow"
             },
             "assignTo": "cwfSpeedSlow"
           }
@@ -1216,10 +1650,10 @@
       "connections": [
         {
           "from": "cwf-slow-event-start",
-          "to": "cwf-slow-logic-bpm"
+          "to": "cwf-slow-logic-tempo"
         },
         {
-          "from": "cwf-slow-logic-bpm",
+          "from": "cwf-slow-logic-tempo",
           "to": "cwf-slow-logic-speed"
         },
         {
@@ -1237,7 +1671,7 @@
             "x": -6.0910222213715315,
             "y": 331.6095746345818
           },
-          "cwf-slow-logic-bpm": {
+          "cwf-slow-logic-tempo": {
             "x": 11.889837373048067,
             "y": 98.55194218829274
           },
@@ -1257,13 +1691,19 @@
     {
       "id": "motion-ccw-fan-slow",
       "name": "Counter-Clockwise Fan Spread (Slow)",
-      "description": "Slow: Same as Clockwise Fan Spread with reverse direction (BPM / 480).",
+      "description": "Same as Counter-Clockwise Sync, with each light at a different point on the circle.",
       "variables": [
         {
-          "name": "ccwfBpmSlow",
+          "name": "ccwfBeatMsSlow",
           "type": "number",
           "scope": "cue",
-          "initialValue": 120
+          "initialValue": 500
+        },
+        {
+          "name": "ccwfMeasureMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
         },
         {
           "name": "ccwfSpeedSlow",
@@ -1362,11 +1802,19 @@
         ],
         "logic": [
           {
-            "id": "ccwf-slow-logic-bpm",
+            "id": "ccwf-slow-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "audio-bpm",
-            "assignTo": "ccwfBpmSlow"
+            "logicType": "tempo",
+            "assignBeatMs": "ccwfBeatMsSlow",
+            "assignBarMs": "ccwfMeasureMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
           },
           {
             "id": "ccwf-slow-logic-speed",
@@ -1374,12 +1822,12 @@
             "logicType": "math",
             "operator": "divide",
             "left": {
-              "source": "variable",
-              "name": "ccwfBpmSlow"
+              "source": "literal",
+              "value": 500
             },
             "right": {
-              "source": "literal",
-              "value": 480
+              "source": "variable",
+              "name": "ccwfMeasureMsSlow"
             },
             "assignTo": "ccwfSpeedSlow"
           }
@@ -1392,10 +1840,10 @@
       "connections": [
         {
           "from": "ccwf-slow-event-start",
-          "to": "ccwf-slow-logic-bpm"
+          "to": "ccwf-slow-logic-tempo"
         },
         {
-          "from": "ccwf-slow-logic-bpm",
+          "from": "ccwf-slow-logic-tempo",
           "to": "ccwf-slow-logic-speed"
         },
         {
@@ -1413,7 +1861,7 @@
             "x": -3.439624149352312,
             "y": 328.2410700432956
           },
-          "ccwf-slow-logic-bpm": {
+          "ccwf-slow-logic-tempo": {
             "x": -3.1217597778886557,
             "y": 93.51743071898818
           },
@@ -1431,15 +1879,294 @@
       "kind": "motion"
     },
     {
-      "id": "motion-pendulum-slow",
-      "name": "Pendulum (Slow)",
-      "description": "Slow: Pan/tilt parabolic back-and-forth (speed = BPM / 240).",
+      "id": "motion-counter-rotating-fan-slow",
+      "name": "Counter Rotating Fan Spread (Slow)",
+      "description": "Same as Counter Rotating, with each light at a different point on the circle.",
       "variables": [
         {
-          "name": "penBpmSlow",
+          "name": "crfBeatMsSlow",
           "type": "number",
           "scope": "cue",
-          "initialValue": 120
+          "initialValue": 500
+        },
+        {
+          "name": "crfMeasureMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
+        },
+        {
+          "name": "crfSpeedSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0.5
+        }
+      ],
+      "nodes": {
+        "events": [
+          {
+            "id": "crf-slow-event-start",
+            "type": "event",
+            "eventType": "cue-started",
+            "triggerMode": "edge",
+            "threshold": 0.5,
+            "label": "Cue started"
+          }
+        ],
+        "actions": [
+          {
+            "id": "crf-slow-action-odd",
+            "type": "action",
+            "effectType": "motion-pattern",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "odd"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 800
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "easeInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 120
+            },
+            "motionPattern": {
+              "pattern": {
+                "source": "literal",
+                "value": "circle"
+              },
+              "speed": {
+                "source": "variable",
+                "name": "crfSpeedSlow"
+              },
+              "size": {
+                "source": "literal",
+                "value": 30
+              },
+              "bearing": {
+                "source": "literal",
+                "value": "downstage"
+              },
+              "fanSpread": {
+                "source": "literal",
+                "value": 360
+              },
+              "reverse": {
+                "source": "literal",
+                "value": false
+              }
+            }
+          },
+          {
+            "id": "crf-slow-action-even",
+            "type": "action",
+            "effectType": "motion-pattern",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "even"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 800
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "easeInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 120
+            },
+            "motionPattern": {
+              "pattern": {
+                "source": "literal",
+                "value": "circle"
+              },
+              "speed": {
+                "source": "variable",
+                "name": "crfSpeedSlow"
+              },
+              "size": {
+                "source": "literal",
+                "value": 30
+              },
+              "bearing": {
+                "source": "literal",
+                "value": "downstage"
+              },
+              "fanSpread": {
+                "source": "literal",
+                "value": 360
+              },
+              "reverse": {
+                "source": "literal",
+                "value": true
+              }
+            }
+          }
+        ],
+        "logic": [
+          {
+            "id": "crf-slow-logic-tempo",
+            "type": "logic",
+            "logicType": "tempo",
+            "assignBeatMs": "crfBeatMsSlow",
+            "assignBarMs": "crfMeasureMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
+          },
+          {
+            "id": "crf-slow-logic-speed",
+            "type": "logic",
+            "logicType": "math",
+            "operator": "divide",
+            "left": {
+              "source": "literal",
+              "value": 500
+            },
+            "right": {
+              "source": "variable",
+              "name": "crfMeasureMsSlow"
+            },
+            "assignTo": "crfSpeedSlow"
+          }
+        ],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectRaisers": [],
+        "notes": []
+      },
+      "connections": [
+        {
+          "from": "crf-slow-event-start",
+          "to": "crf-slow-logic-tempo"
+        },
+        {
+          "from": "crf-slow-logic-tempo",
+          "to": "crf-slow-logic-speed"
+        },
+        {
+          "from": "crf-slow-logic-speed",
+          "to": "crf-slow-action-odd"
+        },
+        {
+          "from": "crf-slow-logic-speed",
+          "to": "crf-slow-action-even"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "crf-slow-event-start": {
+            "x": 145.28951148688793,
+            "y": -1.2618096861988306
+          },
+          "crf-slow-logic-tempo": {
+            "x": 138.00776959210634,
+            "y": 85.25140686286613
+          },
+          "crf-slow-logic-speed": {
+            "x": 127.22611182928085,
+            "y": 182.03417578153312
+          },
+          "crf-slow-action-odd": {
+            "x": -2.168133007362485,
+            "y": 285.1734508005902
+          },
+          "crf-slow-action-even": {
+            "x": 264.70165642537177,
+            "y": 284.1283019511029
+          }
+        },
+        "viewport": {
+          "x": 501.5499287182465,
+          "y": 93.53313458210323,
+          "zoom": 0.75
+        }
+      },
+      "kind": "motion"
+    },
+    {
+      "id": "motion-pendulum-slow",
+      "name": "Pendulum (Slow)",
+      "description": "The lights swing like a pendulum, once a measure.",
+      "variables": [
+        {
+          "name": "penBeatMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 500
+        },
+        {
+          "name": "penMeasureMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
         },
         {
           "name": "penSpeedSlow",
@@ -1534,11 +2261,19 @@
         ],
         "logic": [
           {
-            "id": "pen-slow-logic-bpm",
+            "id": "pen-slow-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "audio-bpm",
-            "assignTo": "penBpmSlow"
+            "logicType": "tempo",
+            "assignBeatMs": "penBeatMsSlow",
+            "assignBarMs": "penMeasureMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
           },
           {
             "id": "pen-slow-logic-speed",
@@ -1546,12 +2281,12 @@
             "logicType": "math",
             "operator": "divide",
             "left": {
-              "source": "variable",
-              "name": "penBpmSlow"
+              "source": "literal",
+              "value": 1000
             },
             "right": {
-              "source": "literal",
-              "value": 240
+              "source": "variable",
+              "name": "penMeasureMsSlow"
             },
             "assignTo": "penSpeedSlow"
           }
@@ -1564,10 +2299,10 @@
       "connections": [
         {
           "from": "pen-slow-event-start",
-          "to": "pen-slow-logic-bpm"
+          "to": "pen-slow-logic-tempo"
         },
         {
-          "from": "pen-slow-logic-bpm",
+          "from": "pen-slow-logic-tempo",
           "to": "pen-slow-logic-speed"
         },
         {
@@ -1585,7 +2320,7 @@
             "x": 4.18859326466918,
             "y": 318.7527578547597
           },
-          "pen-slow-logic-bpm": {
+          "pen-slow-logic-tempo": {
             "x": 11.432236863300204,
             "y": 97.46139249578118
           },
@@ -1603,15 +2338,207 @@
       "kind": "motion"
     },
     {
-      "id": "motion-figure8-slow",
-      "name": "Figure-8 (Slow)",
-      "description": "Slow: Figure-8 Lissajous in pan/tilt (speed = BPM / 240).",
+      "id": "motion-pendulum-fan-slow",
+      "name": "Pendulum Fan Spread (Slow)",
+      "description": "Same as Pendulum, with each light at a different point in the swing.",
       "variables": [
         {
-          "name": "fig8BpmSlow",
+          "name": "penfBeatMsSlow",
           "type": "number",
           "scope": "cue",
-          "initialValue": 120
+          "initialValue": 500
+        },
+        {
+          "name": "penfMeasureMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
+        },
+        {
+          "name": "penfSpeedSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 1
+        }
+      ],
+      "nodes": {
+        "events": [
+          {
+            "id": "penf-slow-event-start",
+            "type": "event",
+            "eventType": "cue-started",
+            "triggerMode": "edge",
+            "threshold": 0.5,
+            "label": "Cue started"
+          }
+        ],
+        "actions": [
+          {
+            "id": "penf-slow-action-motion",
+            "type": "action",
+            "effectType": "motion-pattern",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 800
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "easeInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 120
+            },
+            "motionPattern": {
+              "pattern": {
+                "source": "literal",
+                "value": "pendulum"
+              },
+              "speed": {
+                "source": "variable",
+                "name": "penfSpeedSlow"
+              },
+              "size": {
+                "source": "literal",
+                "value": 25
+              },
+              "fanSpread": {
+                "source": "literal",
+                "value": 360
+              },
+              "reverse": {
+                "source": "literal",
+                "value": false
+              }
+            }
+          }
+        ],
+        "logic": [
+          {
+            "id": "penf-slow-logic-tempo",
+            "type": "logic",
+            "logicType": "tempo",
+            "assignBeatMs": "penfBeatMsSlow",
+            "assignBarMs": "penfMeasureMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
+          },
+          {
+            "id": "penf-slow-logic-speed",
+            "type": "logic",
+            "logicType": "math",
+            "operator": "divide",
+            "left": {
+              "source": "literal",
+              "value": 1000
+            },
+            "right": {
+              "source": "variable",
+              "name": "penfMeasureMsSlow"
+            },
+            "assignTo": "penfSpeedSlow"
+          }
+        ],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectRaisers": [],
+        "notes": []
+      },
+      "connections": [
+        {
+          "from": "penf-slow-event-start",
+          "to": "penf-slow-logic-tempo"
+        },
+        {
+          "from": "penf-slow-logic-tempo",
+          "to": "penf-slow-logic-speed"
+        },
+        {
+          "from": "penf-slow-logic-speed",
+          "to": "penf-slow-action-motion"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "penf-slow-event-start": {
+            "x": 1.387094086036086,
+            "y": -0.27287947246804833
+          },
+          "penf-slow-logic-tempo": {
+            "x": -1.8601605109870434,
+            "y": 81.36403366411105
+          },
+          "penf-slow-logic-speed": {
+            "x": 8.738489672541618,
+            "y": 184.6490502511151
+          },
+          "penf-slow-action-motion": {
+            "x": 11.650261502712965,
+            "y": 281.5413862974383
+          }
+        },
+        "viewport": {
+          "x": 596.3287121281028,
+          "y": 94.52430994063616,
+          "zoom": 0.75
+        }
+      },
+      "kind": "motion"
+    },
+    {
+      "id": "motion-figure8-slow",
+      "name": "Figure-8 (Slow)",
+      "description": "The lights trace a figure of eight, once a measure.",
+      "variables": [
+        {
+          "name": "fig8BeatMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 500
+        },
+        {
+          "name": "fig8MeasureMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
         },
         {
           "name": "fig8SpeedSlow",
@@ -1706,11 +2633,19 @@
         ],
         "logic": [
           {
-            "id": "fig8-slow-logic-bpm",
+            "id": "fig8-slow-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "audio-bpm",
-            "assignTo": "fig8BpmSlow"
+            "logicType": "tempo",
+            "assignBeatMs": "fig8BeatMsSlow",
+            "assignBarMs": "fig8MeasureMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
           },
           {
             "id": "fig8-slow-logic-speed",
@@ -1718,12 +2653,12 @@
             "logicType": "math",
             "operator": "divide",
             "left": {
-              "source": "variable",
-              "name": "fig8BpmSlow"
+              "source": "literal",
+              "value": 1000
             },
             "right": {
-              "source": "literal",
-              "value": 240
+              "source": "variable",
+              "name": "fig8MeasureMsSlow"
             },
             "assignTo": "fig8SpeedSlow"
           }
@@ -1736,10 +2671,10 @@
       "connections": [
         {
           "from": "fig8-slow-event-start",
-          "to": "fig8-slow-logic-bpm"
+          "to": "fig8-slow-logic-tempo"
         },
         {
-          "from": "fig8-slow-logic-bpm",
+          "from": "fig8-slow-logic-tempo",
           "to": "fig8-slow-logic-speed"
         },
         {
@@ -1757,7 +2692,7 @@
             "x": 4.18859326466918,
             "y": 318.7527578547597
           },
-          "fig8-slow-logic-bpm": {
+          "fig8-slow-logic-tempo": {
             "x": 11.432236863300204,
             "y": 97.46139249578118
           },
@@ -1777,7 +2712,7 @@
     {
       "id": "motion-still",
       "name": "Still",
-      "description": "No motion: returns all lights to their home position.",
+      "description": "Holds every light still at its home position.",
       "nodes": {
         "events": [
           {
@@ -1885,7 +2820,7 @@
     {
       "id": "motion-searchlights",
       "name": "Searchlights",
-      "description": "Every 4 beats, each light wanders to random pan/tilt offsets within ±30° from home; movement duration spans 4 beats.",
+      "description": "Each light drifts to a random spot near home, taking four beats, then picks another.",
       "variables": [
         {
           "name": "srchBeatCount",
@@ -2025,66 +2960,6 @@
         ],
         "logic": [
           {
-            "id": "srch-init-beat-count",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "srchBeatCount",
-            "valueType": "number",
-            "value": {
-              "source": "literal",
-              "value": 0
-            }
-          },
-          {
-            "id": "srch-init-mod",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "srchMod",
-            "valueType": "number",
-            "value": {
-              "source": "literal",
-              "value": 0
-            }
-          },
-          {
-            "id": "srch-init-current-index",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "srchCurrentIndex",
-            "valueType": "number",
-            "value": {
-              "source": "literal",
-              "value": 0
-            }
-          },
-          {
-            "id": "srch-init-pan",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "srchPan",
-            "valueType": "number",
-            "value": {
-              "source": "literal",
-              "value": 0
-            }
-          },
-          {
-            "id": "srch-init-tilt",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "srchTilt",
-            "valueType": "number",
-            "value": {
-              "source": "literal",
-              "value": 0
-            }
-          },
-          {
             "id": "srch-init-beat-ms",
             "type": "logic",
             "logicType": "cue-data",
@@ -2147,7 +3022,7 @@
             },
             "right": {
               "source": "literal",
-              "value": 0
+              "value": 1
             }
           },
           {
@@ -2226,26 +3101,6 @@
       "connections": [
         {
           "from": "srch-event-start",
-          "to": "srch-init-beat-count"
-        },
-        {
-          "from": "srch-init-beat-count",
-          "to": "srch-init-mod"
-        },
-        {
-          "from": "srch-init-mod",
-          "to": "srch-init-current-index"
-        },
-        {
-          "from": "srch-init-current-index",
-          "to": "srch-init-pan"
-        },
-        {
-          "from": "srch-init-pan",
-          "to": "srch-init-tilt"
-        },
-        {
-          "from": "srch-init-tilt",
           "to": "srch-init-beat-ms"
         },
         {
@@ -2309,26 +3164,6 @@
             "x": 13.405222455169849,
             "y": 946.5947775448301
           },
-          "srch-init-beat-count": {
-            "x": -356.54381453462844,
-            "y": -25.876234178146547
-          },
-          "srch-init-mod": {
-            "x": -347.265224960919,
-            "y": 41.959534542981714
-          },
-          "srch-init-current-index": {
-            "x": -358.0902461302466,
-            "y": 115.98102964658301
-          },
-          "srch-init-pan": {
-            "x": -339.5330669828277,
-            "y": 194.64181953703883
-          },
-          "srch-init-tilt": {
-            "x": -344.1723617696825,
-            "y": 267.11688304502195
-          },
           "srch-init-beat-ms": {
             "x": -350.35808815215546,
             "y": 345.57045144940366
@@ -2385,7 +3220,7 @@
     {
       "id": "motion-crossbeat-half",
       "name": "Cross Beat Half",
-      "description": "Same alternating even/odd tilt toward stage bearings as Cross Beat, but only on every second beat; movement duration spans two beats. Beat length from detected audio BPM.",
+      "description": "Every second beat, odd and even lights swap between pointing stage left and stage right.",
       "variables": [
         {
           "name": "cbhBeatMs",
@@ -2443,7 +3278,7 @@
           {
             "id": "cbh-event-beat",
             "type": "event",
-            "eventType": "cue-called",
+            "eventType": "beat",
             "triggerMode": "edge",
             "threshold": 0.5,
             "cooldownMs": 100
@@ -2581,66 +3416,6 @@
         ],
         "logic": [
           {
-            "id": "cbh-init-tick",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "cbhTick",
-            "valueType": "number",
-            "value": {
-              "source": "literal",
-              "value": 0
-            }
-          },
-          {
-            "id": "cbh-init-mod",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "cbhMod",
-            "valueType": "number",
-            "value": {
-              "source": "literal",
-              "value": 0
-            }
-          },
-          {
-            "id": "cbh-init-flip",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "cbhFlip",
-            "valueType": "number",
-            "value": {
-              "source": "literal",
-              "value": 0
-            }
-          },
-          {
-            "id": "cbh-init-even-bearing",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "cbhEvenBearing",
-            "valueType": "string",
-            "value": {
-              "source": "literal",
-              "value": "stage-right"
-            }
-          },
-          {
-            "id": "cbh-init-odd-bearing",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "cbhOddBearing",
-            "valueType": "string",
-            "value": {
-              "source": "literal",
-              "value": "stage-left"
-            }
-          },
-          {
             "id": "cbh-init-beat-ms",
             "type": "logic",
             "logicType": "cue-data",
@@ -2703,7 +3478,7 @@
             },
             "right": {
               "source": "literal",
-              "value": 0
+              "value": 1
             }
           },
           {
@@ -2814,26 +3589,6 @@
       "connections": [
         {
           "from": "cbh-event-start",
-          "to": "cbh-init-tick"
-        },
-        {
-          "from": "cbh-init-tick",
-          "to": "cbh-init-mod"
-        },
-        {
-          "from": "cbh-init-mod",
-          "to": "cbh-init-flip"
-        },
-        {
-          "from": "cbh-init-flip",
-          "to": "cbh-init-even-bearing"
-        },
-        {
-          "from": "cbh-init-even-bearing",
-          "to": "cbh-init-odd-bearing"
-        },
-        {
-          "from": "cbh-init-odd-bearing",
           "to": "cbh-init-beat-ms"
         },
         {
@@ -2917,26 +3672,6 @@
           "cbh-action-odd": {
             "x": 141.46391252866124,
             "y": 907.6508759845115
-          },
-          "cbh-init-tick": {
-            "x": -254.69104995574597,
-            "y": -117.99233588579591
-          },
-          "cbh-init-mod": {
-            "x": -257.5095801427553,
-            "y": -49.80703401570304
-          },
-          "cbh-init-flip": {
-            "x": -258.91884523625987,
-            "y": 18.37826785438972
-          },
-          "cbh-init-even-bearing": {
-            "x": -281.4670867323342,
-            "y": 90.79136500499658
-          },
-          "cbh-init-odd-bearing": {
-            "x": -273.01149617130636,
-            "y": 180.11564327765893
           },
           "cbh-init-beat-ms": {
             "x": -261.7373754232692,

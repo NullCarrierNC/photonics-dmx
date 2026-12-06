@@ -1,4 +1,7 @@
-import { CueGroupCatalog } from '../../cues/registries/CueGroupCatalog'
+import {
+  CueGroupCatalog,
+  type LightingCueGroupCatalog,
+} from '../../cues/registries/CueGroupCatalog'
 import { INetCue, CueStyle } from '../../cues/interfaces/INetCue'
 import { ICueGroup } from '../../cues/interfaces/INetCueGroup'
 import { CueData, CueType } from '../../cues/types/cueTypes'
@@ -25,6 +28,7 @@ class MockCue implements INetCue {
   ): Promise<void> {}
   onStop(): void {}
   onPause(): void {}
+  retire(): void {}
 }
 
 const group = (id: string, cueTypes: CueType[]): ICueGroup => ({
@@ -33,11 +37,18 @@ const group = (id: string, cueTypes: CueType[]): ICueGroup => ({
   cues: new Map(cueTypes.map((t) => [t, new MockCue(`${id}-${t}`)])),
 })
 
+const motionOnly = (id: string): ICueGroup => ({
+  id,
+  name: id,
+  cues: new Map(),
+  motionCues: new Map([['m1', new MockCue(`${id}-m1`)]]),
+})
+
 describe('CueGroupCatalog', () => {
-  let catalog: CueGroupCatalog
+  let catalog: LightingCueGroupCatalog
 
   beforeEach(() => {
-    catalog = new CueGroupCatalog()
+    catalog = new CueGroupCatalog<CueType, INetCue, ICueGroup>()
   })
 
   it('registers a group enabled and active by default', () => {
@@ -45,6 +56,71 @@ describe('CueGroupCatalog', () => {
     expect(catalog.getAllGroups()).toEqual(['a'])
     expect(catalog.getEnabledGroups()).toEqual(['a'])
     expect(catalog.getActiveGroups()).toEqual(['a'])
+  })
+
+  it('keeps a disabled group disabled when a reload unregisters and registers it again', () => {
+    catalog.register(group('a', [CueType.Chorus]))
+    catalog.register(group('b', [CueType.Chorus]))
+    catalog.disableGroup('b')
+
+    catalog.unregister('a')
+    catalog.unregister('b')
+    catalog.register(group('a', [CueType.Chorus]))
+    catalog.register(group('b', [CueType.Chorus]))
+
+    expect(catalog.getEnabledGroups()).toEqual(['a'])
+    expect(catalog.getActiveGroups()).toEqual(['a'])
+  })
+
+  it('keeps an enabled but inactive group inactive across a re-register', () => {
+    catalog.register(group('a', [CueType.Chorus]))
+    catalog.register(group('b', [CueType.Chorus]))
+    catalog.setActiveGroups(['a'])
+
+    catalog.unregister('b')
+    catalog.register(group('b', [CueType.Chorus]))
+
+    expect(catalog.getEnabledGroups().sort()).toEqual(['a', 'b'])
+    expect(catalog.getActiveGroups()).toEqual(['a'])
+  })
+
+  it('does not re-enable a disabled group registered again without an unregister', () => {
+    catalog.register(group('a', [CueType.Chorus]))
+    catalog.disableGroup('a')
+
+    catalog.register(group('a', [CueType.Chorus, CueType.Verse]))
+
+    expect(catalog.getEnabledGroups()).toEqual([])
+  })
+
+  it('registers a known group the stored selection leaves off disabled and inactive', () => {
+    catalog.register(group('a', [CueType.Chorus]))
+    catalog.holdStoredGroups(['a'], ['a', 'b'])
+
+    catalog.register(group('b', [CueType.Chorus]))
+    catalog.register(group('c', [CueType.Chorus]))
+
+    expect(catalog.getEnabledGroups()).toEqual(['a', 'c'])
+    expect(catalog.getActiveGroups()).toEqual(['a', 'c'])
+  })
+
+  it('leaves a registered group to its current membership when the stored selection is held', () => {
+    catalog.register(group('a', [CueType.Chorus]))
+
+    catalog.holdStoredGroups([], ['a'])
+
+    expect(catalog.getEnabledGroups()).toEqual(['a'])
+  })
+
+  it('forgets remembered membership once preferences are cleared', () => {
+    catalog.register(group('a', [CueType.Chorus]))
+    catalog.disableGroup('a')
+    catalog.unregister('a')
+
+    catalog.clearPreferences()
+    catalog.register(group('a', [CueType.Chorus]))
+
+    expect(catalog.getEnabledGroups()).toEqual(['a'])
   })
 
   it('unregister drops the group and any default or stage kit designation', () => {
@@ -59,6 +135,34 @@ describe('CueGroupCatalog', () => {
     expect(catalog.getDefaultMotionGroupId()).toBeNull()
     expect(catalog.getStageKitGroupId()).toBeNull()
     expect(catalog.unregister('a')).toBe(false)
+  })
+
+  it('replace swaps the group in place and keeps its membership', () => {
+    catalog.register(group('a', [CueType.Chorus]))
+    catalog.register(group('b', [CueType.Chorus]))
+    catalog.register(group('c', [CueType.Chorus]))
+    catalog.setActiveGroups(['a', 'c'])
+    const rebuilt = group('a', [CueType.Chorus, CueType.Verse])
+
+    expect(catalog.replace(rebuilt)).toBe(true)
+
+    expect(catalog.getGroup('a')).toBe(rebuilt)
+    expect(catalog.getAllGroups()).toEqual(['a', 'b', 'c'])
+    expect(catalog.getEnabledGroups()).toEqual(['a', 'b', 'c'])
+    expect(catalog.getActiveGroups()).toEqual(['a', 'c'])
+    expect(catalog.replace(group('d', [CueType.Chorus]))).toBe(false)
+  })
+
+  it('replace drops the designations for the rebuilt file to apply again', () => {
+    catalog.register(group('a', [CueType.Chorus]))
+    catalog.register(group('b', [CueType.Chorus]))
+    catalog.setDefaultGroup('b')
+    catalog.setStageKitGroup('b')
+
+    catalog.replace(group('b', [CueType.Chorus]))
+
+    expect(catalog.getDefaultGroupId()).toBe('a')
+    expect(catalog.getStageKitGroupId()).toBeNull()
   })
 
   it('setDefaultGroup and setStageKitGroup reject unknown groups', () => {
@@ -80,6 +184,58 @@ describe('CueGroupCatalog', () => {
     catalog.unregister('motion')
     expect(catalog.getDefaultGroupId()).toBe('lighting')
     expect(catalog.getDefaultMotionGroupId()).toBeNull()
+  })
+
+  it('fills each fallback from the first group able to serve it', () => {
+    catalog.register(motionOnly('m'))
+    catalog.register(group('a', [CueType.Chorus]))
+    catalog.register(group('b', [CueType.Chorus]))
+
+    expect(catalog.getDefaultGroupId()).toBe('a')
+    expect(catalog.getDefaultMotionGroupId()).toBe('m')
+  })
+
+  it('never fills the lighting fallback from a motion-only group', () => {
+    catalog.register(motionOnly('m'))
+
+    expect(catalog.getDefaultGroupId()).toBeNull()
+  })
+
+  it('keeps a flagged fallback when a later group registers', () => {
+    catalog.register(group('a', [CueType.Chorus]))
+    catalog.register(group('b', [CueType.Chorus]))
+    catalog.setDefaultGroup('b')
+
+    catalog.register(group('c', [CueType.Chorus]))
+
+    expect(catalog.getDefaultGroupId()).toBe('b')
+  })
+
+  it('refills an emptied fallback from the first remaining group able to serve it', () => {
+    catalog.register(group('a', [CueType.Chorus]))
+    catalog.register(motionOnly('m'))
+    catalog.register(group('b', [CueType.Chorus]))
+    catalog.setDefaultGroup('a')
+
+    catalog.unregister('a')
+
+    expect(catalog.getDefaultGroupId()).toBe('b')
+  })
+
+  it('routes a default claim by what the group holds', () => {
+    catalog.register(group('lighting', [CueType.Chorus]))
+    catalog.register(motionOnly('motion'))
+
+    catalog.designateDefaults({ isDefault: true }, 'motion')
+
+    expect(catalog.getDefaultMotionGroupId()).toBe('motion')
+    expect(catalog.getDefaultGroupId()).toBe('lighting')
+  })
+
+  it('refuses to designate a group it does not hold', () => {
+    expect(() => catalog.designateDefaults({ isDefault: true }, 'missing')).toThrow(
+      "group 'missing' not found",
+    )
   })
 
   it('clearPreferences drops both default designations', () => {

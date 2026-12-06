@@ -5,11 +5,11 @@ import StrobeChannelPreviewNotice from './StrobeChannelPreviewNotice'
 import {
   ConfigStrobeType,
   FixtureTypes,
-  type DmxLight,
   type LightingConfiguration,
+  type RgbLight,
 } from '../../../photonics-dmx/types'
 
-function makeRgbLight(overrides: Partial<DmxLight> = {}): DmxLight {
+function makeRgbLight(overrides: Partial<RgbLight> = {}): RgbLight {
   return {
     id: 'l-1',
     fixtureId: 't-1',
@@ -20,18 +20,19 @@ function makeRgbLight(overrides: Partial<DmxLight> = {}): DmxLight {
     isStrobeEnabled: false,
     channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 },
     ...overrides,
-  } as DmxLight
+  }
 }
 
-function makeRgbWithStrobeChannel(overrides: Partial<DmxLight> = {}): DmxLight {
+function makeRgbWithStrobeChannel(overrides: Partial<RgbLight> = {}): RgbLight {
   return makeRgbLight({
+    isStrobeEnabled: true,
     channels: {
       masterDimmer: 1,
       red: 2,
       green: 3,
       blue: 4,
       strobeChannel: 5,
-    } as DmxLight['channels'],
+    },
     ...overrides,
   })
 }
@@ -40,7 +41,7 @@ function makeConfig(overrides: Partial<LightingConfiguration> = {}): LightingCon
   return {
     numLights: 0,
     lightLayout: { id: 'two-rows', label: 'Two Rows (one in front of the other)' },
-    strobeType: ConfigStrobeType.None,
+    strobeType: ConfigStrobeType.AllCapable,
     frontLights: [],
     backLights: [],
     strobeLights: [],
@@ -56,8 +57,53 @@ describe('StrobeChannelPreviewNotice', () => {
     expect(container.firstChild).toBeNull()
   })
 
+  it('renders nothing for a strobe-channel light left off "Use as strobe"', () => {
+    const config = makeConfig({
+      frontLights: [makeRgbWithStrobeChannel({ isStrobeEnabled: false })],
+    })
+    const { container } = render(<StrobeChannelPreviewNotice lightingConfig={config} />)
+    expect(container.firstChild).toBeNull()
+  })
+
+  it.each([ConfigStrobeType.Dedicated, ConfigStrobeType.None])(
+    'renders nothing for a marked front light on a %s rig, whose front lights never strobe',
+    (strobeType) => {
+      const config = makeConfig({ strobeType, frontLights: [makeRgbWithStrobeChannel()] })
+      const { container } = render(<StrobeChannelPreviewNotice lightingConfig={config} />)
+      expect(container.firstChild).toBeNull()
+    },
+  )
+
+  it('counts a strobe-channel light in the Dedicated strobe row, marked or not', () => {
+    const rowLight = makeRgbWithStrobeChannel({
+      id: 'row',
+      group: 'strobe',
+      isStrobeEnabled: false,
+    })
+    render(
+      <StrobeChannelPreviewNotice
+        lightingConfig={makeConfig({
+          strobeType: ConfigStrobeType.Dedicated,
+          strobeLights: [rowLight],
+        })}
+      />,
+    )
+    expect(screen.getByRole('status').textContent).toMatch(/1 light has a hardware strobe channel/i)
+  })
+
   it('renders nothing when the lightingConfig is null', () => {
     const { container } = render(<StrobeChannelPreviewNotice lightingConfig={null} />)
+    expect(container.firstChild).toBeNull()
+  })
+
+  it('renders nothing for a light whose strobe channel has no address', () => {
+    const unset = makeRgbLight({
+      isStrobeEnabled: true,
+      channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 0 },
+    })
+    const { container } = render(
+      <StrobeChannelPreviewNotice lightingConfig={makeConfig({ frontLights: [unset] })} />,
+    )
     expect(container.firstChild).toBeNull()
   })
 

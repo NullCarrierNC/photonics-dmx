@@ -4,7 +4,15 @@
  */
 
 import { ExecutionContext } from './ExecutionContext'
-import { resolveValue, resolveColor, resolveBrightness, resolveBlendMode } from './valueResolver'
+import {
+  parseWaitCondition,
+  resolveNumber,
+  resolveBoolean,
+  resolveString,
+  resolveColor,
+  resolveBrightness,
+  resolveBlendMode,
+} from './valueResolver'
 import {
   ResolvedActionTiming,
   ResolvedColorSetting,
@@ -23,20 +31,30 @@ import {
   type MotionPatternType,
   type WaveformType,
 } from '../../types/nodeCueTypes'
-import type { WaitCondition } from '../../../types'
 import {
   normalizeBearingDegrees,
   parseBearingFromResolvedValue,
 } from '../../../helpers/stageDirections'
+import { MAX_MOTION_PATTERN_SPEED_HZ, MAX_NODE_LAYER } from '../../../constants/nodeConstants'
+import { createLogger } from '../../../../shared/logger'
+
+const log = createLogger('actionResolver')
+
+/**
+ * Axisless linear sweeps already reported. Each compiled cue node holds its own setting, so each
+ * such node is reported once however often it runs.
+ */
+const reportedMissingSweepAxis = new WeakSet<NodeMotionPatternSetting>()
 
 export function resolveActionTiming(
   timing: ActionTimingConfig,
   context: ExecutionContext,
 ): ResolvedActionTiming {
-  let waitUntilCondition = String(
-    resolveValue('string', timing.waitUntilCondition, context),
-  ) as WaitCondition
-  let waitUntilTime = Number(resolveValue('number', timing.waitUntilTime, context))
+  let waitUntilCondition = parseWaitCondition(
+    resolveString(timing.waitUntilCondition, context),
+    context.unknownValues,
+  )
+  let waitUntilTime = resolveNumber(timing.waitUntilTime, context)
 
   // Coerce invalid delay: delay with waitUntilTime <= 0 or NaN is treated as no wait so the effect
   // var store and any direct use of timing stay consistent.
@@ -50,21 +68,22 @@ export function resolveActionTiming(
 
   return {
     ...timing,
-    waitForCondition: String(
-      resolveValue('string', timing.waitForCondition, context),
-    ) as WaitCondition,
+    waitForCondition: parseWaitCondition(
+      resolveString(timing.waitForCondition, context),
+      context.unknownValues,
+    ),
     waitUntilCondition,
-    waitForTime: Number(resolveValue('number', timing.waitForTime, context)),
+    waitForTime: resolveNumber(timing.waitForTime, context),
     waitForConditionCount: timing.waitForConditionCount
-      ? Number(resolveValue('number', timing.waitForConditionCount, context))
+      ? resolveNumber(timing.waitForConditionCount, context)
       : undefined,
-    duration: Number(resolveValue('number', timing.duration, context)),
+    duration: resolveNumber(timing.duration, context),
     waitUntilTime,
     waitUntilConditionCount: timing.waitUntilConditionCount
-      ? Number(resolveValue('number', timing.waitUntilConditionCount, context))
+      ? resolveNumber(timing.waitUntilConditionCount, context)
       : undefined,
-    easing: timing.easing ? String(resolveValue('string', timing.easing, context)) : undefined,
-    level: timing.level ? Number(resolveValue('number', timing.level, context)) : 1,
+    easing: timing.easing ? resolveString(timing.easing, context) : undefined,
+    level: timing.level ? resolveNumber(timing.level, context) : 1,
   }
 }
 
@@ -76,15 +95,24 @@ export function resolveActionColor(
     name: resolveColor(color.name, context),
     brightness: resolveBrightness(color.brightness, context),
     blendMode: resolveBlendMode(color.blendMode, context),
-    opacity: color.opacity ? Number(resolveValue('number', color.opacity, context)) : undefined,
+    opacity: color.opacity ? resolveNumber(color.opacity, context) : undefined,
   }
 }
 
+/**
+ * The action's layer, kept on the layers a cue draws on whatever a variable holds. A layer outside
+ * them warns, and draws on the nearest one.
+ */
 export function resolveActionLayer(
   layer: ValueSource | undefined,
   context: ExecutionContext,
 ): number {
-  return layer ? Number(resolveValue('number', layer, context)) : 0
+  if (!layer) return 0
+  const n = resolveNumber(layer, context)
+  if (!Number.isFinite(n)) return 0
+  const kept = Math.min(MAX_NODE_LAYER, Math.max(0, n))
+  if (kept !== n) context.unknownValues.report('layer', n, `drawing on layer ${kept}`)
+  return kept
 }
 
 function resolveBearingValue(source: ValueSource, context: ExecutionContext): number {
@@ -100,7 +128,7 @@ function resolveBearingValue(source: ValueSource, context: ExecutionContext): nu
       return normalizeBearingDegrees(v ? 1 : 0)
     }
   }
-  const str = String(resolveValue('string', source, context))
+  const str = resolveString(source, context)
   return parseBearingFromResolvedValue(str)
 }
 
@@ -117,7 +145,7 @@ export function resolveActionPosition(
     return {
       mode: 'direction',
       bearingDeg: resolveBearingValue(position.bearing, context),
-      angleFromVerticalDeg: Number(resolveValue('number', position.angle, context)),
+      angleFromVerticalDeg: resolveNumber(position.angle, context),
     }
   }
 
@@ -127,8 +155,8 @@ export function resolveActionPosition(
     }
     return {
       mode: 'offset',
-      panOffsetDeg: Number(resolveValue('number', position.pan, context)),
-      tiltOffsetDeg: Number(resolveValue('number', position.tilt, context)),
+      panOffsetDeg: resolveNumber(position.pan, context),
+      tiltOffsetDeg: resolveNumber(position.tilt, context),
     }
   }
 
@@ -137,8 +165,8 @@ export function resolveActionPosition(
   }
   return {
     mode: 'absolute',
-    pan: Number(resolveValue('number', position.pan, context)),
-    tilt: Number(resolveValue('number', position.tilt, context)),
+    pan: resolveNumber(position.pan, context),
+    tilt: resolveNumber(position.tilt, context),
   }
 }
 
@@ -174,26 +202,60 @@ function parseLinearSweepAxis(raw: string): LinearSweepAxis {
 }
 
 /**
+ * What makes a resolved motion pattern one the engine cannot run, or null when it can: speed and
+ * size must be positive, and every number finite.
+ */
+export function motionPatternProblem(setting: ResolvedMotionPatternSetting): string | null {
+  const { speedHz, sizeDeg } = setting
+  if (!(speedHz > 0 && sizeDeg > 0)) {
+    return 'speed (Hz) and size (deg) must be positive'
+  }
+  const numbers = {
+    speedHz,
+    sizeDeg,
+    fanSpreadDeg: setting.fanSpreadDeg,
+    panAmplitudeDeg: setting.panAmplitudeDeg,
+    tiltAmplitudeDeg: setting.tiltAmplitudeDeg,
+    panPhaseOffsetDeg: setting.panPhaseOffsetDeg,
+    panFreqMultiplier: setting.panFreqMultiplier,
+    tiltFreqMultiplier: setting.tiltFreqMultiplier,
+    bearingDeg: setting.bearingDeg,
+  }
+  const notFinite = Object.entries(numbers).find(([, value]) => !Number.isFinite(value))
+  return notFinite ? `${notFinite[0]} must be finite` : null
+}
+
+/** The pattern's speed in Hz. A finite one past the ceiling warns and runs at the ceiling. */
+function resolveMotionSpeed(speed: ValueSource, context: ExecutionContext): number {
+  const speedHz = resolveNumber(speed, context)
+  if (!Number.isFinite(speedHz) || speedHz <= MAX_MOTION_PATTERN_SPEED_HZ) return speedHz
+  context.unknownValues.report(
+    'motion pattern speed',
+    speedHz,
+    `moving at ${MAX_MOTION_PATTERN_SPEED_HZ} Hz`,
+  )
+  return MAX_MOTION_PATTERN_SPEED_HZ
+}
+
+/**
  * Resolves motion-pattern ValueSources and expands presets into per-axis waveform config.
  */
 export function resolveMotionPattern(
   setting: NodeMotionPatternSetting,
   context: ExecutionContext,
 ): ResolvedMotionPatternSetting {
-  const pattern = parseMotionPatternType(String(resolveValue('string', setting.pattern, context)))
+  const pattern = parseMotionPatternType(resolveString(setting.pattern, context))
 
-  const speedHz = Number(resolveValue('number', setting.speed, context))
-  const sizeDeg = Number(resolveValue('number', setting.size, context))
-  const fanSpreadDeg = setting.fanSpread
-    ? Number(resolveValue('number', setting.fanSpread, context))
-    : 0
+  const speedHz = resolveMotionSpeed(setting.speed, context)
+  const sizeDeg = resolveNumber(setting.size, context)
+  const fanSpreadDeg = setting.fanSpread ? resolveNumber(setting.fanSpread, context) : 0
 
   let panWaveform: WaveformType = 'sine'
   let tiltWaveform: WaveformType = 'cosine'
   let panAmplitudeDeg = sizeDeg
   let tiltAmplitudeDeg = sizeDeg
   const panPhaseOffsetDeg = setting.panPhaseOffset
-    ? Number(resolveValue('number', setting.panPhaseOffset, context))
+    ? resolveNumber(setting.panPhaseOffset, context)
     : 0
   const panFreqMultiplier = 1
   let tiltFreqMultiplier = 1
@@ -221,8 +283,12 @@ export function resolveMotionPattern(
     tiltAmplitudeDeg = sizeDeg
     tiltFreqMultiplier = 2
   } else if (pattern === 'linear-sweep') {
+    if (!setting.linearSweepAxis && !reportedMissingSweepAxis.has(setting)) {
+      reportedMissingSweepAxis.add(setting)
+      log.warn('linear-sweep motion pattern has no linearSweepAxis, sweeping horizontally (pan)')
+    }
     linearSweepAxis = setting.linearSweepAxis
-      ? parseLinearSweepAxis(String(resolveValue('string', setting.linearSweepAxis, context)))
+      ? parseLinearSweepAxis(resolveString(setting.linearSweepAxis, context))
       : 'horizontal'
     if (linearSweepAxis === 'horizontal') {
       panWaveform = 'sine'
@@ -238,22 +304,18 @@ export function resolveMotionPattern(
   } else {
     // custom
     panWaveform = setting.panWaveform
-      ? parseWaveformType(String(resolveValue('string', setting.panWaveform, context)))
+      ? parseWaveformType(resolveString(setting.panWaveform, context))
       : 'sine'
     tiltWaveform = setting.tiltWaveform
-      ? parseWaveformType(String(resolveValue('string', setting.tiltWaveform, context)))
+      ? parseWaveformType(resolveString(setting.tiltWaveform, context))
       : 'cosine'
-    panAmplitudeDeg = setting.panAmplitude
-      ? Number(resolveValue('number', setting.panAmplitude, context))
-      : sizeDeg
+    panAmplitudeDeg = setting.panAmplitude ? resolveNumber(setting.panAmplitude, context) : sizeDeg
     tiltAmplitudeDeg = setting.tiltAmplitude
-      ? Number(resolveValue('number', setting.tiltAmplitude, context))
+      ? resolveNumber(setting.tiltAmplitude, context)
       : sizeDeg
   }
 
-  const reverse = setting.reverse
-    ? Boolean(resolveValue('boolean', setting.reverse, context))
-    : false
+  const reverse = setting.reverse ? resolveBoolean(setting.reverse, context) : false
 
   return {
     pattern,

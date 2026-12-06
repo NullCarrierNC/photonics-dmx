@@ -1,13 +1,21 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { useAtomValue } from 'jotai'
-import { audioDataAtom, audioConfigAtom } from '../atoms'
+import { audioDataAtom } from '../atoms'
+import { useAudioConfigFields } from '../hooks/useAudioConfigFields'
 import type { Color } from '../../../photonics-dmx/types'
 import { getBandEnergy } from '../../../photonics-dmx/listeners/Audio/bandEnergy'
 import { DEFAULT_AUDIO_BANDS } from '../../../photonics-dmx/listeners/Audio/AudioConfig'
 import { EQ_BAND_COLORS } from '../lib/audioEqBandColors'
 import AudioSensitivityControls from './AudioSensitivityControls'
+import PopOutButton from './controls/PopOutButton'
+import PoppedOutPlaceholder from './PoppedOutPlaceholder'
+import { usePopOutWindows } from '../hooks/usePopOutWindows'
+import { closeAudioPreviewWindow, openAudioPreviewWindow } from '../ipcApi'
+import { createLogger } from '../../../shared/logger'
 
-// Map Color type to RGB values for preview bars (matches AudioColorMapping.tsx)
+const log = createLogger('CuePreviewAudio')
+
+// Map Color type to RGB values for the preview bars.
 const COLOR_TO_RGB: Record<Color, string> = {
   red: 'rgb(255, 0, 0)',
   blue: 'rgb(0, 0, 255)',
@@ -31,8 +39,13 @@ interface CuePreviewAudioProps {
   className?: string
   /** When false, omit the in-card "Audio Preview" heading (page supplies the title). */
   showTitle?: boolean
-  /** DMX Preview: show Global Sensitivity / Noise Floor under the spectrum (same as Preferences → Audio). */
+  /** Show the gain, noise floor and strobe controls under the spectrum, with or without audio. */
   showAudioQuickControls?: boolean
+  /**
+   * Offers to open the analyzer in its own window, and shows a placeholder while that window is
+   * open.
+   */
+  canPopOut?: boolean
 }
 
 type PreviewRange = {
@@ -50,39 +63,36 @@ const CuePreviewAudio: React.FC<CuePreviewAudioProps> = ({
   className = '',
   showTitle = true,
   showAudioQuickControls = false,
+  canPopOut = false,
 }) => {
+  const { audioPreview: poppedOut } = usePopOutWindows()
   // Read audio data from atom (no IPC needed - data stays in renderer!)
   const audioData = useAtomValue(audioDataAtom)
-  const audioConfig = useAtomValue(audioConfigAtom)
+  // Read from main, which every window reaches, so the pop-out shows the stored bands too.
+  const {
+    values: { bands },
+  } = useAudioConfigFields({ bands: DEFAULT_AUDIO_BANDS })
   const [showBeatPulse, setShowBeatPulse] = useState(false)
   const hideBeatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Map band definitions from config to PreviewRange format
-  const displayRanges: PreviewRange[] = useMemo(() => {
-    if (!audioConfig?.bands) {
-      return DEFAULT_AUDIO_BANDS.map((band, index) => ({
+  const displayRanges: PreviewRange[] = useMemo(
+    () =>
+      bands.map((band, index) => ({
         id: band.id,
         name: band.name,
         minHz: band.minHz,
         maxHz: band.maxHz,
-        color: (EQ_BAND_COLORS[index] || 'white') as Color,
-      }))
-    }
-    return audioConfig.bands.map((band, index) => ({
-      id: band.id,
-      name: band.name,
-      minHz: band.minHz,
-      maxHz: band.maxHz,
-      color: (EQ_BAND_COLORS[index] || 'white') as Color,
-    }))
-  }, [audioConfig])
+        color: EQ_BAND_COLORS[index] || 'white',
+      })),
+    [bands],
+  )
 
   const energy = audioData?.energy ?? audioData?.overallLevel ?? 0
   const bandValuesById: Record<string, number> = useMemo(() => {
     const raw = audioData?.rawFrequencyData
     const sr = audioData?.sampleRate
     const fft = audioData?.fftSize
-    const bands = audioConfig?.bands || DEFAULT_AUDIO_BANDS
 
     if (raw?.length && sr != null && fft != null) {
       // Calculate energy for each band using its configured frequency range
@@ -98,13 +108,7 @@ const CuePreviewAudio: React.FC<CuePreviewAudioProps> = ({
       fallback[band.id] = energy * (1.0 - index * 0.15)
     })
     return fallback
-  }, [
-    audioData?.rawFrequencyData,
-    audioData?.sampleRate,
-    audioData?.fftSize,
-    audioConfig?.bands,
-    energy,
-  ])
+  }, [audioData?.rawFrequencyData, audioData?.sampleRate, audioData?.fftSize, bands, energy])
 
   // Beat indicator: minimum hold time via ref timer so single-frame beats stay visible.
   // Do not clear when beatDetected goes false on the next frame — that caused flicker.
@@ -150,11 +154,46 @@ const CuePreviewAudio: React.FC<CuePreviewAudioProps> = ({
 
   const showPulse = showBeatPulse
 
+  if (canPopOut && poppedOut) {
+    return (
+      <PoppedOutPlaceholder
+        what="The Spectrum Analyzer"
+        className={className}
+        onBringBack={() => {
+          closeAudioPreviewWindow().catch((error: unknown) =>
+            log.error('Failed to close the Spectrum Analyzer window:', error),
+          )
+        }}
+      />
+    )
+  }
+
+  const popOutButton = canPopOut ? (
+    <PopOutButton
+      onClick={() => {
+        openAudioPreviewWindow().catch((error: unknown) =>
+          log.error('Failed to open the Spectrum Analyzer window:', error),
+        )
+      }}
+    />
+  ) : null
+
   if (!audioData) {
     return (
       <div className={`p-3 bg-gray-200 dark:bg-gray-700 rounded-lg ${className}`}>
-        {showTitle && <h3 className="text-lg font-semibold mb-1">Spectrum Analyzer</h3>}
+        {(showTitle || popOutButton) && (
+          <div
+            className={`flex items-center mb-1 ${showTitle ? 'justify-between' : 'justify-end'}`}>
+            {showTitle && <h3 className="text-lg font-semibold">Spectrum Analyzer</h3>}
+            {popOutButton}
+          </div>
+        )}
         <p className="text-gray-500 dark:text-gray-400">Waiting for audio data...</p>
+        {showAudioQuickControls && (
+          <div className="border-t border-gray-300 dark:border-gray-600 pt-4 mt-4">
+            <AudioSensitivityControls compact />
+          </div>
+        )}
       </div>
     )
   }
@@ -163,14 +202,17 @@ const CuePreviewAudio: React.FC<CuePreviewAudioProps> = ({
 
   return (
     <div className={`p-4 bg-gray-200 dark:bg-gray-700 rounded-lg ${className}`}>
-      {(showTitle || bpm != null) && (
+      {(showTitle || bpm != null || popOutButton) && (
         <div className={`flex items-center mb-3 ${showTitle ? 'justify-between' : 'justify-end'}`}>
           {showTitle && <h3 className="text-lg font-semibold">Spectrum Analyzer</h3>}
-          {bpm != null && (
-            <div className="text-sm font-mono bg-gray-300 dark:bg-gray-600 px-2 py-1 rounded">
-              {bpm.toFixed(0)} BPM
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            {bpm != null && (
+              <div className="text-sm font-mono bg-gray-300 dark:bg-gray-600 px-2 py-1 rounded-sm">
+                {bpm.toFixed(0)} BPM
+              </div>
+            )}
+            {popOutButton}
+          </div>
         </div>
       )}
 
@@ -178,7 +220,7 @@ const CuePreviewAudio: React.FC<CuePreviewAudioProps> = ({
       <div className={showAudioQuickControls ? 'space-y-2' : 'space-y-2 mb-4'}>
         {displayRanges.map((range) => {
           const bandValue = bandValuesById[range.id] || 0
-          const colorRgb = COLOR_TO_RGB[range.color as Color] || COLOR_TO_RGB.white
+          const colorRgb = COLOR_TO_RGB[range.color] || COLOR_TO_RGB.white
           const frequencyLabel = `${range.minHz}-${range.maxHz >= 1000 ? `${(range.maxHz / 1000).toFixed(1)}k` : range.maxHz}Hz`
 
           return (
@@ -192,7 +234,7 @@ const CuePreviewAudio: React.FC<CuePreviewAudioProps> = ({
                   {(bandValue * 100).toFixed(0)}%
                 </span>
               </div>
-              <div className="h-3 bg-gray-300 dark:bg-gray-600 rounded overflow-hidden">
+              <div className="h-3 bg-gray-300 dark:bg-gray-600 rounded-sm overflow-hidden">
                 <div
                   className="h-full transition-all duration-150 ease-out"
                   style={{
@@ -213,9 +255,9 @@ const CuePreviewAudio: React.FC<CuePreviewAudioProps> = ({
               {(energy * 100).toFixed(0)}%
             </span>
           </div>
-          <div className="h-3 bg-gray-300 dark:bg-gray-600 rounded overflow-hidden">
+          <div className="h-3 bg-gray-300 dark:bg-gray-600 rounded-sm overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-green-500 via-yellow-500 to-red-500 transition-all duration-150 ease-out"
+              className="h-full bg-linear-to-r from-green-500 via-yellow-500 to-red-500 transition-all duration-150 ease-out"
               style={{ width: `${energy * 100}%` }}
             />
           </div>
@@ -237,7 +279,7 @@ const CuePreviewAudio: React.FC<CuePreviewAudioProps> = ({
           Beat detected
         </span>
         <div
-          className={`min-w-[5.5rem] h-9 px-2 rounded-lg border-2 flex items-center justify-center text-xs font-bold uppercase tracking-wide transition-all duration-150 ${
+          className={`min-w-22 h-9 px-2 rounded-lg border-2 flex items-center justify-center text-xs font-bold uppercase tracking-wide transition-all duration-150 ${
             showPulse
               ? 'bg-amber-400 border-amber-600 text-gray-900 shadow-[0_0_12px_rgba(251,191,36,0.65)] ring-2 ring-amber-300/80 dark:bg-amber-500 dark:border-amber-400 dark:text-gray-950 dark:shadow-[0_0_16px_rgba(251,191,36,0.5)]'
               : 'bg-gray-200 border-gray-400 text-gray-500 dark:bg-gray-900 dark:border-gray-600 dark:text-gray-500'

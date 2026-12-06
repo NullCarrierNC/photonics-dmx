@@ -2,21 +2,25 @@ import * as React from 'react'
 import { FaMoon, FaSun, FaLightbulb, FaPlay, FaInfinity } from 'react-icons/fa'
 import {
   FiActivity,
-  FiLayout,
   FiCpu,
   FiInfo,
-  FiSliders,
+  FiSettings,
   FiPenTool,
   FiChevronLeft,
   FiChevronRight,
   FiExternalLink,
+  FiBell,
 } from 'react-icons/fi'
-import { MdGraphicEq, MdTune } from 'react-icons/md'
-import { useAtom } from 'jotai'
+import { useAtom, useAtomValue } from 'jotai'
 import { Pages } from './../types'
-import { currentPageAtom, lightsLayoutHasUnsavedChangesAtom, lightingPrefsAtom } from './../atoms'
-import { useConfirm } from '../hooks/useConfirm'
-import { openCueEditorWindow, openAudioPreviewWindow } from '../ipcApi'
+import { currentPageAtom, lightingPrefsAtom } from './../atoms'
+import { noticesAtom } from '../hooks/useNotices'
+import { mostSevereUnread, SEVERITY_DOT } from './notices/noticeSeverity'
+import { useGuardedNavigate } from '../hooks/useGuardedNavigate'
+import { openCueEditorWindow } from '../ipcApi'
+import { createLogger } from '../../../shared/logger'
+
+const log = createLogger('LeftMenu')
 
 interface LeftMenuProps {
   isDarkMode: boolean
@@ -31,31 +35,14 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
   isCollapsed,
   onToggleCollapse,
 }) => {
-  const [activeMenu, setCurrentPage] = useAtom(currentPageAtom)
-  const [lightsLayoutUnsaved] = useAtom(lightsLayoutHasUnsavedChangesAtom)
+  const activeMenu = useAtomValue(currentPageAtom)
   const [prefs] = useAtom(lightingPrefsAtom)
   const advancedModeEnabled = prefs.advancedModeEnabled ?? false
-  const confirm = useConfirm()
-
-  const handleMenuClick = async (page: Pages) => {
-    if (activeMenu === Pages.LightLayout && page !== Pages.LightLayout && lightsLayoutUnsaved) {
-      const leave = await confirm({
-        title: 'Unsaved changes',
-        message: 'You have unsaved changes to this layout. Leave without saving?',
-        confirmLabel: 'Discard changes',
-        danger: true,
-      })
-      if (!leave) return
-    }
-    setCurrentPage(page)
-  }
+  const unread = mostSevereUnread(useAtomValue(noticesAtom).notices)
+  const handleMenuClick = useGuardedNavigate()
 
   const handleCueEditorClick = () => {
-    openCueEditorWindow()
-  }
-
-  const handleAudioPreviewClick = () => {
-    openAudioPreviewWindow()
+    openCueEditorWindow().catch((error) => log.error('Failed to open the cue editor:', error))
   }
 
   const buttonClasses = (menuName: Pages) =>
@@ -67,92 +54,51 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
 
   return (
     <div className={`flex flex-col w-full h-full ${isDarkMode ? 'text-white' : 'text-gray-800'}`}>
-      <div className="flex flex-col space-y-2 flex-grow w-full">
+      <div className={`flex flex-col ${isCollapsed ? 'space-y-4' : 'space-y-2'} grow w-full`}>
         {/* Status Button */}
         <button
-          onClick={() => handleMenuClick(Pages.Status)}
+          onClick={() => void handleMenuClick(Pages.Status)}
           className={buttonClasses(Pages.Status)}
           title={isCollapsed ? 'Status' : undefined}>
-          <FiActivity className="text-xl" />
+          <FiActivity className="text-2xl" />
           {!isCollapsed && <span className="text-[10pt]">Status</span>}
         </button>
 
-        {/* My Lights Button */}
+        {/* DMX Setup Button */}
         <button
-          onClick={() => handleMenuClick(Pages.MyLights)}
-          className={buttonClasses(Pages.MyLights)}
-          title={isCollapsed ? 'My Lights' : undefined}>
-          <FaLightbulb className="text-xl" />
-          {!isCollapsed && <span className="text-[10pt]">My Lights</span>}
-        </button>
-
-        {/* Light Layout Button */}
-        <button
-          onClick={() => handleMenuClick(Pages.LightLayout)}
-          className={buttonClasses(Pages.LightLayout)}
-          title={isCollapsed ? 'Light Layout' : undefined}>
-          <FiLayout className="text-xl" />
-          {!isCollapsed && <span className="text-[10pt]">Light Layout</span>}
-        </button>
-
-        {/* DMX Console */}
-        <button
-          onClick={() => handleMenuClick(Pages.DmxConsole)}
-          className={buttonClasses(Pages.DmxConsole)}
-          title={isCollapsed ? 'DMX Console' : undefined}>
-          <MdTune className="text-xl" />
-          {!isCollapsed && <span className="text-[10pt]">DMX Console</span>}
+          onClick={() => void handleMenuClick(Pages.DmxSetup)}
+          className={buttonClasses(Pages.DmxSetup)}
+          title={isCollapsed ? 'DMX Setup' : undefined}>
+          <FaLightbulb className="text-2xl" />
+          {!isCollapsed && <span className="text-[10pt]">DMX Setup</span>}
         </button>
 
         {/* Cue Preview Button */}
         <button
-          onClick={() => handleMenuClick(Pages.CuePreview)}
+          onClick={() => void handleMenuClick(Pages.CuePreview)}
           className={buttonClasses(Pages.CuePreview)}
           title={isCollapsed ? 'DMX Preview' : undefined}>
-          <FaPlay className="text-xl" />
+          <FaPlay className="text-2xl" />
           {!isCollapsed && <span className="text-[10pt]">DMX Preview</span>}
         </button>
 
         {/* Cue Simulation Button */}
         <button
-          onClick={() => handleMenuClick(Pages.CueSimulation)}
+          onClick={() => void handleMenuClick(Pages.CueSimulation)}
           className={buttonClasses(Pages.CueSimulation)}
           title={isCollapsed ? 'Cue Simulation' : undefined}>
-          <FaInfinity className="text-xl" />
+          <FaInfinity className="text-2xl" />
           {!isCollapsed && <span className="text-[10pt]">Cue Simulation</span>}
-        </button>
-
-        {/* Preferences */}
-        <button
-          onClick={() => handleMenuClick(Pages.Preferences)}
-          className={buttonClasses(Pages.Preferences)}
-          title={isCollapsed ? 'Preferences' : undefined}>
-          <FiSliders className="text-xl" />
-          {!isCollapsed && <span className="text-[10pt]">Preferences</span>}
         </button>
 
         {advancedModeEnabled && (
           <>
-            {/* Audio Preview — separate window (no main route; never show as selected) */}
-            <button
-              onClick={handleAudioPreviewClick}
-              className={`flex items-center ${isCollapsed ? 'justify-center' : 'space-x-2'} p-2 hover:text-gray-400 text-gray-800 dark:text-gray-300`}
-              title={isCollapsed ? 'Audio Preview' : undefined}>
-              <MdGraphicEq className="text-xl" />
-              {!isCollapsed && (
-                <span className="text-[10pt] flex items-center gap-1">
-                  Spectrum Analyzer
-                  <FiExternalLink className="text-[10pt]" />
-                </span>
-              )}
-            </button>
-
             {/* Cue Editor Button */}
             <button
               onClick={handleCueEditorClick}
               className={buttonClasses(Pages.CueEditor)}
               title={isCollapsed ? 'Cue Editor' : undefined}>
-              <FiPenTool className="text-xl" />
+              <FiPenTool className="text-2xl" />
               {!isCollapsed && (
                 <span className="text-[10pt] flex items-center gap-1">
                   Cue Editor
@@ -165,20 +111,46 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
 
         {/* Network Debug Button */}
         <button
-          onClick={() => handleMenuClick(Pages.NetworkDebug)}
+          onClick={() => void handleMenuClick(Pages.NetworkDebug)}
           className={buttonClasses(Pages.NetworkDebug)}
           title={isCollapsed ? 'Network Debug' : undefined}>
-          <FiCpu className="text-xl" />
+          <FiCpu className="text-2xl" />
           {!isCollapsed && <span className="text-[10pt]">Network Debug</span>}
         </button>
 
         {/* About */}
         <button
-          onClick={() => handleMenuClick(Pages.About)}
+          onClick={() => void handleMenuClick(Pages.About)}
           className={buttonClasses(Pages.About)}
           title={isCollapsed ? 'About' : undefined}>
-          <FiInfo className="text-xl" />
+          <FiInfo className="text-2xl" />
           {!isCollapsed && <span className="text-[10pt]">About</span>}
+        </button>
+
+        {/* Notifications */}
+        <button
+          onClick={() => void handleMenuClick(Pages.Notifications)}
+          className={buttonClasses(Pages.Notifications)}
+          title={isCollapsed ? 'Notifications' : undefined}>
+          <span className="relative">
+            <FiBell className="text-2xl" />
+            {unread && (
+              <span
+                className={`absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full ${SEVERITY_DOT[unread]}`}
+                aria-hidden="true"
+              />
+            )}
+          </span>
+          {!isCollapsed && <span className="text-[10pt]">Notifications</span>}
+        </button>
+
+        {/* Preferences */}
+        <button
+          onClick={() => void handleMenuClick(Pages.Preferences)}
+          className={buttonClasses(Pages.Preferences)}
+          title={isCollapsed ? 'Preferences' : undefined}>
+          <FiSettings className="text-2xl" />
+          {!isCollapsed && <span className="text-[10pt]">Preferences</span>}
         </button>
       </div>
 
@@ -200,9 +172,9 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
           className="flex items-center justify-center p-2 hover:bg-gray-200 dark:hover:bg-gray-800 rounded-md transition-colors"
           aria-label={isCollapsed ? 'Expand menu' : 'Collapse menu'}>
           {isCollapsed ? (
-            <FiChevronRight className="text-xl" />
+            <FiChevronRight className="text-2xl" />
           ) : (
-            <FiChevronLeft className="text-xl" />
+            <FiChevronLeft className="text-2xl" />
           )}
         </button>
       </div>

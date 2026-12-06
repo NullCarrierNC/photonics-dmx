@@ -11,7 +11,7 @@ describe('Node cue chaining', () => {
     jest.restoreAllMocks()
   })
 
-  it('executes actions sequentially with execution engine', async () => {
+  it('executes actions sequentially with execution engine', () => {
     const definition: NetNodeCueDefinition = {
       id: 'test-cue',
       name: 'Chained Beat',
@@ -85,8 +85,7 @@ describe('Node cue chaining', () => {
     const backLight: TrackedLight = { id: 'back-1', position: 1 }
 
     jest.spyOn(ActionEffectFactory, 'resolveLights').mockImplementation((_lm, target) => {
-      // Handle ValueSource structure - target.groups is { source: 'literal', value: 'front' }
-      const groupsValue = target.groups?.source === 'literal' ? target.groups.value : ''
+      const groupsValue = target.groups.source === 'literal' ? String(target.groups.value) : ''
       return groupsValue.includes('front') ? [frontLight] : [backLight]
     })
 
@@ -95,23 +94,7 @@ describe('Node cue chaining', () => {
       addEffect: (name: string, _effect: Effect) => {
         callOrder.push(name)
       },
-      setEffect: () => Promise.resolve(),
-      addEffectWithCallback: (
-        name: string,
-        _effect: Effect,
-        callback: (cancelled: boolean) => void,
-      ) => {
-        callOrder.push(name)
-        callback(false)
-      },
-      setEffectWithCallback: (
-        name: string,
-        _effect: Effect,
-        callback: (cancelled: boolean) => void,
-      ) => {
-        callOrder.push(name)
-        callback(false)
-      },
+      setEffect: () => {},
       addEffectUnblockedName: (name: string) => {
         callOrder.push(name)
         return true
@@ -127,6 +110,7 @@ describe('Node cue chaining', () => {
       ) => {
         callOrder.push(name)
         callback(false)
+        return true
       },
       setEffectUnblockedNameWithCallback: (
         name: string,
@@ -135,6 +119,7 @@ describe('Node cue chaining', () => {
       ) => {
         callOrder.push(name)
         callback(false)
+        return true
       },
       removeEffectCallback: () => {},
       removeEffectByLayer: () => {},
@@ -152,12 +137,10 @@ describe('Node cue chaining', () => {
       onKeysNote: () => {},
       blackout: () => Promise.resolve(),
       cancelBlackout: () => {},
-      enableDebug: () => {},
-      debugLightLayers: () => {},
       shutdown: () => {},
     }
 
-    await cue.execute({ beat: 'Strong' } as any, sequencerMock as ILightingController, null as any)
+    cue.execute({ beat: 'Strong' } as any, sequencerMock as ILightingController, null as any)
 
     // a1 and a2 target different lights so the chain is not composed; each action submitted individually
     expect(callOrder.length).toBe(2)

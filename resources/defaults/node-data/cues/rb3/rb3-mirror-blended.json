@@ -1,17 +1,17 @@
 {
-  "version": 1,
-  "cueVersion": 1,
+  "version": 2,
+  "cueVersion": 4,
   "mode": "rb3",
   "group": {
     "id": "rb3-mirror-blended",
     "name": "RB3 Mirror Blended",
-    "description": "Mirrored StageKit colours with the rear LED data blended additively onto the matching front light."
+    "description": "The back row copies LEDs 1-4 from the front. Each front light also adds its partner LED from 5-8, so light 1 shows LEDs 1 and 8."
   },
   "cues": [
     {
       "id": "cue-rb3-mirror-blended",
       "name": "Mirror Blended",
-      "description": "Mirrored StageKit colours with the rear LED data blended additively onto the matching front light.",
+      "description": "Front lights add in their partner LED from 5-8. The back row copies LEDs 1-4.",
       "cueType": "RB3",
       "style": "primary",
       "kind": "lighting",
@@ -939,17 +939,17 @@
             "id": "rb3-mirrorb-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Mirror plus the rear data",
+            "title": "Front row adds the back half",
             "style": "notes",
-            "note": "The base layer is the Mirror look: ring cells 0-3 (the front row) show LEDs 1-4 and cells 4-7 (the back row) repeat their mirrored front partner. On top of that, each FRONT light also receives its partner's rear LED with blend 'add', so front light 1 carries LED 1 plus LED 8, front light 2 carries LED 2 plus LED 7, and so on."
+            "note": "The back row copies LEDs 1-4 from the light in front of it. Each front light also adds its partner LED, so light 1 shows LEDs 1 and 8 and light 2 shows 2 and 7."
           },
           {
             "id": "rb3-mirrorb-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Layer bands",
+            "title": "How colours mix",
             "style": "notes",
-            "note": "Mirror lights draw on the low per-bank bands (red 10, green 20, blue 30, yellow 40, plus the ring cell) and the rear overlay draws higher (red 50, green 60, blue 70, yellow 80, plus the ring cell), all with blend 'add' over the black floor on layer 0."
+            "note": "Each colour paints on its own layers and they add together. The partner LEDs paint on layers of their own."
           }
         ]
       },

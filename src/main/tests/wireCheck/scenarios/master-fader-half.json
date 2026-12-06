@@ -1,0 +1,61 @@
+{
+  "name": "The master fader at half gives a dimmer fixture and an RGB-only fixture half their light",
+  "rig": {
+    "templates": [
+      {
+        "id": "par-dimmer",
+        "fixture": "rgb",
+        "label": "PAR with dimmer",
+        "channels": { "masterDimmer": 1, "red": 2, "green": 3, "blue": 4 }
+      },
+      {
+        "id": "par-rgb",
+        "fixture": "rgb",
+        "label": "PAR RGB only",
+        "channels": { "masterDimmer": 1, "red": 1, "green": 2, "blue": 3 }
+      }
+    ],
+    "lights": [
+      { "id": "D", "template": "par-dimmer", "group": "front", "address": 1 },
+      { "id": "R", "template": "par-rgb", "group": "front", "address": 5 }
+    ]
+  },
+  "steps": [
+    { "type": "yarg", "cue": "Flare_Slow", "durationMs": 500, "mark": "full" },
+    { "type": "master", "dimmerPercent": 50, "mark": "half" },
+    { "type": "yarg", "cue": "Flare_Slow", "durationMs": 500 },
+    { "type": "master", "blackout": true, "mark": "dark" },
+    { "type": "yarg", "cue": "Flare_Slow", "durationMs": 300 },
+    { "type": "master", "blackout": false, "mark": "back" },
+    { "type": "yarg", "cue": "Flare_Slow", "durationMs": 300 }
+  ],
+  "channels": "1-8",
+  "t0": "mark:full",
+  "expect": {
+    "states": [
+      {
+        "label": "lit: the dimmer at high on D, the colour at high on R",
+        "ch": { "1": 200, "2-4": 255, "5-7": 200 },
+        "holdMs": 400
+      },
+      {
+        "label": "half: the dimmer at half on D, the colour at half of high on R",
+        "ch": { "1": 100, "2-4": 255, "5-7": 100 },
+        "atMs": 500,
+        "holdMs": 450
+      },
+      {
+        "label": "blackout: dimmer and colour at 0",
+        "ch": { "1-7": 0 },
+        "atMs": 1000,
+        "holdMs": 250
+      },
+      {
+        "label": "released: back to half",
+        "ch": { "1": 100, "2-4": 255, "5-7": 100 },
+        "atMs": 1300,
+        "holdMs": 250
+      }
+    ]
+  }
+}

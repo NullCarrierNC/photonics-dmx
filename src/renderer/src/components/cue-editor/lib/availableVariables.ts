@@ -1,4 +1,8 @@
-import type { LogicNode, NodeCueMode } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
+import type {
+  LogicNode,
+  NodeCueMode,
+  VariableScope,
+} from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import {
   getAudioCueDataPropertyMeta,
   getNetCueDataPropertyMeta,
@@ -7,7 +11,7 @@ import {
 export type AvailableVariable = {
   name: string
   type: string
-  scope: 'cue' | 'cue-group'
+  scope: VariableScope
   validValues?: string[]
 }
 

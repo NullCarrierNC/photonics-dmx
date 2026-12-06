@@ -1,6 +1,9 @@
-import { performance } from 'perf_hooks'
-import { EffectTransition, normalizeFixtureConfig, RGBIO } from '../../types'
+import { applyWaitUntil, holdNeedsNoEvent, waitForDelayMs, waitsBeforeStart } from './waitUntil'
+import { monotonicNowMs } from '../../../shared/time'
+import { EffectTransition, RGBIO } from '../../types'
 import { LightTransitionController } from './LightTransitionController'
+import { isPositionOnly } from './lightBlending'
+import { withCurrentAim } from './positionLayers'
 import { FrameContext, LightEffectState, ILayerManager, ITransitionEngine } from './interfaces'
 import { IEffectManager } from './interfaces'
 import { createLogger } from '../../../shared/logger'
@@ -21,13 +24,25 @@ export class TransitionEngine implements ITransitionEngine {
    * state is deferred to the next frame so a cue-called / beat that runs later in the
    * same tick can start a new effect without a one-frame black gap.
    */
-  private _pendingLayerRemovals: Array<{ layer: number; lightId: string }> = []
+  private _pendingLayerRemovals: Array<{
+    layer: number
+    lightId: string
+    /** When true, wait one updateTransitions pass so LTC can composite a terminal snap. */
+    deferOneFrame?: boolean
+  }> = []
 
   /**
    * When true, next updateTransitions clears pan/tilt from layer state so fixtures return to
    * configured home via DmxPublisher. Deferred one frame like _pendingLayerRemovals.
    */
   private _pendingPanTiltClear = false
+
+  /**
+   * When the last pass ran. A step that follows one ending between frames starts from that step's
+   * scheduled end, but never before this, so a step shorter than a frame or a stall carries at most
+   * a frame of lateness into the steps after it.
+   */
+  private _lastPassTime: number | undefined
 
   /**
    * @constructor
@@ -40,11 +55,11 @@ export class TransitionEngine implements ITransitionEngine {
   }
 
   /**
-   * Gets the current time using performance.now() for absolute time
+   * Gets the current time from monotonicNowMs() for absolute time
    * @returns The current time in milliseconds
    */
   private getCurrentTime(): number {
-    return performance.now()
+    return monotonicNowMs()
   }
 
   public advanceFrame(frame: FrameContext): void {
@@ -60,41 +75,37 @@ export class TransitionEngine implements ITransitionEngine {
     this.effectManager = effectManager
   }
 
-  /**
-   * Computes total delay (ms) for delay-based waitUntil. When waitUntilConditionCount
-   * is set (e.g. from rotation effect phases), wait time is count * waitUntilTime so
-   * staggered per-light timing works. When undefined, treat as 1 step; when 0, advance immediately.
-   */
-  private computeDelayWaitTime(transition: EffectTransition): number {
-    const count = transition.waitUntilConditionCount ?? 1
-    return count > 0 ? count * transition.waitUntilTime : 0
+  /** Applies a transition's `waitUntil` clause, preparing the next transition if it advances. */
+  private holdUntil(
+    activeEffect: LightEffectState,
+    transition: EffectTransition,
+    currentTime: number,
+  ): void {
+    applyWaitUntil(
+      activeEffect,
+      transition,
+      currentTime,
+      this.lightTransitionController.getPublishedFrameCount(),
+      (effect, next, time) => this.prepareTransition(effect, next, time),
+    )
   }
 
   /**
-   * Helper method to ensure a LightEffectState has a lastEndState
+   * Gives an effect with no lastEndState the one its layer shows now, and returns it. That is a
+   * first step that waited, which starts once the held look has gone dark, so it reads the layer
+   * without the held look.
    * @param effect The effect to ensure has lastEndState
    */
-  private ensureLastEndState(effect: LightEffectState): void {
+  private ensureLastEndState(effect: LightEffectState): RGBIO {
     if (!effect.lastEndState) {
-      // Get the current state for this light on this layer
       const currentState = this.lightTransitionController.getLightState(
         effect.lightId,
         effect.layer,
+        false,
       )
-      if (currentState) {
-        effect.lastEndState = { ...currentState }
-      } else {
-        // Default black state if no current state exists
-        effect.lastEndState = {
-          red: 0,
-          green: 0,
-          blue: 0,
-          intensity: 0,
-          opacity: 1.0,
-          blendMode: 'replace',
-        }
-      }
+      effect.lastEndState = { ...currentState }
     }
+    return effect.lastEndState
   }
 
   /**
@@ -122,17 +133,22 @@ export class TransitionEngine implements ITransitionEngine {
   public updateTransitions(frame?: FrameContext): void {
     const currentTime = frame?.frameStartTime ?? this.getCurrentTime()
 
-    for (const { layer, lightId } of this._pendingLayerRemovals) {
+    const stillDeferred: typeof this._pendingLayerRemovals = []
+    for (const { layer, lightId, deferOneFrame } of this._pendingLayerRemovals) {
+      if (deferOneFrame) {
+        stillDeferred.push({ layer, lightId, deferOneFrame: false })
+        continue
+      }
       const hasNewEffect = this.layerManager.getActiveEffect(layer, lightId) !== undefined
       const hasQueuedEffect = this.layerManager.getQueuedEffect(layer, lightId) !== undefined
-      if (!hasNewEffect && !hasQueuedEffect) {
+      // A finished move leaves its aim on the layer, so the head holds it and the next move eases
+      // from it. Stopping motion clears the aim through the pan/tilt clear.
+      const holdsAim = isPositionOnly(this.lightTransitionController.getLightState(lightId, layer))
+      if (!hasNewEffect && !hasQueuedEffect && !holdsAim) {
         this.lightTransitionController.removeLightLayer(lightId, layer)
-        // Clear only THIS light's stored state on the layer — other lights on the same layer may
-        // still be running and must keep their state.
-        this.layerManager.clearLightLayerState(layer, lightId)
       }
     }
-    this._pendingLayerRemovals = []
+    this._pendingLayerRemovals = stillDeferred
 
     if (this._pendingPanTiltClear) {
       this.lightTransitionController.clearPanTilt()
@@ -156,7 +172,11 @@ export class TransitionEngine implements ITransitionEngine {
         // Process state machine - all use the same currentTime
         switch (lightEffect.state) {
           case 'idle':
-            this.prepareTransition(lightEffect, currentTransition, currentTime)
+            this.prepareTransition(
+              lightEffect,
+              currentTransition,
+              Math.min(currentTime, lightEffect.waitEndTime),
+            )
             break
           case 'waitingFor':
             this.handleWaitingFor(lightEffect, currentTransition, currentTime)
@@ -177,6 +197,36 @@ export class TransitionEngine implements ITransitionEngine {
 
     // Clean up unused layers
     this.layerManager.cleanupUnusedLayers(currentTime)
+
+    this._lastPassTime = currentTime
+  }
+
+  /**
+   * When the step after one that ended at `end` starts. Frames notice a step's end late, so the
+   * next step starts from the scheduled end, which keeps a chase at its authored speed.
+   */
+  private nextStepStart(end: number, currentTime: number): number {
+    return Math.min(currentTime, Math.max(end, this._lastPassTime ?? end))
+  }
+
+  /**
+   * Moves an effect on to its next step, which starts at `start`. A step no frame has shown yet,
+   * such as one submitted between frames that ends before the next, shows for this frame and its
+   * successor starts in the next pass. Past the last step, `start` is when the effect ended.
+   */
+  private finishStep(effect: LightEffectState, start: number): void {
+    effect.currentTransitionIndex += 1
+    effect.state = 'idle'
+    effect.waitEndTime = start
+    if (effect.currentTransitionIndex >= effect.transitions.length) {
+      effect.endedAt = start
+    }
+    const shown =
+      effect.startFrame === undefined ||
+      this.lightTransitionController.getPublishedFrameCount() > effect.startFrame
+    if (shown && effect.currentTransitionIndex < effect.transitions.length) {
+      this.prepareTransition(effect, effect.transitions[effect.currentTransitionIndex], start)
+    }
   }
 
   /**
@@ -192,6 +242,7 @@ export class TransitionEngine implements ITransitionEngine {
    */
   private finalizeCompletedEffects(
     effectsToRemove: Array<{ layer: number; lightId: string }>,
+    options?: { deferLayerRemovalOneFrame?: boolean },
   ): void {
     const finished: Array<{ layer: number; lightId: string; effect: LightEffectState }> = []
     for (const { layer, lightId } of effectsToRemove) {
@@ -212,7 +263,11 @@ export class TransitionEngine implements ITransitionEngine {
 
       let startedQueuedEffect = false
       if (!newEffectStarted && this.effectManager) {
-        startedQueuedEffect = this.effectManager.startNextEffectInQueue(layer, lightId)
+        startedQueuedEffect = this.effectManager.startNextEffectInQueue(
+          layer,
+          lightId,
+          justFinishedEffect,
+        )
       } else if (!newEffectStarted) {
         const nextQueuedEffect = this.layerManager.getQueuedEffect(layer, lightId)
         if (nextQueuedEffect) {
@@ -226,14 +281,35 @@ export class TransitionEngine implements ITransitionEngine {
 
       if (!startedQueuedEffect && !newEffectStarted) {
         if (layer > 0) {
-          this._pendingLayerRemovals.push({ layer, lightId })
+          this.queuePendingLayerRemoval(layer, lightId, options?.deferLayerRemovalOneFrame === true)
         }
       }
     }
   }
 
   /**
-   * Removes and completes every active effect that has advanced past its last transition.
+   * Queues a layer's state for removal next pass, merging with any pending entry for the same
+   * (layer, lightId) slot rather than adding a second one. A deferred entry wins the merge, so a
+   * slot already waiting one frame for a blend is never removed early by a plain entry landing
+   * afterward.
+   */
+  private queuePendingLayerRemoval(layer: number, lightId: string, deferOneFrame: boolean): void {
+    const existing = this._pendingLayerRemovals.find(
+      (entry) => entry.layer === layer && entry.lightId === lightId,
+    )
+    if (existing) {
+      existing.deferOneFrame = existing.deferOneFrame || deferOneFrame
+      return
+    }
+    this._pendingLayerRemovals.push({ layer, lightId, deferOneFrame })
+  }
+
+  /**
+   * Removes and completes every active effect that has advanced past its last transition,
+   * including one whose terminal colour already blended in an earlier frame's pass and is only
+   * being reaped now. Either way, a layer left empty on a non-base layer waits one more
+   * updateTransitions pass before its state is cleared, so the terminal colour still composites
+   * for one frame the way an effect finishing inside `updateTransitions` itself would.
    *
    * A song event releases an effect parked on `waitUntilCondition` by advancing it past its
    * last transition, and a cue reacting to that same event raises the effect again in the
@@ -253,7 +329,7 @@ export class TransitionEngine implements ITransitionEngine {
 
     if (effectsToRemove.length === 0) return
 
-    this.finalizeCompletedEffects(effectsToRemove)
+    this.finalizeCompletedEffects(effectsToRemove, { deferLayerRemovalOneFrame: true })
   }
 
   /**
@@ -270,12 +346,13 @@ export class TransitionEngine implements ITransitionEngine {
     currentTime: number,
   ): void {
     activeEffect.state = 'waitingFor'
-    if (transition.waitForCondition === 'none') {
+    activeEffect.eventsLeft = undefined
+    if (!waitsBeforeStart(transition)) {
       this.startTransition(activeEffect, transition, currentTime)
     } else {
       activeEffect.transitionStartTime = currentTime
       if (transition.waitForCondition === 'delay') {
-        activeEffect.waitEndTime = currentTime + transition.waitForTime
+        activeEffect.waitEndTime = currentTime + waitForDelayMs(transition)
       } else {
         activeEffect.waitEndTime = currentTime
       }
@@ -296,9 +373,10 @@ export class TransitionEngine implements ITransitionEngine {
   ): void {
     if (transition.waitForCondition === 'delay') {
       if (currentTime >= activeEffect.waitEndTime) {
-        this.startTransition(activeEffect, transition, currentTime)
+        const start = this.nextStepStart(activeEffect.waitEndTime, currentTime)
+        this.startTransition(activeEffect, transition, start)
       }
-    } else if (transition.waitForCondition === 'none') {
+    } else if (!waitsBeforeStart(transition)) {
       this.startTransition(activeEffect, transition, currentTime)
     }
   }
@@ -315,101 +393,45 @@ export class TransitionEngine implements ITransitionEngine {
     transition: EffectTransition,
     currentTime: number,
   ): void {
-    if (transition.timingOnly) {
-      activeEffect.state = 'waitingUntil'
-      activeEffect.transitionStartTime = currentTime
-      if (transition.waitUntilCondition === 'delay') {
-        activeEffect.waitEndTime = currentTime + this.computeDelayWaitTime(transition)
-      } else {
-        activeEffect.waitEndTime = currentTime
-      }
-      return
-    }
-
-    this.ensureLastEndState(activeEffect)
+    // The effect's stored state, so each step fades on from where the one before it ended.
+    const startState = this.ensureLastEndState(activeEffect)
 
     // Since this is a per-light effect, we work with the single light in the transition
     const light = transition.lights[0]
 
-    // First check if there's a saved state in the effect's lastEndState
-    let startState: RGBIO | undefined = undefined
-
-    if (activeEffect.lastEndState) {
-      // Use the effect's stored state if available - this is crucial for smooth transitions
-      startState = activeEffect.lastEndState
-    }
-
-    // If no state in the effect, check the layer manager for stored state
-    if (!startState) {
-      startState = this.layerManager.getLightState(transition.layer, light.id)
-    }
-
-    // If still no state, check the current light state in the controller
-    if (!startState) {
-      startState = this.lightTransitionController.getLightState(light.id, transition.layer)
-    }
-
-    // If all else fails, use a transparent state so new effects fade in cleanly
-    if (!startState) {
-      startState = {
-        red: 0,
-        green: 0,
-        blue: 0,
-        intensity: 0,
-        opacity: 0,
-        blendMode: 'replace',
-      }
-    }
-
-    const color = { ...transition.transform.color }
-    if (light.config) {
-      const cfg = normalizeFixtureConfig(light.config)
-      if (color.pan === undefined) {
-        color.pan = cfg.panHome
-      }
-      if (color.tilt === undefined) {
-        color.tilt = cfg.tiltHome
-      }
-    }
+    // A colour with no pan/tilt of its own is left as-is: the publisher already parks any undriven
+    // axis at the fixture's configured home, so a colour-only transition on a layer above a
+    // position or motion layer does not need to (and must not) carry a pan/tilt value that would
+    // win the blend and drag the head to home for the transition's duration.
+    const color = transition.transform.color
 
     this.lightTransitionController.setTransition(
       light.id,
       transition.layer,
-      startState,
+      withCurrentAim(startState, color, light, this.lightTransitionController),
       color,
       transition.transform.duration,
       transition.transform.easing,
+      undefined,
+      currentTime,
     )
+    activeEffect.startFrame = this.lightTransitionController.getPublishedFrameCount()
+    activeEffect.transitionStartTime = currentTime
 
     if (transition.transform.duration > 0) {
       activeEffect.state = 'transitioning'
-      activeEffect.transitionStartTime = currentTime
       activeEffect.waitEndTime = currentTime + transition.transform.duration
     } else {
       // Duration is 0 — snap to end colour immediately but defer completion to the next
       // frame so the LTC has a chance to blend this layer before it is torn down.
       activeEffect.lastEndState = color
       activeEffect.state = 'waitingUntil'
+      activeEffect.waitEndTime = currentTime
       if (transition.waitUntilCondition === 'none') {
         // Intentionally left as 'waitingUntil' — handleWaitingUntil will advance on the
         // next updateTransitions call, after the current frame's blend pass has run.
-      } else if (
-        transition.waitUntilCondition !== 'delay' &&
-        transition.waitUntilConditionCount === 0
-      ) {
-        // Event-type condition with count 0: advance immediately (no event like beat or keyframe needed).
-        activeEffect.currentTransitionIndex += 1
-        activeEffect.state = 'idle'
-        if (activeEffect.currentTransitionIndex < activeEffect.transitions.length) {
-          const nextTransition = activeEffect.transitions[activeEffect.currentTransitionIndex]
-          this.prepareTransition(activeEffect, nextTransition, currentTime)
-        }
-      } else if (transition.waitUntilCondition === 'delay') {
-        activeEffect.transitionStartTime = currentTime
-        activeEffect.waitEndTime = currentTime + this.computeDelayWaitTime(transition)
       } else {
-        activeEffect.transitionStartTime = currentTime
-        activeEffect.waitEndTime = currentTime
+        this.holdUntil(activeEffect, transition, currentTime)
       }
     }
   }
@@ -432,25 +454,11 @@ export class TransitionEngine implements ITransitionEngine {
       // Since this is a per-light effect, we just update the lastEndState directly
       activeEffect.lastEndState = transition.transform.color
       activeEffect.state = 'waitingUntil'
+      const end = activeEffect.waitEndTime
       if (transition.waitUntilCondition === 'none') {
-        activeEffect.currentTransitionIndex += 1
-        activeEffect.state = 'idle'
-      } else if (
-        transition.waitUntilCondition !== 'delay' &&
-        transition.waitUntilConditionCount === 0
-      ) {
-        activeEffect.currentTransitionIndex += 1
-        activeEffect.state = 'idle'
-        if (activeEffect.currentTransitionIndex < activeEffect.transitions.length) {
-          const nextTransition = activeEffect.transitions[activeEffect.currentTransitionIndex]
-          this.prepareTransition(activeEffect, nextTransition, currentTime)
-        }
-      } else if (transition.waitUntilCondition === 'delay') {
-        activeEffect.transitionStartTime = currentTime
-        activeEffect.waitEndTime = currentTime + this.computeDelayWaitTime(transition)
+        this.finishStep(activeEffect, this.nextStepStart(end, currentTime))
       } else {
-        activeEffect.transitionStartTime = currentTime
-        activeEffect.waitEndTime = currentTime
+        this.holdUntil(activeEffect, transition, this.nextStepStart(end, currentTime))
       }
     }
   }
@@ -469,34 +477,11 @@ export class TransitionEngine implements ITransitionEngine {
   ): void {
     if (transition.waitUntilCondition === 'delay') {
       if (currentTime >= activeEffect.waitEndTime) {
-        activeEffect.currentTransitionIndex += 1
-        activeEffect.state = 'idle'
+        this.finishStep(activeEffect, this.nextStepStart(activeEffect.waitEndTime, currentTime))
       }
-    } else if (
-      transition.waitUntilCondition === 'none' ||
-      transition.waitUntilConditionCount === 0
-    ) {
-      activeEffect.currentTransitionIndex += 1
-      activeEffect.state = 'idle'
+    } else if (transition.waitUntilCondition === 'none' || holdNeedsNoEvent(transition)) {
+      // A step of no duration takes no time, and shows for one frame.
+      this.finishStep(activeEffect, Math.min(currentTime, activeEffect.waitEndTime))
     }
-  }
-
-  /**
-   * Gets the stored final state for a light on a specific layer
-   * @param lightId The ID of the light
-   * @param layer The layer number
-   * @returns The final state of the light on that layer, or undefined if not found
-   */
-  public getFinalState(lightId: string, layer: number): RGBIO | undefined {
-    return this.layerManager.getLightState(layer, lightId)
-  }
-
-  /**
-   * Clears stored final states for a layer
-   * @param layer The layer to clear final states for
-   */
-  public clearFinalStates(layer: number): void {
-    // Delegate to layer manager
-    this.layerManager.clearLayerStates(layer)
   }
 }

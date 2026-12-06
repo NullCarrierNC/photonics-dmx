@@ -1,19 +1,17 @@
 import {
   ActionNode,
-  ActionTimingConfig,
   AudioEventNodeUnion,
   AudioNodeCueDefinition,
   BaseEventNode,
-  createDefaultActionTiming,
   EffectRaiserNode,
   VariableDefinition,
   NetEventNode,
   NetNodeCueDefinition,
   NodeCueMode,
-  ValueSource,
 } from '../../types/nodeCueTypes'
 import { AbstractGraphBuilder, CompiledGraphBase } from './AbstractGraphBuilder'
 import { CompilationError } from './CompilationError'
+import { detectCycles } from '../utils/graphCycles'
 
 /**
  * Error thrown by {@link NodeCueCompiler} when a cue graph is invalid. A
@@ -51,31 +49,6 @@ export function cueKeyOf(definition: NetNodeCueDefinition | AudioNodeCueDefiniti
 
 export type CompiledNetCue = CompiledNodeCue<NetEventNode>
 export type CompiledAudioCue = CompiledNodeCue<AudioEventNodeUnion>
-
-const getActionTiming = (action: ActionNode): ActionTimingConfig => ({
-  ...createDefaultActionTiming(),
-  ...(action.timing ?? {}),
-})
-
-/**
- * Calculates the total duration of an action based on its timing settings.
- */
-export const calculateActionDuration = (action: ActionNode): number => {
-  const timing = getActionTiming(action)
-
-  // Extract numeric values from ValueSource (use literal value; variable source uses default at compile time)
-  const extractNumber = (vs: ValueSource | undefined, defaultValue: number): number => {
-    if (!vs) return defaultValue
-    if (vs.source === 'literal') return Number(vs.value) || defaultValue
-    return defaultValue
-  }
-
-  return (
-    Math.max(0, extractNumber(timing.waitForTime, 0)) +
-    Math.max(0, extractNumber(timing.duration, 200)) +
-    Math.max(0, extractNumber(timing.waitUntilTime, 0))
-  )
-}
 
 export class NodeCueCompiler extends AbstractGraphBuilder {
   /**
@@ -118,6 +91,11 @@ export class NodeCueCompiler extends AbstractGraphBuilder {
         `At least one action, event raiser, event listener, or effect raiser node is required. Cue '${definition.name}' (${cueKeyOf(definition)}) has none.`,
       )
     }
+
+    // Cue-specific policy: a loop of logic nodes none of which can wait runs without end, so the
+    // cue holding it is refused and the rest of its file loads.
+    const [loop] = detectCycles(definition.connections, logic)
+    if (loop) throw new NodeCueCompilationError(loop)
 
     // Cue-specific extra map: effect-raiser nodes (also valid connection endpoints).
     const effectRaiserMap = new Map(effectRaisers.map((raiser) => [raiser.id, raiser]))

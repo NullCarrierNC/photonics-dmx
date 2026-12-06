@@ -7,14 +7,27 @@ import { describe, expect, it, jest } from '@jest/globals'
 import { RigChain } from '../../controllers/RigChain'
 import { ManualTestClock } from '../helpers/sequencerHarness'
 import { makeAsymmetricTwoRigs, makeTwoRigs } from '../helpers/multiRigFixtures'
-import type { Clock } from '../../controllers/sequencer/Clock'
+import { playHandlerThatFailsToShutDown } from '../helpers/handlerThatFailsToShutDown'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 describe('RigChain', () => {
   it('builds a DmxLightManager scoped to that rig only', () => {
     const [rigA, rigB] = makeAsymmetricTwoRigs({ smallFrontCount: 4, largeFrontCount: 8 })
-    const clock = new ManualTestClock() as unknown as Clock
-    const chainA = new RigChain({ rigId: rigA.id, config: rigA.config, clock, isPrimary: true })
-    const chainB = new RigChain({ rigId: rigB.id, config: rigB.config, clock, isPrimary: false })
+    const clock = new ManualTestClock()
+    const chainA = new RigChain({
+      outputPacing: new OutputPacing(),
+      rigId: rigA.id,
+      config: rigA.config,
+      clock,
+      isPrimary: true,
+    })
+    const chainB = new RigChain({
+      outputPacing: new OutputPacing(),
+      rigId: rigB.id,
+      config: rigB.config,
+      clock,
+      isPrimary: false,
+    })
 
     // Each chain's light manager sees only its own rig's lights. Cues asking for 'front'
     // ['all'] resolve against the rig-local set, which is the whole point of the per-rig
@@ -31,9 +44,21 @@ describe('RigChain', () => {
 
   it("disposing one chain doesn't tear down a sibling chain's sequencer", () => {
     const [rigA, rigB] = makeTwoRigs({ frontPerRig: 4 })
-    const clock = new ManualTestClock() as unknown as Clock
-    const chainA = new RigChain({ rigId: rigA.id, config: rigA.config, clock, isPrimary: true })
-    const chainB = new RigChain({ rigId: rigB.id, config: rigB.config, clock, isPrimary: false })
+    const clock = new ManualTestClock()
+    const chainA = new RigChain({
+      outputPacing: new OutputPacing(),
+      rigId: rigA.id,
+      config: rigA.config,
+      clock,
+      isPrimary: true,
+    })
+    const chainB = new RigChain({
+      outputPacing: new OutputPacing(),
+      rigId: rigB.id,
+      config: rigB.config,
+      clock,
+      isPrimary: false,
+    })
 
     chainA.dispose()
 
@@ -47,17 +72,34 @@ describe('RigChain', () => {
 
   it('isPrimary defaults to true when no override is given', () => {
     const [rigA] = makeTwoRigs({ frontPerRig: 4 })
-    const clock = new ManualTestClock() as unknown as Clock
-    const chain = new RigChain({ rigId: rigA.id, config: rigA.config, clock })
+    const clock = new ManualTestClock()
+    const chain = new RigChain({
+      outputPacing: new OutputPacing(),
+      rigId: rigA.id,
+      config: rigA.config,
+      clock,
+    })
     expect(chain.isPrimary).toBe(true)
     chain.dispose()
   })
 
   it('LightStateManager events from one chain do not bleed into the other', () => {
     const [rigA, rigB] = makeTwoRigs({ frontPerRig: 4 })
-    const clock = new ManualTestClock() as unknown as Clock
-    const chainA = new RigChain({ rigId: rigA.id, config: rigA.config, clock, isPrimary: true })
-    const chainB = new RigChain({ rigId: rigB.id, config: rigB.config, clock, isPrimary: false })
+    const clock = new ManualTestClock()
+    const chainA = new RigChain({
+      outputPacing: new OutputPacing(),
+      rigId: rigA.id,
+      config: rigA.config,
+      clock,
+      isPrimary: true,
+    })
+    const chainB = new RigChain({
+      outputPacing: new OutputPacing(),
+      rigId: rigB.id,
+      config: rigB.config,
+      clock,
+      isPrimary: false,
+    })
 
     const eventsA: number[] = []
     const eventsB: number[] = []
@@ -86,9 +128,21 @@ describe('RigChain', () => {
     // to every chain's YARG handler under multi-rig. This test pins that each chain has its
     // own independent flag so the toggle isn't visible only on the primary handler.
     const [rigA, rigB] = makeTwoRigs({ frontPerRig: 4 })
-    const clock = new ManualTestClock() as unknown as Clock
-    const chainA = new RigChain({ rigId: rigA.id, config: rigA.config, clock, isPrimary: true })
-    const chainB = new RigChain({ rigId: rigB.id, config: rigB.config, clock, isPrimary: false })
+    const clock = new ManualTestClock()
+    const chainA = new RigChain({
+      outputPacing: new OutputPacing(),
+      rigId: rigA.id,
+      config: rigA.config,
+      clock,
+      isPrimary: true,
+    })
+    const chainB = new RigChain({
+      outputPacing: new OutputPacing(),
+      rigId: rigB.id,
+      config: rigB.config,
+      clock,
+      isPrimary: false,
+    })
 
     const handlerA = new (
       jest.requireActual(
@@ -130,14 +184,40 @@ describe('RigChain', () => {
     const audioSpy = jest.spyOn(AudioCueRegistry.getInstance(), 'releaseSequencerFromAllCues')
     try {
       const [rigA] = makeTwoRigs({ frontPerRig: 4 })
-      const clock = new ManualTestClock() as unknown as Clock
-      const chain = new RigChain({ rigId: rigA.id, config: rigA.config, clock })
-      await chain.dispose()
+      const clock = new ManualTestClock()
+      const chain = new RigChain({
+        outputPacing: new OutputPacing(),
+        rigId: rigA.id,
+        config: rigA.config,
+        clock,
+      })
+      chain.dispose()
       expect(yargSpy).toHaveBeenCalledWith(chain.sequencer)
       expect(audioSpy).toHaveBeenCalledWith(chain.sequencer)
     } finally {
       yargSpy.mockRestore()
       audioSpy.mockRestore()
+    }
+  })
+
+  it('dispose runs every step when a cue handler fails to shut down, then throws that failure', async () => {
+    const [rigA] = makeTwoRigs({ frontPerRig: 4 })
+    const clock = new ManualTestClock()
+    const chain = new RigChain({
+      outputPacing: new OutputPacing(),
+      rigId: rigA.id,
+      config: rigA.config,
+      clock,
+    })
+    const failure = new Error('cue handler failed to shut down')
+    await playHandlerThatFailsToShutDown(chain, failure)
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(() => chain.dispose()).toThrow(failure)
+      expect(chain.cueHandlers.yarg).toBeNull()
+      expect(chain.dmxLightManager.getLights(['front'], ['all'])).toEqual([])
+    } finally {
+      jest.restoreAllMocks()
     }
   })
 })

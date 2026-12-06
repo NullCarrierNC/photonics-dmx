@@ -1,18 +1,18 @@
 {
-  "version": 1,
-  "cueVersion": 7,
+  "version": 2,
+  "cueVersion": 11,
   "mode": "yarg",
   "group": {
     "id": "yarg-core-effects",
     "name": "Core Effects",
-    "description": "Reusable core effects composed from set-color primitives"
+    "description": "The basic effects most cues build on, like flashes, sweeps, chases and colour fades."
   },
   "effects": [
     {
       "id": "effect-flash-color",
       "mode": "yarg",
       "name": "Flash Colour",
-      "description": "Flashes a colour on target lights with configurable fade-in, hold, and fade-out.",
+      "description": "Flashes a colour on the lights, with its own fade in, hold and fade out.",
       "parameters": [],
       "variables": [
         {
@@ -299,7 +299,7 @@
       "id": "effect-sweep-color",
       "mode": "yarg",
       "name": "Sweep Colour",
-      "description": "Sweeps a colour across target lights with staggered delays.",
+      "description": "Sweeps a colour across the lights, one light after another.",
       "variables": [
         {
           "name": "lights",
@@ -1390,7 +1390,7 @@
       "id": "effect-rotation-cw",
       "mode": "yarg",
       "name": "Rotation Clockwise",
-      "description": "Rotates a colour clockwise across target lights, beat-synchronised. Uses 3 chained set-color transitions per light.",
+      "description": "Steps a colour clockwise round the lights, on the beat, a keyframe or a set time.",
       "parameters": [],
       "variables": [
         {
@@ -1438,7 +1438,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 1,
-          "description": "Beats per full rotation cycle",
+          "description": "Beats each light stays lit (one step of the rotation)",
           "isParameter": true
         },
         {
@@ -1454,7 +1454,7 @@
           "type": "string",
           "scope": "cue",
           "initialValue": "beat",
-          "description": "Event type to count per phase (beat, keyframe)",
+          "description": "Event type to count per phase (beat, keyframe or delay)",
           "isParameter": true
         },
         {
@@ -1832,18 +1832,10 @@
           {
             "id": "rcw-num-groups",
             "type": "logic",
-            "logicType": "math",
-            "label": "numGroups = numLights / groupSize",
+            "logicType": "expression",
+            "label": "numGroups = floor(numLights / groupSize)",
             "outputs": [],
-            "operator": "divide",
-            "left": {
-              "source": "variable",
-              "name": "numLights"
-            },
-            "right": {
-              "source": "variable",
-              "name": "groupSize"
-            },
+            "expression": "floor(numLights / groupSize)",
             "assignTo": "numGroups"
           },
           {
@@ -2095,9 +2087,9 @@
             "id": "notes-602af270-549c-43e5-939b-b9dae67901ed",
             "type": "notes",
             "label": "Notes",
-            "note": "For each normally increments by 1.\nGroup Size lets us increment by X, while also reducing\nthe number of iterations / X.\n\nE.g. groupSize 2 means for each step we iterate two\nlights instead of one, and halve the total number\nof iterations. \n\nThis is used by cues like Score to move groups of two\ndefined lights in a clockwise pattern.",
+            "note": "Group Size steps through the lights that many at a time. Set it to 2 to move the lights in pairs.",
             "style": "notes",
-            "title": "For Each Light & Group Size"
+            "title": "Group size"
           }
         ]
       },
@@ -2284,7 +2276,7 @@
       "id": "effect-rotation-ccw",
       "mode": "yarg",
       "name": "Rotation Counter-Clockwise",
-      "description": "Rotates a colour counter-clockwise across target lights, beat-synchronised. Uses 3 chained set-color transitions per light.",
+      "description": "Steps a colour counter-clockwise round the lights, on the beat, a keyframe or a set time.",
       "parameters": [],
       "variables": [
         {
@@ -2332,7 +2324,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 1,
-          "description": "Beats per full rotation cycle",
+          "description": "Beats each light stays lit (one step of the rotation)",
           "isParameter": true
         },
         {
@@ -2348,7 +2340,7 @@
           "type": "string",
           "scope": "cue",
           "initialValue": "beat",
-          "description": "Event type to count per phase (beat, keyframe)",
+          "description": "Event type to count per phase (beat, keyframe or delay)",
           "isParameter": true
         },
         {
@@ -2726,18 +2718,10 @@
           {
             "id": "rccw-num-groups",
             "type": "logic",
-            "logicType": "math",
-            "label": "numGroups = numLights / groupSize",
+            "logicType": "expression",
+            "label": "numGroups = floor(numLights / groupSize)",
             "outputs": [],
-            "operator": "divide",
-            "left": {
-              "source": "variable",
-              "name": "numLights"
-            },
-            "right": {
-              "source": "variable",
-              "name": "groupSize"
-            },
+            "expression": "floor(numLights / groupSize)",
             "assignTo": "numGroups"
           },
           {
@@ -3165,7 +3149,7 @@
       "id": "effect-dual-mode-rotation",
       "mode": "yarg",
       "name": "Dual-Mode Rotation",
-      "description": "Counter-clockwise rotation that adds a solid-colour hold after all lights have cycled. 3 chained set-color phases per light, then 2 solid-mode transitions on all lights.",
+      "description": "Steps a colour counter-clockwise round the lights, then holds a solid colour on all of them.",
       "parameters": [],
       "variables": [
         {
@@ -3213,7 +3197,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 2,
-          "description": "Beats per full rotation cycle",
+          "description": "Beats each light stays lit (one step of the rotation)",
           "isParameter": true
         },
         {
@@ -4092,7 +4076,7 @@
       "id": "effect-alternating-pattern",
       "mode": "yarg",
       "name": "Alternating Pattern",
-      "description": "Alternates a colour between two light groups in sequence. 5 chained set-color transitions: patternA active, patternA off, patternB off, patternB active, patternB off.",
+      "description": "Swaps a colour back and forth between two sets of lights.",
       "parameters": [],
       "variables": [
         {
@@ -4100,7 +4084,7 @@
           "type": "string",
           "scope": "cue",
           "initialValue": "front,back",
-          "description": "Pattern A lights",
+          "description": "Pattern A light groups",
           "isParameter": true
         },
         {
@@ -4108,7 +4092,7 @@
           "type": "string",
           "scope": "cue",
           "initialValue": "all",
-          "description": "Filter for pattern A lights",
+          "description": "Pattern A filter",
           "isParameter": true
         },
         {
@@ -4116,7 +4100,7 @@
           "type": "string",
           "scope": "cue",
           "initialValue": "front,back",
-          "description": "Pattern B light group name(s)",
+          "description": "Pattern B light groups",
           "isParameter": true
         },
         {
@@ -4124,7 +4108,7 @@
           "type": "string",
           "scope": "cue",
           "initialValue": "even",
-          "description": "Pattern B light filter",
+          "description": "Pattern B filter",
           "isParameter": true
         },
         {
@@ -4572,7 +4556,7 @@
       "id": "effect-alternating-keyframe",
       "mode": "yarg",
       "name": "Alternating Pattern (Keyframe)",
-      "description": "Alternates a colour between two light groups, swapping on every keyframe. Pattern A on / B off held for a keyframe, then A off / B on held for a keyframe.",
+      "description": "Swaps a colour between two sets of lights on every keyframe.",
       "parameters": [],
       "variables": [
         {
@@ -4580,7 +4564,7 @@
           "type": "string",
           "scope": "cue",
           "initialValue": "front,back",
-          "description": "Pattern A lights",
+          "description": "Pattern A light groups",
           "isParameter": true
         },
         {
@@ -4588,7 +4572,7 @@
           "type": "string",
           "scope": "cue",
           "initialValue": "all",
-          "description": "Filter for pattern A lights",
+          "description": "Pattern A filter",
           "isParameter": true
         },
         {
@@ -4596,7 +4580,7 @@
           "type": "string",
           "scope": "cue",
           "initialValue": "front,back",
-          "description": "Pattern B light group name(s)",
+          "description": "Pattern B light groups",
           "isParameter": true
         },
         {
@@ -4604,7 +4588,7 @@
           "type": "string",
           "scope": "cue",
           "initialValue": "even",
-          "description": "Pattern B light filter",
+          "description": "Pattern B filter",
           "isParameter": true
         },
         {
@@ -4977,7 +4961,7 @@
       "id": "effect-rotation-ccw-2beats",
       "mode": "yarg",
       "name": "Rotation CCW (2 beats)",
-      "description": "Counter-clockwise rotation with 2 beats per cycle. 3 chained set-color transitions per light.",
+      "description": "Steps a colour counter-clockwise round the lights, two beats a step.",
       "parameters": [],
       "variables": [
         {
@@ -5729,7 +5713,7 @@
       "id": "effect-cross-fade-colors",
       "mode": "yarg",
       "name": "Cross-Fade Colours",
-      "description": "Alternates between two colours on target lights, advancing on each trigger event.",
+      "description": "Fades the lights back and forth between two colours each time the trigger event arrives.",
       "parameters": [],
       "variables": [
         {
@@ -5991,7 +5975,7 @@
       "id": "effect-cross-fade-colors-timed",
       "mode": "yarg",
       "name": "Cross-Fade Colours (Timed)",
-      "description": "Alternates between two colours on target lights, advancing on a wall-clock timer (independent of beats/measures). Used by self-driven looks like the Fallback cue.",
+      "description": "Fades the lights back and forth between two colours on a timer.",
       "parameters": [],
       "variables": [
         {
@@ -6253,7 +6237,7 @@
       "id": "effect-cross-fade-random-timed",
       "mode": "yarg",
       "name": "Cross-Fade to Random Colour (Timed)",
-      "description": "Continuously fades target lights to a new random colour on a wall-clock timer (independent of beats/measures): pick a random colour, fade over `duration`, dwell `holdTime`, then repeat with a fresh colour. Used by self-driven looks like the Fallback cue.",
+      "description": "Fades the lights to a new random colour, rests, then picks another.",
       "parameters": [],
       "variables": [
         {

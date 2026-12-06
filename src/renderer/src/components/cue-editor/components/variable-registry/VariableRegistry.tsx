@@ -2,18 +2,21 @@ import React, { useState } from 'react'
 import type {
   VariableDefinition,
   VariableType,
-  NodeCueFile,
-  NodeCueGroupMeta,
   YargEffectDefinition,
   AudioEffectDefinition,
-  EffectFile,
   NodeCueKind,
   NodeCueMode,
 } from '../../../../../../photonics-dmx/cues/types/nodeCueTypes'
+import {
+  initialValueIssue,
+  variableNameIssue,
+} from '../../../../../../photonics-dmx/cues/node/cueValueRules'
 import type { EditorDocument } from '../../lib/types'
 import VariableList from './VariableList'
 import VariableFormDialog from './VariableFormDialog'
 import VariableReferenceModal from '../VariableReferenceModal'
+import { useConfirm } from '../../../../hooks/useConfirm'
+import { useToast } from '../../../../hooks/useToast'
 
 type VariableRegistryProps = {
   editorDoc: EditorDocument | null
@@ -30,6 +33,8 @@ const VariableRegistry: React.FC<VariableRegistryProps> = ({
   onVariablesChange,
   getVariableReferences,
 }) => {
+  const confirm = useConfirm()
+  const { showToast } = useToast()
   const [showDialog, setShowDialog] = useState<'group' | 'cue' | null>(null)
   const [editingVar, setEditingVar] = useState<VariableDefinition | null>(null)
   const [referenceModal, setReferenceModal] = useState<{
@@ -45,18 +50,13 @@ const VariableRegistry: React.FC<VariableRegistryProps> = ({
     isParameter: false,
   })
 
-  const groupVariables =
-    editorDoc?.mode === 'cue' ? (editorDoc.file.group as NodeCueGroupMeta).variables ?? [] : []
+  const groupVariables = editorDoc?.mode === 'cue' ? editorDoc.file.group.variables ?? [] : []
   const currentCue =
-    editorDoc?.mode === 'cue'
-      ? (editorDoc.file as NodeCueFile).cues.find((c) => c.id === selectedCueId)
-      : null
+    editorDoc?.mode === 'cue' ? editorDoc.file.cues.find((c) => c.id === selectedCueId) : null
   const cueVariables = currentCue?.variables ?? []
 
   const isEffectMode = editorDoc?.mode === 'effect'
-  const activeMode: NodeCueMode = editorDoc?.file
-    ? (editorDoc.file as NodeCueFile | EffectFile).mode
-    : 'yarg'
+  const activeMode: NodeCueMode = editorDoc ? editorDoc.file.mode : 'yarg'
 
   const cueKind: NodeCueKind =
     !isEffectMode && currentCue && 'kind' in currentCue ? currentCue.kind : 'lighting'
@@ -96,17 +96,34 @@ const VariableRegistry: React.FC<VariableRegistryProps> = ({
 
   const handleSave = () => {
     if (!formData.name || !formData.type || formData.initialValue === undefined) {
-      alert('Please fill in all required fields')
+      showToast('Please fill in all required fields', 'error')
+      return
+    }
+    const invalidName = variableNameIssue(formData.name)
+    if (invalidName) {
+      showToast(`${invalidName.message}.`, 'error')
+      return
+    }
+    const initialIssue = initialValueIssue(formData.type, formData.initialValue)
+    if (initialIssue?.severity === 'error') {
+      showToast(`Initial value: ${initialIssue.message}.`, 'error')
       return
     }
 
+    // The form does not show a variable's valid values. An edit keeps them while the type stays,
+    // since they name values of that type.
+    const keptValidValues =
+      editingVar?.validValues && editingVar.type === formData.type ? editingVar.validValues : null
     const newVar: VariableDefinition = {
       name: formData.name,
       type: formData.type as VariableType,
-      scope: formData.scope as 'cue' | 'cue-group',
+      scope: formData.scope ?? 'cue',
       initialValue: formData.initialValue,
       description: formData.description,
       isParameter: formData.isParameter,
+      ...(keptValidValues && { validValues: keptValidValues }),
+      // A raiser an older build wrote may still pass the variable by a name it had before.
+      ...(editingVar?.formerNames && { formerNames: editingVar.formerNames }),
     }
 
     if (showDialog === 'group') {
@@ -116,7 +133,7 @@ const VariableRegistry: React.FC<VariableRegistryProps> = ({
         if (index >= 0) updatedGroupVars[index] = newVar
       } else {
         if (updatedGroupVars.some((v) => v.name === newVar.name)) {
-          alert(`A group variable named "${newVar.name}" already exists`)
+          showToast(`A group variable named "${newVar.name}" already exists`, 'error')
           return
         }
         updatedGroupVars.push(newVar)
@@ -129,7 +146,7 @@ const VariableRegistry: React.FC<VariableRegistryProps> = ({
         if (index >= 0) updatedEffectVars[index] = newVar
       } else {
         if (updatedEffectVars.some((v) => v.name === newVar.name)) {
-          alert(`An effect variable named "${newVar.name}" already exists`)
+          showToast(`An effect variable named "${newVar.name}" already exists`, 'error')
           return
         }
         updatedEffectVars.push(newVar)
@@ -142,7 +159,7 @@ const VariableRegistry: React.FC<VariableRegistryProps> = ({
         if (index >= 0) updatedCueVars[index] = newVar
       } else {
         if (updatedCueVars.some((v) => v.name === newVar.name)) {
-          alert(`A cue variable named "${newVar.name}" already exists`)
+          showToast(`A cue variable named "${newVar.name}" already exists`, 'error')
           return
         }
         updatedCueVars.push(newVar)
@@ -153,16 +170,20 @@ const VariableRegistry: React.FC<VariableRegistryProps> = ({
     closeDialog()
   }
 
-  const handleDelete = (varName: string, scope: 'cue' | 'cue-group') => {
+  const handleDelete = async (varName: string, scope: 'cue' | 'cue-group') => {
     const references = getVariableReferences(varName, scope)
     if (references.length > 0) {
       setReferenceModal({ varName, references })
       return
     }
 
-    if (!confirm(`Delete variable "${varName}"?`)) {
-      return
-    }
+    const confirmed = await confirm({
+      title: 'Delete variable',
+      message: `Delete variable "${varName}"?`,
+      confirmLabel: 'Delete',
+      danger: true,
+    })
+    if (!confirmed) return
 
     if (isEffectMode) {
       const updatedEffectVars = effectVariables.filter((v) => v.name !== varName)
@@ -208,7 +229,7 @@ const VariableRegistry: React.FC<VariableRegistryProps> = ({
             <VariableList
               variables={effectVariables}
               onEdit={(v) => openDialog('cue', v)}
-              onDelete={(name) => handleDelete(name, 'cue')}
+              onDelete={(name) => void handleDelete(name, 'cue')}
               showParameterBadge
             />
           </div>
@@ -228,7 +249,7 @@ const VariableRegistry: React.FC<VariableRegistryProps> = ({
               <VariableList
                 variables={groupVariables}
                 onEdit={(v) => openDialog('cue-group', v)}
-                onDelete={(name) => handleDelete(name, 'cue-group')}
+                onDelete={(name) => void handleDelete(name, 'cue-group')}
               />
             </div>
 
@@ -250,7 +271,7 @@ const VariableRegistry: React.FC<VariableRegistryProps> = ({
                 <VariableList
                   variables={cueVariables}
                   onEdit={(v) => openDialog('cue', v)}
-                  onDelete={(name) => handleDelete(name, 'cue')}
+                  onDelete={(name) => void handleDelete(name, 'cue')}
                 />
               )}
             </div>
@@ -268,6 +289,7 @@ const VariableRegistry: React.FC<VariableRegistryProps> = ({
         activeMode={activeMode}
         cueKind={cueKind}
         isEffectMode={isEffectMode}
+        showScope={!isEffectMode && showDialog === 'cue'}
         editingVar={editingVar}
       />
 

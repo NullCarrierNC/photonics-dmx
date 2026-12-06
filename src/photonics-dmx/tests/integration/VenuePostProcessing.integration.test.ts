@@ -5,14 +5,17 @@
  */
 import { describe, expect, it, jest } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
+import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import { SenderManager } from '../../controllers/SenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { YargNetworkListener } from '../../listeners/YARG/YargNetworkListener'
 import { VenueFrameProcessor } from '../../controllers/VenueFrameProcessor'
 import { PostProcessingByte, SceneIndexByte } from '../../listeners/YARG/yargTypes'
 import type { CueRuntime } from '../../cueHandlers/CueRuntime'
-import { ConfigStrobeType, FixtureTypes, type DmxRig, type RGBIO } from '../../types'
+import { ConfigStrobeType, FixtureTypes, type DmxLight, type DmxRig, type RGBIO } from '../../types'
 import { buildYargPacket } from '../helpers/yargPacket'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 jest.mock('dgram', () => ({
   createSocket: jest.fn(() => ({
@@ -45,19 +48,21 @@ function makeRig(): DmxRig {
   const lights = [
     { id: 'f1', channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 } },
     { id: 'f2', channels: { masterDimmer: 5, red: 6, green: 7, blue: 8 } },
-  ].map((light, index) => ({
-    id: light.id,
-    fixtureId: `tpl-${light.id}`,
-    position: index + 1,
-    name: light.id,
-    label: light.id,
-    fixture: FixtureTypes.RGB,
-    isStrobeEnabled: false,
-    group: 'front' as const,
-    universe: 1,
-    mount: 'floor' as const,
-    channels: light.channels,
-  }))
+  ].map(
+    (light, index): DmxLight => ({
+      id: light.id,
+      fixtureId: `tpl-${light.id}`,
+      position: index + 1,
+      name: light.id,
+      label: light.id,
+      fixture: FixtureTypes.RGB,
+      isStrobeEnabled: false,
+      group: 'front',
+      universe: 1,
+      mount: 'floor',
+      channels: light.channels,
+    }),
+  )
   return {
     id: 'rig-1',
     name: 'Rig',
@@ -66,7 +71,7 @@ function makeRig(): DmxRig {
       numLights: lights.length,
       lightLayout: { id: 'two-rows', label: 'Two Rows (one in front of the other)' },
       strobeType: ConfigStrobeType.None,
-      frontLights: lights as unknown as DmxRig['config']['frontLights'],
+      frontLights: lights,
       backLights: [],
       strobeLights: [],
     },
@@ -89,6 +94,7 @@ function noopRuntime(): CueRuntime {
     handleKeysNote: jest.fn(),
     handleVocalNote: jest.fn(),
     stopActiveStrobe: jest.fn(),
+    stopStarPower: jest.fn(),
     resetSessionState: jest.fn(),
   } as unknown as CueRuntime
 }
@@ -101,8 +107,8 @@ function setup(): {
   listener: YargNetworkListener
 } {
   const sender = {
-    send: jest.fn<(slotId: string, buffer: Record<number, number>) => Promise<void>>(() =>
-      Promise.resolve(),
+    send: jest.fn<(slotId: string, buffer: Record<number, number>) => Promise<boolean>>(() =>
+      Promise.resolve(true),
     ),
     getEnabledWireSenders: () => ['sacn'],
     isIpcEnabled: () => false,
@@ -112,8 +118,8 @@ function setup(): {
   const publisher = new DmxPublisher(
     sender as unknown as SenderManager,
     new LightStateManager(),
-    undefined,
-    { frameProcessor: venue },
+    new StrobeStateManager(),
+    { outputPacing: new OutputPacing(), faultHold: new OutputFaultHold(), frameProcessor: venue },
   )
   publisher.updateActiveRigs([makeRig()])
 

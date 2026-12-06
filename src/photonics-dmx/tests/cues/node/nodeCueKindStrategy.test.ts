@@ -19,6 +19,7 @@ import { AudioCueRegistry } from '../../../cues/registries/AudioCueRegistry'
 import { getCueRegistry } from '../../../cues/registries/cueRegistries'
 import { noopRuntimeBroadcaster } from '../../../runtime/broadcaster'
 import type { NodeCueFile } from '../../../cues/types/nodeCueTypes'
+import { shippedLibraries } from '../../helpers/shippedLibraries'
 
 const CUE_ROOT = path.resolve(__dirname, '../../../../../resources/defaults/node-data/cues')
 
@@ -31,6 +32,7 @@ function loaderWithOneYargFile(): { loader: NodeCueLoader; baseDir: string } {
   fs.copyFileSync(path.join(CUE_ROOT, 'yarg', source), path.join(yargDir, source))
 
   const loader = new NodeCueLoader({
+    shipped: shippedLibraries(),
     baseDir,
     registries: {
       yarg: CueRegistry.getInstance(),

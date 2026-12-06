@@ -2,12 +2,12 @@ import {
   createDefaultActionTiming,
   type ActionNode,
   type AudioNodeCueDefinition,
-  type AudioNodeCueFile,
+  type BaseEventNode,
+  type NetCueMode,
   type NodeCueFile,
   type NodeCueGroupMeta,
   type NodeCueKind,
   type NodeCueMode,
-  type NetNodeCueFile,
   type NetEventNode,
   type NetNodeCueDefinition,
   type AudioEventNode,
@@ -17,9 +17,9 @@ import {
   type EffectGroupMeta,
   type YargEffectDefinition,
   type AudioEffectDefinition,
-  type YargEffectFile,
-  type AudioEffectFile,
+  NODE_FILE_VERSION,
 } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
+import { CueType } from '../../../../../photonics-dmx/cues/types/cueTypes'
 
 const createId = (): string => {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -83,12 +83,6 @@ const buildDefaultAction = (): ActionNode => ({
   layer: { source: 'literal', value: 0 },
 })
 
-const buildDefaultYargEvent = (): NetEventNode => ({
-  id: `event-${createId()}`,
-  type: 'event',
-  eventType: 'beat',
-})
-
 /** Default event for blank cues: Cue Started (once per lifecycle), connected to set-color. */
 const buildDefaultYargCueStartedEvent = (): NetEventNode => ({
   id: `event-${createId()}`,
@@ -121,14 +115,10 @@ export const buildDefaultAudioTrigger = (id?: string): AudioTriggerNode => ({
   outputs: ['enter', 'during', 'exit'],
 })
 
-const createDefaultCue = (
-  mode: NodeCueMode,
-  kind: NodeCueKind,
-): NetNodeCueDefinition | AudioNodeCueDefinition => {
-  // rb3 is YARG-shaped, so it uses the YARG event node; only audio uses the audio event.
-  const eventNode = mode === 'audio' ? buildDefaultAudioEvent() : buildDefaultYargEvent()
+/** A new cue's graph: one event wired to one action, which sets a position for a motion cue. */
+const blankCueGraph = <E extends BaseEventNode>(eventNode: E, kind: NodeCueKind) => {
   const actionNode = kind === 'motion' ? buildDefaultSetPositionAction() : buildDefaultAction()
-  const base = {
+  return {
     id: `cue-${createId()}`,
     name: 'New Cue',
     description: '',
@@ -141,194 +131,82 @@ const createDefaultCue = (
       nodePositions: {},
     },
   }
-
-  // rb3 lighting is the single fixed always-active gameplay cue (CueType.RB3), YARG-shaped. rb3
-  // motion cues are keyed by id like the YARG ones, so they carry no cueType.
-  if (mode === 'rb3') {
-    if (kind === 'motion') {
-      return {
-        ...base,
-        kind: 'motion',
-      } as NetNodeCueDefinition
-    }
-    return {
-      ...base,
-      kind: 'lighting',
-      cueType: 'RB3',
-      style: 'primary',
-    } as NetNodeCueDefinition
-  }
-
-  if (mode === 'yarg' && kind === 'lighting') {
-    return {
-      ...base,
-      kind: 'lighting',
-      cueType: 'Chorus',
-      style: 'primary',
-    } as NetNodeCueDefinition
-  }
-
-  if (mode === 'yarg' && kind === 'motion') {
-    return {
-      ...base,
-      kind: 'motion',
-    } as NetNodeCueDefinition
-  }
-
-  if (mode === 'audio' && kind === 'lighting') {
-    return {
-      ...base,
-      kind: 'lighting',
-      cueTypeId: 'custom-audio-cue',
-      style: 'primary',
-    } as AudioNodeCueDefinition
-  }
-
-  return {
-    ...base,
-    kind: 'motion',
-  } as AudioNodeCueDefinition
 }
 
-const createBlankCue = (
-  mode: NodeCueMode,
-  kind: NodeCueKind,
-): NetNodeCueDefinition | AudioNodeCueDefinition => {
-  // rb3 is YARG-shaped, so it uses the YARG cue-started event; only audio uses the audio event.
-  const eventNode = mode === 'audio' ? buildDefaultAudioEvent() : buildDefaultYargCueStartedEvent()
-  const actionNode = kind === 'motion' ? buildDefaultSetPositionAction() : buildDefaultAction()
-  const base = {
-    id: `cue-${createId()}`,
-    name: 'New Cue',
-    description: '',
-    nodes: {
-      events: [eventNode],
-      actions: [actionNode],
-    },
-    connections: [{ from: eventNode.id, to: actionNode.id }],
-    layout: {
-      nodePositions: {},
-    },
+/**
+ * A new YARG or RB3 cue, which starts on Cue Started. Motion cues are keyed by id, so they carry
+ * no cue type. RB3 lighting is the single fixed always-active gameplay cue, CueType.RB3.
+ */
+const createBlankNetCue = (mode: NetCueMode, kind: NodeCueKind): NetNodeCueDefinition => {
+  const base = blankCueGraph(buildDefaultYargCueStartedEvent(), kind)
+  if (kind === 'motion') {
+    return { ...base, kind: 'motion' }
   }
-
-  // rb3 lighting is the single fixed always-active gameplay cue (CueType.RB3), YARG-shaped. rb3
-  // motion cues are keyed by id like the YARG ones, so they carry no cueType.
-  if (mode === 'rb3') {
-    if (kind === 'motion') {
-      return {
-        ...base,
-        kind: 'motion',
-      } as NetNodeCueDefinition
-    }
-    return {
-      ...base,
-      kind: 'lighting',
-      cueType: 'RB3',
-      style: 'primary',
-    } as NetNodeCueDefinition
-  }
-
-  if (mode === 'yarg' && kind === 'lighting') {
-    return {
-      ...base,
-      kind: 'lighting',
-      cueType: 'Chorus',
-      style: 'primary',
-    } as NetNodeCueDefinition
-  }
-
-  if (mode === 'yarg' && kind === 'motion') {
-    return {
-      ...base,
-      kind: 'motion',
-    } as NetNodeCueDefinition
-  }
-
-  if (mode === 'audio' && kind === 'lighting') {
-    return {
-      ...base,
-      kind: 'lighting',
-      cueTypeId: 'custom-audio-cue',
-      style: 'primary',
-    } as AudioNodeCueDefinition
-  }
-
-  return {
-    ...base,
-    kind: 'motion',
-  } as AudioNodeCueDefinition
+  const cueType = mode === 'rb3' ? CueType.RB3 : CueType.Chorus
+  return { ...base, kind: 'lighting', style: 'primary', cueType }
 }
 
+/**
+ * A new audio cue, which starts on a beat. Each new audio lighting cue gets its own id, so two
+ * groups built in the editor never collide.
+ */
+const createBlankAudioCue = (kind: NodeCueKind): AudioNodeCueDefinition => {
+  const base = blankCueGraph(buildDefaultAudioEvent(), kind)
+  if (kind === 'motion') {
+    return { ...base, kind: 'motion' }
+  }
+  const cueTypeId = `custom-audio-cue-${createId().slice(0, 8)}`
+  return { ...base, kind: 'lighting', style: 'primary', cueTypeId }
+}
+
+const NEW_GROUP_NAMES: Record<NodeCueMode, Record<NodeCueKind, string>> = {
+  yarg: { lighting: 'New YARG Group', motion: 'New YARG Motion Group' },
+  rb3: { lighting: 'New RB3 Group', motion: 'New RB3 Motion Group' },
+  audio: { lighting: 'New Audio Group', motion: 'New Audio Motion Group' },
+}
+
+/** A new cue file holding one blank cue, in a group named for its platform and kind. */
 const createDefaultFile = (mode: NodeCueMode, kind: NodeCueKind): NodeCueFile => {
   const group: NodeCueGroupMeta = {
     id: `node-group-${Date.now()}`,
-    name:
-      mode === 'rb3'
-        ? kind === 'motion'
-          ? 'New RB3 Motion Group'
-          : 'New RB3 Group'
-        : mode === 'yarg'
-          ? kind === 'motion'
-            ? 'New YARG Motion Group'
-            : 'New YARG Group'
-          : kind === 'motion'
-            ? 'New Audio Motion Group'
-            : 'New Audio Group',
+    name: NEW_GROUP_NAMES[mode][kind],
     description: '',
   }
-
-  if (mode === 'rb3') {
+  if (mode === 'audio') {
     return {
-      version: 1,
+      version: NODE_FILE_VERSION,
       mode,
       group,
-      cues: [createBlankCue('rb3', kind) as NetNodeCueDefinition],
+      cues: [createBlankAudioCue(kind)],
       bundled: false,
-    } as NetNodeCueFile
+    }
   }
-
-  if (mode === 'yarg') {
-    return {
-      version: 1,
-      mode,
-      group,
-      cues: [createBlankCue('yarg', kind) as NetNodeCueDefinition],
-      bundled: false,
-    } as NetNodeCueFile
-  }
-
   return {
-    version: 1,
+    version: NODE_FILE_VERSION,
     mode,
     group,
-    cues: [createBlankCue('audio', kind) as AudioNodeCueDefinition],
+    cues: [createBlankNetCue(mode, kind)],
     bundled: false,
-  } as AudioNodeCueFile
+  }
 }
 
-const createDefaultEffect = (mode: EffectMode): YargEffectDefinition | AudioEffectDefinition => {
-  const base = {
-    id: `effect-${createId()}`,
-    mode,
-    name: 'New Effect',
-    description: '',
-    parameters: [],
-    nodes: {
-      events: [],
-      actions: [],
-    },
-    connections: [],
-    layout: {
-      nodePositions: {},
-    },
-  }
+const blankEffect = () => ({
+  id: `effect-${createId()}`,
+  name: 'New Effect',
+  description: '',
+  nodes: {
+    events: [],
+    actions: [],
+  },
+  connections: [],
+  layout: {
+    nodePositions: {},
+  },
+})
 
-  if (mode === 'yarg') {
-    return base as YargEffectDefinition
-  }
+const createDefaultYargEffect = (): YargEffectDefinition => ({ ...blankEffect(), mode: 'yarg' })
 
-  return base as AudioEffectDefinition
-}
+const createDefaultAudioEffect = (): AudioEffectDefinition => ({ ...blankEffect(), mode: 'audio' })
 
 const createDefaultEffectFile = (mode: EffectMode): EffectFile => {
   const group: EffectGroupMeta = {
@@ -336,24 +214,22 @@ const createDefaultEffectFile = (mode: EffectMode): EffectFile => {
     name: mode === 'yarg' ? 'New YARG Effects' : 'New Audio Effects',
     description: '',
   }
-
   if (mode === 'yarg') {
     return {
-      version: 1,
+      version: NODE_FILE_VERSION,
       mode,
       group,
-      effects: [createDefaultEffect('yarg') as YargEffectDefinition],
+      effects: [createDefaultYargEffect()],
       bundled: false,
-    } as YargEffectFile
+    }
   }
-
   return {
-    version: 1,
+    version: NODE_FILE_VERSION,
     mode,
     group,
-    effects: [createDefaultEffect('audio') as AudioEffectDefinition],
+    effects: [createDefaultAudioEffect()],
     bundled: false,
-  } as AudioEffectFile
+  }
 }
 
 export {
@@ -361,11 +237,11 @@ export {
   buildDefaultSetPositionAction,
   buildDefaultMotionPatternAction,
   buildDefaultAudioEvent,
-  buildDefaultYargEvent,
-  createBlankCue,
-  createDefaultCue,
+  createBlankAudioCue,
+  createBlankNetCue,
+  createDefaultAudioEffect,
   createDefaultFile,
-  createDefaultEffect,
   createDefaultEffectFile,
+  createDefaultYargEffect,
   createId,
 }

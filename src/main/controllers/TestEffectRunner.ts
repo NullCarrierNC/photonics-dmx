@@ -1,6 +1,7 @@
 import {
   CueData,
   CueType,
+  STAR_POWER_PLAYERS,
   StrobeState,
   getCueTypeFromId,
   ledAggregateMask,
@@ -11,6 +12,13 @@ import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import type { ChainFanout } from '../../photonics-dmx/controllers/ChainFanout'
 import type { SongEventCondition } from '../../photonics-dmx/controllers/sequencer/interfaces'
 import { createLogger } from '../../shared/logger'
+import {
+  NO_STAR_POWER,
+  starPowerFields,
+  starPowerPlayers,
+  type StarPowerPlayers,
+} from '../../photonics-dmx/sim/starPowerFrame'
+import type { StarPowerRequest } from '../ipc/validation/cueValidation'
 const log = createLogger('TestEffectRunner')
 
 /** RB3 StageKit LED bank masks (each 8 bits) plus fog, as the simulator drives them. */
@@ -43,22 +51,32 @@ export interface TestCueDispatcher {
   dispatch: (cue: CueType, data: CueData) => void
   /** Stop this domain's active cue on every chain (the runner handles blackout separately). */
   stopActiveCue: () => void
+  /** Let go of this domain's look hold on every chain, leaving the active cue running. */
+  releaseLookHold: () => void
   /** Dispatch an RB3 LED/fog edge (led-N / led-N-off / fog-on / fog-off) to this domain's
    *  song-event path. Only the RB3 dispatcher provides this; other domains omit it. */
   songEvent?: (condition: SongEventCondition) => void
+  /** Stop this domain's star power overlay on every chain. Only the YARG dispatcher provides this. */
+  stopStarPower?: () => void
 }
 
 /**
- * Runs test effects (interval-driven cue firing for UI preview)
+ * Runs test effects (interval-driven cue firing for UI preview). Every frame also goes to the star
+ * power slot, and the frames run while a test cue does or a simulated player's star power is on.
  */
 export class TestEffectRunner {
   private testEffectInterval: NodeJS.Timeout | null = null
+  /** The test cue the frames dispatch, once its start has armed it. */
+  private testCue: CueType | null = null
+  /** Bumped by every start and stop, so only the latest start arms the interval once init lands. */
+  private startGeneration = 0
   private testVenueSize: 'NoVenue' | 'Small' | 'Large' = 'Large'
   private testBpm = 120
   private effectId: string | null = null
   private testCueGroup: string | undefined = undefined
   private rb3LedState: Rb3LedState = { ...RB3_LED_OFF }
   private rb3LastColour = 'off'
+  private starPower: StarPowerPlayers = NO_STAR_POWER
 
   constructor(
     private readonly ctx: TestEffectRunnerContext,
@@ -90,6 +108,33 @@ export class TestEffectRunner {
     this.emitRb3Edges(before)
   }
 
+  /**
+   * Switches one simulated player's star power on or off, which every frame carries from then on
+   * for the request's count of players in the song. A new count stops the overlay, so its next run
+   * splits the rig for the new players. While no test cue runs, the request's venue, tempo and cue
+   * group set the frames'. A switch sends a frame at once.
+   */
+  public setStarPower(
+    request: Pick<
+      StarPowerRequest,
+      'player' | 'active' | 'players' | 'venueSize' | 'bpm' | 'cueGroup'
+    >,
+  ): void {
+    const { player, active, players = STAR_POWER_PLAYERS.length } = request
+    if (players !== this.starPower.length) this.dispatcher.stopStarPower?.()
+    this.starPower = starPowerPlayers(players, (p) =>
+      p === player ? active : this.starPower[p - 1] ?? false,
+    )
+    if (this.testCue === null) {
+      this.testVenueSize = request.venueSize ?? 'Small'
+      this.testBpm = request.bpm ?? 120
+      this.testCueGroup = request.cueGroup
+    }
+    this.dispatcher.ensureHandlers()
+    this.sendFrame()
+    this.syncFrames()
+  }
+
   private emitRb3Edges(before: { mask: number; fog: boolean }): void {
     if (!this.dispatcher.songEvent) return
     const after = ledAggregateMask({ ledBanks: this.rb3LedState })
@@ -114,10 +159,10 @@ export class TestEffectRunner {
       `TestEffectRunner.startTestEffect effectId: ${effectId}, venueSize: ${venueSize}, BPM: ${bpm}, cueGroup: ${cueGroup ?? 'none'}`,
     )
 
-    if (this.testEffectInterval) {
-      clearInterval(this.testEffectInterval)
-      this.testEffectInterval = null
-    }
+    this.testCue = null
+    this.dispatcher.releaseLookHold()
+    this.syncFrames()
+    const generation = ++this.startGeneration
 
     this.testVenueSize = venueSize ?? 'Large'
     this.testBpm = bpm ?? 120
@@ -128,26 +173,34 @@ export class TestEffectRunner {
     this.ctx
       .ensureInitialized()
       .then(() => {
-        this.startInternal()
+        // A later start or a stop supersedes this one while the init was pending.
+        if (generation === this.startGeneration) {
+          this.startInternal()
+        }
       })
       .catch((error: unknown) => {
         log.error('Error during initialization:', error)
       })
   }
 
-  public async stopTestEffect(): Promise<void> {
-    if (!this.testEffectInterval && !this.effectId) {
-      return
-    }
-
-    if (this.testEffectInterval) {
-      clearInterval(this.testEffectInterval)
-      this.testEffectInterval = null
-    }
+  /** Ends a running test effect without touching the rig, for a teardown disposing its chains. */
+  public cancel(): void {
+    this.startGeneration++
+    this.testCue = null
+    this.clearTestInterval()
     this.effectId = null
     this.testCueGroup = undefined
     this.rb3LedState = { ...RB3_LED_OFF }
     this.rb3LastColour = 'off'
+    this.starPower = NO_STAR_POWER
+  }
+
+  public async stopTestEffect(): Promise<void> {
+    const running = this.testEffectInterval !== null || this.effectId !== null
+    this.cancel()
+    if (!running) {
+      return
+    }
 
     // Stop the active cue on every chain's handler and blackout every chain's sequencer
     // (not just the primary). Without this, secondary rigs would stay lit at the last
@@ -171,10 +224,31 @@ export class TestEffectRunner {
 
     const effectId = this.effectId
     if (!effectId) return
+    const cue = getCueTypeFromId(effectId)
+    if (cue === undefined) {
+      log.error('Cannot test effect: no cue for ID', effectId)
+      return
+    }
 
-    this.testEffectInterval = setInterval(() => {
-      this.testCue(effectId)
-    }, 16)
+    this.testCue = cue
+    this.syncFrames()
+  }
+
+  /** Runs the frames while a test cue runs or a simulated player's star power is on. */
+  private syncFrames(): void {
+    const wanted = this.testCue !== null || this.starPower.some(Boolean)
+    if (!wanted) {
+      this.clearTestInterval()
+    } else if (!this.testEffectInterval) {
+      this.testEffectInterval = setInterval(() => this.sendFrame(), 16)
+    }
+  }
+
+  private clearTestInterval(): void {
+    if (this.testEffectInterval) {
+      clearInterval(this.testEffectInterval)
+      this.testEffectInterval = null
+    }
   }
 
   private rb3LedPositions(): number[] {
@@ -186,13 +260,10 @@ export class TestEffectRunner {
     return positions
   }
 
-  private testCue(cueId: string): void {
-    const cue = getCueTypeFromId(cueId)
-    if (cue === undefined) {
-      log.error('\n Test Cue Error: no cue for ID ', cueId)
-      return
-    }
-
+  /** Sends one frame: the test cue's dispatch, then the star power slot's. */
+  private sendFrame(): void {
+    const cue = this.testCue
+    const cueId = cue === null ? 'None' : this.effectId ?? cue
     let strobe: StrobeState = 'Strobe_Off' as StrobeState
     if (cueId.indexOf('Strobe') > -1) {
       strobe = cueId as StrobeState
@@ -232,12 +303,14 @@ export class TestEffectRunner {
       },
       ledColor: ledAggregateMask({ ledBanks: this.rb3LedState }) === 0 ? 'off' : this.rb3LastColour,
       ledPositions: this.rb3LedPositions(),
+      ...starPowerFields(this.starPower),
     }
 
     try {
       // Dispatch through the injected domain dispatcher — `startInternal` guarantees this
       // domain's handlers exist on every chain, so this reaches every rig in lockstep.
-      this.dispatcher.dispatch(cue, data)
+      if (cue !== null) this.dispatcher.dispatch(cue, data)
+      if (cue !== CueType.StarPower) this.dispatcher.dispatch(CueType.StarPower, data)
       sendToAllWindows(RENDERER_RECEIVE.CUE_HANDLED, data)
     } catch (error) {
       log.error('Error handling cue:', error)

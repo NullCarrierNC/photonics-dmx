@@ -1,37 +1,36 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Modal from './Modal'
 import {
   DmxLight,
   FixtureConfig,
-  FixtureTypes,
+  fixtureConfigFieldBounds,
   LightingConfiguration,
   normalizeFixtureConfig,
-  RgbMovingHeadDmxChannels,
+  RgbMovingHeadLight,
 } from '../../../photonics-dmx/types'
-import {
-  mirrorDmxForMovingHeadInvert,
-  percentToDmx,
-} from '../../../photonics-dmx/helpers/dmxHelpers'
 import {
   motorDegFromPanDmx,
   motorDegFromTiltDmx,
   rawDmxToLogicalHomePercent,
 } from '../../../photonics-dmx/helpers/movingHeadCalibration'
-import { getDmxPreviewLightColorCss } from './dmxPreviewLightColor'
+import { buildInitialConsoleBuffer } from './movingHeadCalibrationBuffer'
+import { DmxSlider } from './MovingHeadCalibrationWizard/DmxSlider'
+import { DraftNumberField } from './controls/DraftField'
 import {
-  enableConsole,
-  disableConsole,
-  sendConsoleDmx,
-  setConsoleFixtureConfig,
-  enableSender,
-} from '../ipcApi'
-import type { IpcSenderConfig } from '../../../photonics-dmx/types'
-import { panTiltDmxToSphericalXY, panTiltDmxToWizardMotorSpaceXY } from './LightsDmxPreview'
-import SacnToggle from './SacnToggle'
-import ArtNetToggle from './ArtNetToggle'
-import EnttecProToggle from './EnttecProToggle'
-import OpenDmxToggle from './OpenDmxToggle'
+  STAGE_LABELS_READY_STEP,
+  WizardBeamPreview,
+} from './MovingHeadCalibrationWizard/WizardBeamPreview'
+import { enableConsole, disableConsole, sendConsoleDmx, setConsoleFixtureConfig } from '../ipcApi'
+import { leaveConsole } from '../utils/leaveConsole'
+import { registerIpcListener } from '../utils/ipcHelpers'
+import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
+import DmxOutputToggles from './DmxOutputToggles'
 import LightsDmxPreview3D from './LightsDmxPreview3D'
 import { MotorEdgeHomeWarnings } from './MotorEdgeHomeWarnings'
+import { useIpcPreviewSender } from '@renderer/hooks/useIpcPreviewSender'
+import { createLogger } from '../../../shared/logger'
+
+const log = createLogger('MovingHeadCalibrationWizard')
 
 const STEP_TITLES = [
   'Pan range',
@@ -46,160 +45,14 @@ const STEP_TITLES = [
 
 const REVIEW_STEP = STEP_TITLES.length - 1
 
+const RANGE_INPUT_CLASS =
+  'p-2 border border-gray-300 dark:border-gray-600 rounded-sm dark:bg-gray-700 dark:text-white'
+
 /** Steps where the user must press a capture button before Next is enabled. */
 const STEPS_REQUIRING_SET_CAPTURE = new Set([4, 5, 6])
 
-function channelsRecord(light: DmxLight): Record<string, number> {
-  return light.channels as unknown as Record<string, number>
-}
-
-function buildInitialConsoleBuffer(light: DmxLight): Record<number, number> {
-  const cfg = normalizeFixtureConfig(light.config)
-  const ch = channelsRecord(light)
-  const buf: Record<number, number> = {}
-  for (const [name, addr] of Object.entries(ch)) {
-    if (typeof addr !== 'number' || addr < 1 || addr > 512) continue
-    switch (name) {
-      case 'masterDimmer':
-        buf[addr] = 255
-        break
-      case 'pan': {
-        const logicalDmx = percentToDmx(cfg.panHome, cfg.panMin, cfg.panMax)
-        buf[addr] = cfg.invertPan
-          ? mirrorDmxForMovingHeadInvert(logicalDmx, cfg.panMin, cfg.panMax)
-          : logicalDmx
-        break
-      }
-      case 'tilt': {
-        const logicalDmx = percentToDmx(cfg.tiltHome, cfg.tiltMin, cfg.tiltMax)
-        buf[addr] = cfg.invertTilt
-          ? mirrorDmxForMovingHeadInvert(logicalDmx, cfg.tiltMin, cfg.tiltMax)
-          : logicalDmx
-        break
-      }
-      case 'red':
-      case 'green':
-      case 'blue':
-      case 'white':
-        buf[addr] = 255
-        break
-      default:
-        buf[addr] = 0
-    }
-  }
-  // Added channels also run in console manual mode: hold fixed/mode channels at their value so a
-  // moving head that needs a pinned mode channel lights up, and park colour extras dark.
-  for (const extra of light.extraChannels ?? []) {
-    if (typeof extra.channel !== 'number' || extra.channel < 1 || extra.channel > 512) continue
-    buf[extra.channel] = extra.type === 'fixed' ? Math.max(0, Math.min(255, extra.value ?? 0)) : 0
-  }
-  return buf
-}
-
-function DmxSlider(props: {
-  label: string
-  value: number
-  onChange: (v: number) => void
-  disabled?: boolean
-}) {
-  const { label, value, onChange, disabled } = props
-  const v = Math.max(0, Math.min(255, Math.round(value)))
-  return (
-    <div className="flex flex-col gap-1 w-full">
-      <div className="flex justify-between text-sm text-gray-700 dark:text-gray-300">
-        <span>{label}</span>
-        <span className="font-mono">{v}</span>
-      </div>
-      <input
-        type="range"
-        min={0}
-        max={255}
-        value={v}
-        disabled={disabled}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full disabled:opacity-50"
-      />
-    </div>
-  )
-}
-
-/** First step index where pan/tilt stage references are captured; Home uses stage-relative preview. */
-const STAGE_LABELS_READY_STEP = 6
-
-function WizardBeamPreview({
-  light,
-  buffer,
-  config,
-  step,
-}: {
-  light: DmxLight
-  buffer: Record<number, number>
-  config: FixtureConfig
-  step: number
-}) {
-  const ch = light.channels as RgbMovingHeadDmxChannels
-  const pan = buffer[ch.pan] ?? 0
-  const tilt = buffer[ch.tilt] ?? 0
-
-  const stageLabelsReady = step >= STAGE_LABELS_READY_STEP
-  const rawConsoleConfig: FixtureConfig = { ...config, invertPan: false, invertTilt: false }
-  const { xPct, yPct } =
-    step < STAGE_LABELS_READY_STEP
-      ? panTiltDmxToWizardMotorSpaceXY(pan, tilt, rawConsoleConfig)
-      : panTiltDmxToSphericalXY(pan, tilt, config)
-
-  // Shared with the DMX previews, so added colour channels (white, amber, UV) tint the wizard
-  // swatch the same way they tint the stage preview.
-  const bg =
-    light.fixture === FixtureTypes.RGBMH
-      ? getDmxPreviewLightColorCss(light, buffer)
-      : 'rgb(40,40,40)'
-
-  const baseCircleClasses =
-    'w-14 h-14 rounded-full flex items-center justify-center text-sm font-semibold shadow-md relative overflow-hidden'
-
-  const labelClass = 'text-[9px] font-medium text-gray-600 dark:text-gray-400 select-none'
-
-  return (
-    <div className="flex flex-col items-center gap-1 shrink-0">
-      <span className="text-xs text-gray-600 dark:text-gray-400">
-        {stageLabelsReady ? 'Beam direction' : 'Motor position'}
-      </span>
-      <div className="relative flex items-center justify-center w-[5.5rem] h-[5.5rem]">
-        {stageLabelsReady ? (
-          <>
-            <span className={`absolute -top-0.5 left-1/2 -translate-x-1/2 ${labelClass}`}>US</span>
-            <span className={`absolute bottom-0 left-1/2 -translate-x-1/2 ${labelClass}`}>DS</span>
-            <span className={`absolute left-0 top-1/2 -translate-y-1/2 ${labelClass}`}>SR</span>
-            <span className={`absolute right-0 top-1/2 -translate-y-1/2 ${labelClass}`}>SL</span>
-          </>
-        ) : (
-          <span
-            className={`absolute -bottom-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap ${labelClass}`}>
-            approx. until calibrated
-          </span>
-        )}
-        <div className={baseCircleClasses} style={{ backgroundColor: bg }}>
-          <div
-            className="absolute rounded-full bg-red-500 z-10"
-            style={{
-              width: 6,
-              height: 6,
-              left: `${xPct}%`,
-              top: `${yPct}%`,
-              transform: 'translate(-50%, -50%)',
-              border: '3px solid black',
-              boxSizing: 'content-box',
-            }}
-          />
-        </div>
-      </div>
-    </div>
-  )
-}
-
 export interface MovingHeadCalibrationWizardProps {
-  light: DmxLight
+  light: RgbMovingHeadLight
   rigId: string
   /** Rig layout at wizard open (frozen for the 3D preview). */
   lightingConfig: LightingConfiguration
@@ -220,11 +73,15 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
   const [consoleBuffer, setConsoleBuffer] = useState<Record<number, number>>({})
   const [consoleReady, setConsoleReady] = useState(false)
   const [initError, setInitError] = useState<string | null>(null)
+  const [consoleLeftReason, setConsoleLeftReason] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [stepsConfirmed, setStepsConfirmed] = useState<Set<number>>(() => new Set())
+  // Console mode belongs to the latest effect run, so a run that a later one has replaced leaves
+  // the hand-back to its successor.
+  const consoleOwnerRef = useRef(0)
 
-  const ch = light.channels as RgbMovingHeadDmxChannels
+  const ch = light.channels
 
   const wizard3dLightingConfig = useMemo<LightingConfiguration>(() => {
     const derivedMount: 'floor' | 'ceiling' =
@@ -243,36 +100,62 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
     (updater: (prev: Record<number, number>) => Record<number, number>) => {
       setConsoleBuffer((prev) => {
         const next = updater(prev)
-        sendConsoleDmx(next)
+        sendConsoleDmx(rigId, next)
         return next
       })
     },
-    [],
+    [rigId],
   )
+
+  // The wizard drives fixtures live, so it needs the preview stream for as long as it is open.
+  useIpcPreviewSender()
 
   useEffect(() => {
     let cancelled = false
     const snapshot = light
-    enableSender({ sender: 'ipc' } as IpcSenderConfig)
-    ;(async () => {
+    const token = ++consoleOwnerRef.current
+    // Sent before the first await, because main answers a disable that arrives ahead of the
+    // enable with success and no work, leaving the rig in manual output for the session.
+    const pending = enableConsole(rigId)
+    void (async () => {
       setInitError(null)
-      const result = await enableConsole(rigId)
-      if (cancelled) return
-      if (!result.success) {
-        setInitError(result.error)
-        return
+      try {
+        const result = await pending
+        if (cancelled) return
+        if (!result.success) {
+          setInitError(result.error)
+          return
+        }
+        const initial = buildInitialConsoleBuffer(snapshot)
+        setConsoleBuffer(initial)
+        sendConsoleDmx(rigId, initial)
+        setConsoleReady(true)
+      } catch (error) {
+        log.error('Failed to enable DMX console mode:', error)
+        if (cancelled) return
+        setInitError(error instanceof Error ? error.message : String(error))
       }
-      const initial = buildInitialConsoleBuffer(snapshot)
-      setConsoleBuffer(initial)
-      sendConsoleDmx(initial)
-      setConsoleReady(true)
     })()
     return () => {
+      // The flag stops the renderer writing into a wizard that is gone. The hand-back waits for
+      // this run's own enable, and only runs while this run still owns console mode.
       cancelled = true
-      void disableConsole()
+      const release = (): void => {
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- reading the ref late is the point: a value copied at cleanup time cannot say whether a later run has taken console mode over.
+        if (consoleOwnerRef.current !== token) return
+        leaveConsole()
+      }
+      pending.then(release, release)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-init console when rig or light instance id changes; full `light` would reset on every parent re-render.
   }, [rigId, light.id])
+
+  useEffect(() => {
+    return registerIpcListener(RENDERER_RECEIVE.CONSOLE_LEFT, ({ reason }) => {
+      setConsoleReady(false)
+      setConsoleLeftReason(reason)
+    })
+  }, [])
 
   const setPanDmx = useCallback(
     (dmx: number) => {
@@ -317,14 +200,22 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
       await disableConsole()
       onComplete(config)
       onClose()
+    } catch (error) {
+      log.error('Failed to save the calibration:', error)
+      setSaveError(error instanceof Error ? error.message : String(error))
     } finally {
       setSaving(false)
     }
   }
 
-  const handleCancel = async () => {
-    await disableConsole()
-    onClose()
+  const handleCancel = async (): Promise<void> => {
+    try {
+      await disableConsole()
+    } catch (error) {
+      log.error('Failed to leave DMX console mode:', error)
+    } finally {
+      onClose()
+    }
   }
 
   const progress = (
@@ -332,7 +223,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
       {STEP_TITLES.map((t, i) => (
         <span
           key={t}
-          className={`text-xs px-2 py-0.5 rounded ${
+          className={`text-xs px-2 py-0.5 rounded-sm ${
             i === step
               ? 'bg-blue-600 text-white'
               : i < step
@@ -358,6 +249,8 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
         Could not enable DMX console mode: {initError}
       </p>
     )
+  } else if (consoleLeftReason) {
+    body = <p className="text-red-600 dark:text-red-400 text-sm">{consoleLeftReason}</p>
   } else if (!consoleReady) {
     body = <p className="text-sm text-gray-600 dark:text-gray-400">Starting console…</p>
   } else {
@@ -370,21 +263,11 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
             </p>
             <label className="flex flex-col gap-1 text-sm">
               <span>Pan range (deg)</span>
-              <input
-                type="number"
-                min={1}
-                max={720}
+              <DraftNumberField
+                {...fixtureConfigFieldBounds('panRangeDeg', config)}
                 value={config.panRangeDeg}
-                onChange={(e) =>
-                  setConfig((c) => ({
-                    ...c,
-                    panRangeDeg: Math.max(
-                      1,
-                      Math.min(720, Math.round(Number(e.target.value) || 1)),
-                    ),
-                  }))
-                }
-                className="p-2 border border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700 dark:text-white"
+                onCommit={(panRangeDeg) => setConfig((c) => ({ ...c, panRangeDeg }))}
+                className={RANGE_INPUT_CLASS}
               />
             </label>
           </div>
@@ -398,21 +281,11 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
             </p>
             <label className="flex flex-col gap-1 text-sm">
               <span>Tilt range (deg)</span>
-              <input
-                type="number"
-                min={1}
-                max={360}
+              <DraftNumberField
+                {...fixtureConfigFieldBounds('tiltRangeDeg', config)}
                 value={config.tiltRangeDeg}
-                onChange={(e) =>
-                  setConfig((c) => ({
-                    ...c,
-                    tiltRangeDeg: Math.max(
-                      1,
-                      Math.min(360, Math.round(Number(e.target.value) || 1)),
-                    ),
-                  }))
-                }
-                className="p-2 border border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700 dark:text-white"
+                onCommit={(tiltRangeDeg) => setConfig((c) => ({ ...c, tiltRangeDeg }))}
+                className={RANGE_INPUT_CLASS}
               />
             </label>
           </div>
@@ -422,7 +295,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
         body = (
           <div className="space-y-4">
             <p className="text-sm text-gray-700 dark:text-gray-300">
-              Use the slider to adjust the pan, move it from left-to-right. Does the beam rotate
+              Use the slider to adjust the pan, move it from left-to-right. Does the beam rotate{' '}
               <strong>clockwise</strong> when viewed from above?
             </p>
             <DmxSlider label="Pan (DMX)" value={panDmxLive} onChange={setPanDmx} />
@@ -431,7 +304,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
               <button
                 type="button"
                 onClick={() => setConfig((c) => ({ ...c, panDirectionCW: true }))}
-                className={`px-3 py-1 rounded text-sm ${
+                className={`px-3 py-1 rounded-sm text-sm ${
                   config.panDirectionCW
                     ? 'bg-blue-600 text-white'
                     : 'bg-gray-200 dark:bg-gray-600 text-gray-800 dark:text-gray-100'
@@ -441,7 +314,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
               <button
                 type="button"
                 onClick={() => setConfig((c) => ({ ...c, panDirectionCW: false }))}
-                className={`px-3 py-1 rounded text-sm ${
+                className={`px-3 py-1 rounded-sm text-sm ${
                   !config.panDirectionCW
                     ? 'bg-blue-600 text-white'
                     : 'bg-gray-200 dark:bg-gray-600 text-gray-800 dark:text-gray-100'
@@ -462,7 +335,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
               <button
                 type="button"
                 onClick={() => setConfig((c) => ({ ...c, invertPan: false, invertTilt: false }))}
-                className={`px-3 py-2 rounded text-sm text-left ${
+                className={`px-3 py-2 rounded-sm text-sm text-left ${
                   !config.invertPan && !config.invertTilt
                     ? 'bg-blue-600 text-white'
                     : 'bg-gray-200 dark:bg-gray-600 text-gray-800 dark:text-gray-100'
@@ -472,7 +345,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
               <button
                 type="button"
                 onClick={() => setConfig((c) => ({ ...c, invertPan: true, invertTilt: true }))}
-                className={`px-3 py-2 rounded text-sm text-left ${
+                className={`px-3 py-2 rounded-sm text-sm text-left ${
                   config.invertPan && config.invertTilt
                     ? 'bg-blue-600 text-white'
                     : 'bg-gray-200 dark:bg-gray-600 text-gray-800 dark:text-gray-100'
@@ -503,7 +376,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
                 }))
                 setStepsConfirmed((prev) => new Set(prev).add(4))
               }}
-              className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
+              className="px-4 py-2 bg-blue-600 text-white rounded-sm hover:bg-blue-700 text-sm">
               Set upstage
             </button>
             <p className="text-xs text-gray-600 dark:text-gray-400">
@@ -531,7 +404,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
                 }))
                 setStepsConfirmed((prev) => new Set(prev).add(5))
               }}
-              className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
+              className="px-4 py-2 bg-blue-600 text-white rounded-sm hover:bg-blue-700 text-sm">
               Set vertical
             </button>
             <p className="text-xs text-gray-600 dark:text-gray-400">
@@ -564,7 +437,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
                 }))
                 setStepsConfirmed((prev) => new Set(prev).add(6))
               }}
-              className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
+              className="px-4 py-2 bg-blue-600 text-white rounded-sm hover:bg-blue-700 text-sm">
               Set as Home
             </button>
             <MotorEdgeHomeWarnings panHome={config.panHome} tiltHome={config.tiltHome} />
@@ -578,11 +451,10 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
         body = (
           <div className="space-y-3 text-sm">
             <p className="text-gray-700 dark:text-gray-300">
-              Confirm calibration values. Save writes to this rig and the matching My Lights
-              template.
+              Confirm calibration values. Save writes to this rig and the matching light template.
             </p>
             <MotorEdgeHomeWarnings panHome={config.panHome} tiltHome={config.tiltHome} />
-            <ul className="space-y-1 font-mono text-xs bg-gray-100 dark:bg-gray-900 p-3 rounded max-h-48 overflow-y-auto">
+            <ul className="space-y-1 font-mono text-xs bg-gray-100 dark:bg-gray-900 p-3 rounded-sm max-h-48 overflow-y-auto">
               <li>panRangeDeg: {config.panRangeDeg}</li>
               <li>tiltRangeDeg: {config.tiltRangeDeg}</li>
               <li>panDirectionCW: {String(config.panDirectionCW)}</li>
@@ -610,77 +482,70 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
   }
 
   return (
-    <div
-      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
-      onClick={() => void handleCancel()}
-      role="presentation">
-      <div
-        className="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-labelledby="mh-cal-title">
-        <h2 id="mh-cal-title" className="text-xl font-bold mb-1 text-gray-900 dark:text-gray-100">
-          Calibrate {light.name}
-        </h2>
-        <p className="text-xs text-gray-600 dark:text-gray-400 mb-3">
-          Live DMX console mode — output is manual until you close this wizard.
-        </p>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
-          <span className="text-sm font-medium text-gray-700 dark:text-gray-300">DMX Output</span>
-          <SacnToggle compact />
-          <ArtNetToggle compact />
-          <EnttecProToggle compact />
-          <OpenDmxToggle compact />
-        </div>
-        {progress}
-        <div className="flex flex-col sm:flex-row gap-4 mb-4">
-          <div className="flex-1 min-w-0">{body}</div>
-          {preview && <div className="flex justify-center sm:justify-end">{preview}</div>}
-        </div>
-        <div className="flex flex-wrap gap-2 justify-between items-center pt-2 border-t border-gray-200 dark:border-gray-600">
-          <button
-            type="button"
-            onClick={() => void handleCancel()}
-            className="px-4 py-2 bg-gray-400 text-white rounded hover:bg-gray-500 text-sm">
-            Cancel
-          </button>
-          <div className="flex gap-2">
-            {step > 0 && step <= REVIEW_STEP && (
-              <button
-                type="button"
-                onClick={() => setStep((s) => Math.max(0, s - 1))}
-                disabled={!consoleReady && step > 0}
-                className="px-4 py-2 bg-gray-200 dark:bg-gray-600 text-gray-900 dark:text-gray-100 rounded hover:bg-gray-300 dark:hover:bg-gray-500 text-sm disabled:opacity-50">
-                Back
-              </button>
-            )}
-            {step < REVIEW_STEP && (
-              <button
-                type="button"
-                onClick={() => setStep((s) => s + 1)}
-                disabled={!canAdvance}
-                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm disabled:opacity-50">
-                Next
-              </button>
-            )}
-            {step === REVIEW_STEP && consoleReady && (
-              <button
-                type="button"
-                onClick={() => void handleSave()}
-                disabled={saving || !!initError}
-                className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 text-sm disabled:opacity-50">
-                {saving ? 'Saving…' : 'Save'}
-              </button>
-            )}
-          </div>
-        </div>
-        {consoleReady && step >= STAGE_LABELS_READY_STEP && (
-          <div className="mt-4">
-            <LightsDmxPreview3D lightingConfig={wizard3dLightingConfig} dmxValues={consoleBuffer} />
-          </div>
-        )}
+    <Modal
+      onClose={() => void handleCancel()}
+      drivesOutput
+      labelledBy="mh-cal-title"
+      backdropClassName="p-4"
+      panelClassName="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6">
+      <h2 id="mh-cal-title" className="text-xl font-bold mb-1 text-gray-900 dark:text-gray-100">
+        Calibrate {light.name}
+      </h2>
+      <p className="text-xs text-gray-600 dark:text-gray-400 mb-3">
+        Live DMX console mode: output is manual until you close this wizard.
+      </p>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
+        <span className="text-sm font-medium text-gray-700 dark:text-gray-300">DMX Output</span>
+        <DmxOutputToggles compact />
       </div>
-    </div>
+      {progress}
+      <div className="flex flex-col sm:flex-row gap-4 mb-4">
+        <div className="flex-1 min-w-0">{body}</div>
+        {preview && <div className="flex justify-center sm:justify-end">{preview}</div>}
+      </div>
+      <div className="flex flex-wrap gap-2 justify-between items-center pt-2 border-t border-gray-200 dark:border-gray-600">
+        <button
+          type="button"
+          onClick={() => void handleCancel()}
+          className="px-4 py-2 bg-gray-400 text-white rounded-sm hover:bg-gray-500 text-sm">
+          Cancel
+        </button>
+        <div className="flex gap-2">
+          {step > 0 && step <= REVIEW_STEP && (
+            <button
+              type="button"
+              onClick={() => setStep((s) => Math.max(0, s - 1))}
+              disabled={!consoleReady && step > 0}
+              className="px-4 py-2 bg-gray-200 dark:bg-gray-600 text-gray-900 dark:text-gray-100 rounded-sm hover:bg-gray-300 dark:hover:bg-gray-500 text-sm disabled:opacity-50">
+              Back
+            </button>
+          )}
+          {step < REVIEW_STEP && (
+            <button
+              type="button"
+              onClick={() => setStep((s) => s + 1)}
+              disabled={!canAdvance}
+              className="px-4 py-2 bg-blue-600 text-white rounded-sm hover:bg-blue-700 text-sm disabled:opacity-50">
+              Next
+            </button>
+          )}
+          {step === REVIEW_STEP && consoleReady && (
+            <button
+              type="button"
+              onClick={() => void handleSave()}
+              disabled={saving || !!initError}
+              className="px-4 py-2 bg-green-600 text-white rounded-sm hover:bg-green-700 text-sm disabled:opacity-50">
+              {saving ? 'Saving…' : 'Save'}
+            </button>
+          )}
+        </div>
+      </div>
+      {consoleReady && step >= STAGE_LABELS_READY_STEP && (
+        <div className="mt-4">
+          <LightsDmxPreview3D lightingConfig={wizard3dLightingConfig} dmxValues={consoleBuffer} />
+        </div>
+      )}
+    </Modal>
   )
 }
 

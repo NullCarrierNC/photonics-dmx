@@ -45,13 +45,9 @@ export type {
 } from '../photonics-dmx/cues/node/loader/EffectLoader'
 export type { CueData, CueType } from '../photonics-dmx/cues/types/cueTypes'
 export type { AudioCueType } from '../photonics-dmx/cues/types/audioCueTypes'
+export type { PreferredCueEntry } from '../photonics-dmx/cues/registries/preferredCueRoll'
 export type { AppPreferences } from '../services/configuration/ConfigurationManager'
-export type {
-  DmxFixture,
-  LightingConfiguration,
-  DmxRig,
-  SenderConfig,
-} from '../photonics-dmx/types'
+export type { DmxFixture, DmxRig, SenderConfig } from '../photonics-dmx/types'
 export type {
   AudioConfig,
   AudioGameModeConfig,
@@ -59,16 +55,22 @@ export type {
   AudioLightingData,
 } from '../photonics-dmx/listeners/Audio/AudioTypes'
 export type { Rb3GameModeSchedulePayload } from '../photonics-dmx/processors/Rb3GameModeManager'
+export type { CueLifetimeSchedulePayload } from '../photonics-dmx/listeners/YARG/cueLifetime'
+export type { CueFileLoadReport } from './ipc/configTypes'
 
 // ---------------------------------------------------------------------------
 // Shared response shapes and cross-domain payloads
 // ---------------------------------------------------------------------------
 
 export type {
+  AccessoryPreviewValues,
+  IpcAppliedResult,
   IpcErrorResult,
+  IpcSavedResult,
   IpcSuccessResult,
   LifecyclePhase,
   DmxValuesPayload,
+  PopOutWindows,
 } from './ipc/common'
 
 // ---------------------------------------------------------------------------
@@ -96,8 +98,6 @@ export interface IpcInvokeMap
 
 // Utility types derived from IpcInvokeMap
 export type IpcInvokeChannel = keyof IpcInvokeMap
-export type IpcRequest<T extends IpcInvokeChannel> = IpcInvokeMap[T]['request']
-export type IpcResponse<T extends IpcInvokeChannel> = IpcInvokeMap[T]['response']
 
 // ---------------------------------------------------------------------------
 // Push and fire-and-forget channels
@@ -113,4 +113,5 @@ export type {
   CueStateUpdatePayload,
   NodeExecutionPayload,
   NodeCueRuntimeErrorPayload,
+  SenderNetworkStatePayload,
 } from './ipc/eventTypes'

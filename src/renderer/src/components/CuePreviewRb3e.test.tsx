@@ -6,36 +6,32 @@
  * frame and never leaves an LED stuck ON.
  */
 import { describe, expect, it, jest, beforeEach } from '@jest/globals'
-import { act, render, screen } from '@testing-library/react'
-import { Provider, createStore } from 'jotai'
+import { act, screen } from '@testing-library/react'
+import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
+import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
-import { rb3eListenerEnabledAtom } from '../atoms'
+import { rb3eListenerEnabledAtom, rb3RunningModeAtom } from '../atoms'
+import type { Rb3RunningMode } from '../../../shared/ipc/listenerTypes'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import CuePreviewRb3e, { nextColorBanks } from './CuePreviewRb3e'
 import { defaultCueData, type CueData } from '../../../photonics-dmx/cues/types/cueTypes'
+import { emitIpc, resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
+import { useListenerEnabledSync } from '../hooks/useListenerEnabledSync'
 
-// Capture registered IPC handlers so tests can push game-mode events.
-const mockHandlers: Record<string, Array<(p: unknown) => void>> = {}
-jest.mock('../utils/ipcHelpers', () => ({
-  addIpcListener: (ch: string, h: (p: unknown) => void) => {
-    ;(mockHandlers[ch] ||= []).push(h)
-  },
-  removeIpcListener: (ch: string, h: (p: unknown) => void) => {
-    mockHandlers[ch] = (mockHandlers[ch] || []).filter((x) => x !== h)
-  },
-}))
-jest.mock('../ipcApi', () => {
-  const actual = jest.requireActual<typeof import('../ipcApi')>('../ipcApi')
-  return {
-    ...actual,
-    setListenCueData: jest.fn(),
-    getMotionEnabled: jest.fn(),
-    getActiveRb3MotionCue: jest.fn(),
-    getRb3CueGroups: jest.fn(),
-    getRb3MotionCueGroups: jest.fn(),
-    getAvailableRb3MotionCues: jest.fn(),
-  }
-})
+jest.mock(
+  '../utils/ipcHelpers',
+  () =>
+    jest.requireActual<typeof import('@renderer/tests/helpers/ipcListenerStub')>(
+      '@renderer/tests/helpers/ipcListenerStub',
+    ).ipcListenerStub,
+)
+jest.mock(
+  '../ipcApi',
+  () =>
+    jest.requireActual<typeof import('@renderer/tests/helpers/ipcApiMock')>(
+      '@renderer/tests/helpers/ipcApiMock',
+    ).ipcApiMock,
+)
 
 type Banks = { red: number[]; green: number[]; blue: number[]; yellow: number[] }
 const EMPTY: Banks = { red: [], green: [], blue: [], yellow: [] }
@@ -54,7 +50,7 @@ describe('nextColorBanks', () => {
     expect(out.yellow).toEqual([])
   })
 
-  it('clears a bank on the next snapshot — the stuck-ON regression', () => {
+  it('clears a bank on the next snapshot', () => {
     const lit = nextColorBanks(
       EMPTY,
       frame({ ledBanks: { red: 0b0101, green: 0, blue: 0, yellow: 0 } }),
@@ -94,7 +90,7 @@ describe('nextColorBanks', () => {
     // Every emitter now sends a full snapshot, but on the rare absent frame the banks are kept.
     const lit: Banks = { red: [0], green: [], blue: [], yellow: [] }
     const out = nextColorBanks(lit, frame({ ledBanks: undefined }))
-    expect(out).toBe(lit) // same reference — no update
+    expect(out).toBe(lit) // same reference, no update
   })
 })
 
@@ -106,24 +102,40 @@ const gameplayFrame = (p: Partial<CueData> = {}): CueData => ({
 
 async function fire(channel: string, payload?: unknown): Promise<void> {
   await act(async () => {
-    await Promise.all((mockHandlers[channel] || []).map((h) => h(payload)))
+    emitIpc(channel, payload)
   })
 }
 
-function renderEnabled(): void {
-  const store = createStore()
-  store.set(rb3eListenerEnabledAtom, true)
-  render(
-    <Provider store={store}>
-      <CuePreviewRb3e />
-    </Provider>,
-  )
+/** The preview beside the hook that keeps the listener atoms on main, as WindowShell mounts it. */
+function PreviewFollowingMain() {
+  useListenerEnabledSync()
+  return <CuePreviewRb3e />
+}
+
+function renderEnabled(mode: Rb3RunningMode = 'cue') {
+  return renderWithProviders(<CuePreviewRb3e />, {
+    seed: (set) => {
+      set(rb3eListenerEnabledAtom, true)
+      set(rb3RunningModeAtom, mode)
+    },
+  }).store
+}
+
+async function setSession(
+  store: ReturnType<typeof renderEnabled>,
+  enabled: boolean,
+  mode: Rb3RunningMode,
+): Promise<void> {
+  await act(async () => {
+    store.set(rb3eListenerEnabledAtom, enabled)
+    store.set(rb3RunningModeAtom, mode)
+  })
 }
 
 describe('CuePreviewRb3e game-mode display', () => {
   beforeEach(() => {
-    for (const k of Object.keys(mockHandlers)) delete mockHandlers[k]
-    jest.clearAllMocks()
+    resetIpcListenerStub()
+    resetIpcApiMock()
     jest.mocked(ipcApi.getMotionEnabled).mockResolvedValue(true)
     jest.mocked(ipcApi.getActiveRb3MotionCue).mockResolvedValue(null as never)
     jest
@@ -149,10 +161,10 @@ describe('CuePreviewRb3e game-mode display', () => {
       ref: { groupId: 'rb3-motion-default', cueId: 'rb3-motion-wave' },
     })
 
-    expect(await screen.findByText('StageKit Mirror')).toBeTruthy()
-    expect(await screen.findByText(/Next cue in \d+s/)).toBeTruthy()
-    expect(await screen.findByText('RB3 Default motion')).toBeTruthy()
-    expect(await screen.findByText('Wave')).toBeTruthy()
+    expect(await screen.findByText('StageKit Mirror')).toBeInTheDocument()
+    expect(await screen.findByText(/Next cue in \d+s/)).toBeInTheDocument()
+    expect(await screen.findByText('RB3 Default motion')).toBeInTheDocument()
+    expect(await screen.findByText('Wave')).toBeInTheDocument()
   })
 
   it('shows "Waiting for Light 1…" while a switch is pending', async () => {
@@ -162,7 +174,7 @@ describe('CuePreviewRb3e game-mode display', () => {
       deadlineMs: Date.now() + 5000,
       pending: true,
     })
-    expect(await screen.findByText('Waiting for Light 1…')).toBeTruthy()
+    expect(await screen.findByText('Waiting for Light 1…')).toBeInTheDocument()
   })
 
   it('hides the motion block when motion is disabled', async () => {
@@ -171,5 +183,77 @@ describe('CuePreviewRb3e game-mode display', () => {
     await fire(RENDERER_RECEIVE.CUE_HANDLED, gameplayFrame())
     await act(async () => {}) // let loadMotionLabels resolve
     expect(screen.queryByText('Motion Cue Group:')).toBeNull()
+  })
+
+  it('hides the motion block when the motion setting cannot be read', async () => {
+    jest.mocked(ipcApi.getMotionEnabled).mockRejectedValue(new Error('offline'))
+    renderEnabled()
+    await fire(RENDERER_RECEIVE.CUE_HANDLED, gameplayFrame())
+    await act(async () => {})
+    expect(screen.queryByText('Motion Cue Group:')).toBeNull()
+  })
+
+  it('hides the motion block until the motion setting is read', async () => {
+    jest.mocked(ipcApi.getMotionEnabled).mockReturnValue(new Promise(() => {}))
+    renderEnabled()
+    await fire(RENDERER_RECEIVE.CUE_HANDLED, gameplayFrame())
+    expect(screen.queryByText('Motion Cue Group:')).toBeNull()
+  })
+
+  it('reads DIRECT MODE for the primary cue in direct mode, with no motion rows', async () => {
+    renderEnabled('direct')
+    await fire(RENDERER_RECEIVE.CUE_HANDLED, gameplayFrame())
+
+    expect(await screen.findByText('DIRECT MODE')).toBeInTheDocument()
+    expect(screen.queryByText('Motion Cue Group:')).toBeNull()
+  })
+
+  it('shows the primary group again once the session comes back in cue mode', async () => {
+    const store = renderEnabled('direct')
+    await fire(RENDERER_RECEIVE.CUE_HANDLED, gameplayFrame())
+    expect(await screen.findByText('DIRECT MODE')).toBeInTheDocument()
+
+    await setSession(store, false, 'none')
+    await setSession(store, true, 'cue')
+    await fire(RENDERER_RECEIVE.CUE_HANDLED, gameplayFrame())
+    await fire(RENDERER_RECEIVE.RB3_GAME_MODE_CUE_CHANGE, { groupId: 'rb3-stagekit' })
+
+    expect(await screen.findByText('StageKit Mirror')).toBeInTheDocument()
+    expect(screen.queryByText('DIRECT MODE')).toBeNull()
+  })
+
+  it('follows a mode switch whose stop and start reach one render', async () => {
+    jest.mocked(ipcApi.getRb3Mode).mockResolvedValue('direct')
+    jest.mocked(ipcApi.getSystemStatus).mockResolvedValue({
+      success: true,
+      isYargEnabled: false,
+      isRb3Enabled: true,
+      rb3Mode: 'direct',
+    } as never)
+    renderWithProviders(<PreviewFollowingMain />)
+    await act(async () => {}) // let the status read land
+    await fire(RENDERER_RECEIVE.CUE_HANDLED, gameplayFrame())
+    expect(await screen.findByText('DIRECT MODE')).toBeInTheDocument()
+
+    jest.mocked(ipcApi.getRb3Mode).mockResolvedValue('cue')
+    await act(async () => {
+      emitIpc(RENDERER_RECEIVE.LISTENER_ENABLED_CHANGED, {
+        listener: 'rb3',
+        enabled: false,
+        mode: 'none',
+        liveInput: null,
+      })
+      emitIpc(RENDERER_RECEIVE.LISTENER_ENABLED_CHANGED, {
+        listener: 'rb3',
+        enabled: true,
+        mode: 'cue',
+        liveInput: 'RB3E',
+      })
+    })
+    await fire(RENDERER_RECEIVE.CUE_HANDLED, gameplayFrame())
+    await fire(RENDERER_RECEIVE.RB3_GAME_MODE_CUE_CHANGE, { groupId: 'rb3-stagekit' })
+
+    expect(await screen.findByText('StageKit Mirror')).toBeInTheDocument()
+    expect(screen.queryByText('DIRECT MODE')).toBeNull()
   })
 })

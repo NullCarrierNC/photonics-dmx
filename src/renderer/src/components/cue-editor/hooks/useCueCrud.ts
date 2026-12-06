@@ -4,29 +4,67 @@ import type { EffectFileSummary } from '../../../../../photonics-dmx/cues/node/l
 import type {
   AudioNodeCueDefinition,
   AudioEffectDefinition,
+  EffectFile,
   NodeCueFile,
   NodeCueKind,
   NodeCueMode,
   NetNodeCueDefinition,
   YargEffectDefinition,
-  NetNodeCueFile,
-  AudioNodeCueFile,
-  YargEffectFile,
-  AudioEffectFile,
-  EffectFile,
-  EffectMode,
 } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
-import type { EditorDocument } from '../lib/types'
+import type { EditorDocument, EditorMode } from '../lib/types'
 import {
-  createBlankCue,
+  createBlankAudioCue,
+  createBlankNetCue,
+  createDefaultAudioEffect,
   createDefaultFile,
   createDefaultEffectFile,
-  createDefaultEffect,
+  createDefaultYargEffect,
 } from '../lib/cueDefaults'
-import { firstByName } from '../lib/cueUtils'
+import { effectModeFor, fileBasename, firstByName } from '../lib/cueUtils'
+import {
+  modeKeyFor,
+  setLastActiveMode,
+  setLastFilePathForMode,
+  type EditorModeKey,
+} from './useLastCueFilePath'
 import { validateNodeCue, validateEffect, saveNodeCueFile, saveEffectFile } from '../../../ipcApi'
 import { createLogger } from '../../../../../shared/logger'
 const log = createLogger('useCueCrud')
+
+type AnyCue = NetNodeCueDefinition | AudioNodeCueDefinition
+type AnyEffect = YargEffectDefinition | AudioEffectDefinition
+
+/** The file with a blank cue of `kind` added, shaped for the file's own mode. */
+function withBlankCue(file: NodeCueFile, kind: NodeCueKind): { file: NodeCueFile; cue: AnyCue } {
+  if (file.mode === 'audio') {
+    const cue = createBlankAudioCue(kind)
+    return { file: { ...file, cues: [...file.cues, cue] }, cue }
+  }
+  const cue = createBlankNetCue(file.mode, kind)
+  return { file: { ...file, cues: [...file.cues, cue] }, cue }
+}
+
+/** The file with a blank effect added, shaped for the file's own mode. */
+function withBlankEffect(file: EffectFile): { file: EffectFile; effect: AnyEffect } {
+  if (file.mode === 'audio') {
+    const effect = createDefaultAudioEffect()
+    return { file: { ...file, effects: [...file.effects, effect] }, effect }
+  }
+  const effect = createDefaultYargEffect()
+  return { file: { ...file, effects: [...file.effects, effect] }, effect }
+}
+
+function withoutCue(file: NodeCueFile, cueId: string): NodeCueFile {
+  return file.mode === 'audio'
+    ? { ...file, cues: file.cues.filter((cue) => cue.id !== cueId) }
+    : { ...file, cues: file.cues.filter((cue) => cue.id !== cueId) }
+}
+
+function withoutEffect(file: EffectFile, effectId: string): EffectFile {
+  return file.mode === 'audio'
+    ? { ...file, effects: file.effects.filter((effect) => effect.id !== effectId) }
+    : { ...file, effects: file.effects.filter((effect) => effect.id !== effectId) }
+}
 
 export type UseCueCrudParams = {
   editorDoc: EditorDocument | null
@@ -35,6 +73,8 @@ export type UseCueCrudParams = {
   setSelectedCueId: (id: string | null) => void
   setFilename: React.Dispatch<React.SetStateAction<string>>
   mode: NodeCueMode
+  /** The tab showing, which decides whether a new file holds cues or effects. */
+  editorMode: EditorMode
   /** Lighting vs motion for new cues and blank files (both YARG and Audio). */
   cueKind: NodeCueKind
   files: NodeCueFileSummary[]
@@ -42,14 +82,12 @@ export type UseCueCrudParams = {
   setValidationErrors: (errors: string[]) => void
   setIsDirty: (dirty: boolean) => void
   setCueKind: React.Dispatch<React.SetStateAction<NodeCueKind>>
-  loadCueIntoFlow: (
-    cue:
-      | NetNodeCueDefinition
-      | AudioNodeCueDefinition
-      | YargEffectDefinition
-      | AudioEffectDefinition
-      | null,
-  ) => void
+  loadCueIntoFlow: (cue: AnyCue | AnyEffect | null) => void
+  /** The open document with the canvas merged in, or null when no cue or effect is open. */
+  getUpdatedDocument: () => EditorDocument | null
+  /** Drops any file read still in flight, so it cannot replace what this hook opens. */
+  supersedeReads: () => void
+  rememberLastFilePath: (path: string | null) => void
   refreshFiles: () => Promise<void>
   refreshEffectFiles: () => Promise<void>
   onError?: (message: string) => void
@@ -62,6 +100,7 @@ export function useCueCrud({
   setSelectedCueId,
   setFilename,
   mode,
+  editorMode,
   cueKind,
   files,
   effectFiles,
@@ -69,10 +108,23 @@ export function useCueCrud({
   setIsDirty,
   setCueKind,
   loadCueIntoFlow,
+  getUpdatedDocument,
+  supersedeReads,
+  rememberLastFilePath,
   refreshFiles,
   refreshEffectFiles,
   onError,
 }: UseCueCrudParams) {
+  // A new file is the one open, so reopening the editor returns to it.
+  const rememberCreatedFile = useCallback(
+    (path: string, modeKey: EditorModeKey) => {
+      rememberLastFilePath(path)
+      setLastFilePathForMode(modeKey, path)
+      setLastActiveMode(modeKey)
+    },
+    [rememberLastFilePath],
+  )
+
   const handleCreateNewFile = useCallback(
     async (metadata: {
       groupId: string
@@ -81,25 +133,29 @@ export function useCueCrud({
       itemName: string
       itemDescription: string
     }) => {
-      const isInEffectMode = editorDoc?.mode === 'effect'
+      const isInEffectMode = editorMode === 'effect'
+      const kindLabel = isInEffectMode ? 'Effect' : 'Cue'
+      const summaries = isInEffectMode
+        ? effectFiles.filter((f) => f.mode === mode)
+        : files.filter((f) => f.mode === mode)
       const newIdKey = metadata.groupId.trim().toLowerCase()
-      if (newIdKey) {
-        const summaries = isInEffectMode
-          ? effectFiles.filter((f) => f.mode === mode)
-          : files.filter((f) => f.mode === mode)
-        const taken = summaries.some((s) => s.groupId.trim().toLowerCase() === newIdKey)
-        if (taken) {
-          onError?.(
-            isInEffectMode
-              ? `Effect group ID "${metadata.groupId.trim()}" is already in use. Choose a different ID.`
-              : `Cue group ID "${metadata.groupId.trim()}" is already in use. Choose a different ID.`,
-          )
-          return
-        }
+      if (newIdKey && summaries.some((s) => s.groupId.trim().toLowerCase() === newIdKey)) {
+        onError?.(
+          `${kindLabel} group ID "${metadata.groupId.trim()}" is already in use. Choose a different ID.`,
+        )
+        return
+      }
+      const newFilenameKey = `${metadata.groupId}.json`.toLowerCase()
+      if (summaries.some((s) => fileBasename(s.path).toLowerCase() === newFilenameKey)) {
+        onError?.(
+          `A ${kindLabel.toLowerCase()} file named "${metadata.groupId}.json" already exists. Choose a different ID.`,
+        )
+        return
       }
 
+      supersedeReads()
       if (isInEffectMode) {
-        const file = createDefaultEffectFile(mode as EffectMode)
+        const file = createDefaultEffectFile(effectModeFor(mode))
         file.group.id = metadata.groupId
         file.group.name = metadata.groupName
         file.group.description = metadata.groupDescription
@@ -108,15 +164,20 @@ export function useCueCrud({
 
         const filename = `${metadata.groupId}.json`
 
-        const validation = await validateEffect({ content: file })
-        if (!validation.valid) {
-          setValidationErrors(validation.errors)
-          onError?.('Failed to create effect file: ' + validation.errors.join(', '))
-          return
-        }
-
         try {
-          const response = await saveEffectFile({ mode: file.mode, filename, content: file })
+          const validation = await validateEffect({ content: file })
+          if (!validation.valid) {
+            setValidationErrors(validation.errors)
+            onError?.('Failed to create effect file: ' + validation.errors.join(', '))
+            return
+          }
+
+          const response = await saveEffectFile({
+            mode: file.mode,
+            filename,
+            content: file,
+            createOnly: true,
+          })
           if (!response.success) {
             onError?.('Failed to save: ' + response.error)
             return
@@ -127,10 +188,11 @@ export function useCueCrud({
           loadCueIntoFlow(file.effects[0] ?? null)
           setValidationErrors([])
           setIsDirty(false)
-          refreshEffectFiles()
+          rememberCreatedFile(response.path, modeKeyFor(file.mode, 'lighting', true))
+          await refreshEffectFiles()
         } catch (error) {
-          log.error('Failed to save effect file', error)
-          onError?.('Failed to save effect file: ' + error)
+          log.error('Failed to create effect file', error)
+          onError?.('Failed to create effect file: ' + error)
         }
       } else {
         const file = createDefaultFile(mode, cueKind)
@@ -142,15 +204,20 @@ export function useCueCrud({
 
         const filename = `${metadata.groupId}.json`
 
-        const validation = await validateNodeCue({ content: file })
-        if (!validation.valid) {
-          setValidationErrors(validation.errors)
-          onError?.('Failed to create cue file: ' + validation.errors.join(', '))
-          return
-        }
-
         try {
-          const response = await saveNodeCueFile({ mode: file.mode, filename, content: file })
+          const validation = await validateNodeCue({ content: file })
+          if (!validation.valid) {
+            setValidationErrors(validation.errors)
+            onError?.('Failed to create cue file: ' + validation.errors.join(', '))
+            return
+          }
+
+          const response = await saveNodeCueFile({
+            mode: file.mode,
+            filename,
+            content: file,
+            createOnly: true,
+          })
           if (!response.success) {
             onError?.('Failed to save: ' + response.error)
             return
@@ -161,15 +228,16 @@ export function useCueCrud({
           loadCueIntoFlow(file.cues[0] ?? null)
           setValidationErrors([])
           setIsDirty(false)
-          refreshFiles()
+          rememberCreatedFile(response.path, modeKeyFor(file.mode, cueKind, false))
+          await refreshFiles()
         } catch (error) {
-          log.error('Failed to save cue file', error)
-          onError?.('Failed to save cue file: ' + error)
+          log.error('Failed to create cue file', error)
+          onError?.('Failed to create cue file: ' + error)
         }
       }
     },
     [
-      editorDoc?.mode,
+      editorMode,
       mode,
       cueKind,
       files,
@@ -178,94 +246,101 @@ export function useCueCrud({
       loadCueIntoFlow,
       refreshFiles,
       refreshEffectFiles,
+      rememberCreatedFile,
       setEditorDoc,
       setSelectedCueId,
       setFilename,
       setValidationErrors,
       setIsDirty,
+      supersedeReads,
     ],
   )
 
   const handleAddCue = useCallback(() => {
-    if (!editorDoc) setFilename('untitled.json')
-    const baseDoc = editorDoc ?? {
-      mode: 'cue' as const,
-      file: createDefaultFile(mode, cueKind),
-      path: null,
+    supersedeReads()
+    if (!editorDoc) {
+      // A new document holds the one blank cue the default file carries, and is named after its
+      // group until the first save creates the file.
+      const file = createDefaultFile(mode, cueKind)
+      const newCue = file.cues[0]
+      setFilename(`${file.group.id}.json`)
+      setEditorDoc({ mode: 'cue', file, path: null })
+      setSelectedCueId(newCue?.id ?? null)
+      loadCueIntoFlow(newCue ?? null)
+      setIsDirty(true)
+      return
     }
 
-    if (baseDoc.mode === 'effect') {
+    // The canvas edits of the open cue go into the file before the canvas shows the new cue.
+    const current = getUpdatedDocument() ?? editorDoc
+    if (current.mode === 'effect') {
       log.warn('Cannot add cue in effect mode')
       return
     }
 
-    const newCue = createBlankCue(mode, cueKind)
-    const baseCueFile = baseDoc.file as NodeCueFile
-    const updatedCues = [...baseCueFile.cues, newCue]
-    const updatedFile =
-      mode === 'yarg'
-        ? ({ ...baseDoc.file, cues: updatedCues as NetNodeCueDefinition[] } as NetNodeCueFile)
-        : ({ ...baseDoc.file, cues: updatedCues as AudioNodeCueDefinition[] } as AudioNodeCueFile)
-    const updatedDoc: EditorDocument = { ...baseDoc, file: updatedFile }
-    setEditorDoc(updatedDoc)
-    setSelectedCueId(newCue.id)
-    loadCueIntoFlow(newCue as NetNodeCueDefinition | AudioNodeCueDefinition)
+    // The new cue joins the open file, so it takes that file's shape.
+    const added = withBlankCue(current.file, cueKind)
+    setEditorDoc({ ...current, file: added.file })
+    setSelectedCueId(added.cue.id)
+    loadCueIntoFlow(added.cue)
     setIsDirty(true)
   }, [
     editorDoc,
     mode,
     cueKind,
+    getUpdatedDocument,
     loadCueIntoFlow,
     setEditorDoc,
     setFilename,
     setSelectedCueId,
     setIsDirty,
+    supersedeReads,
   ])
 
   const handleAddEffect = useCallback(() => {
-    if (!editorDoc) setFilename('untitled.json')
-    const baseDoc = editorDoc ?? {
-      mode: 'effect' as const,
-      file: createDefaultEffectFile(mode as EffectMode),
-      path: null,
+    supersedeReads()
+    if (!editorDoc) {
+      const file = createDefaultEffectFile(effectModeFor(mode))
+      const newEffect = file.effects[0]
+      setFilename(`${file.group.id}.json`)
+      setEditorDoc({ mode: 'effect', file, path: null })
+      setSelectedCueId(newEffect?.id ?? null)
+      loadCueIntoFlow(newEffect ?? null)
+      setIsDirty(true)
+      return
     }
 
-    if (baseDoc.mode === 'cue') {
+    const current = getUpdatedDocument() ?? editorDoc
+    if (current.mode === 'cue') {
       log.warn('Cannot add effect in cue mode')
       return
     }
 
-    const newEffect = createDefaultEffect(mode as EffectMode)
-    const baseEffectFile = baseDoc.file as EffectFile
-    const updatedEffects = [...baseEffectFile.effects, newEffect]
-    const updatedFile =
-      mode === 'yarg'
-        ? ({
-            ...baseDoc.file,
-            effects: updatedEffects as YargEffectDefinition[],
-          } as YargEffectFile)
-        : ({
-            ...baseDoc.file,
-            effects: updatedEffects as AudioEffectDefinition[],
-          } as AudioEffectFile)
-    const updatedDoc: EditorDocument = { ...baseDoc, file: updatedFile }
-    setEditorDoc(updatedDoc)
-    setSelectedCueId(newEffect.id)
-    loadCueIntoFlow(newEffect as YargEffectDefinition | AudioEffectDefinition)
+    const added = withBlankEffect(current.file)
+    setEditorDoc({ ...current, file: added.file })
+    setSelectedCueId(added.effect.id)
+    loadCueIntoFlow(added.effect)
     setIsDirty(true)
-  }, [editorDoc, mode, loadCueIntoFlow, setEditorDoc, setFilename, setSelectedCueId, setIsDirty])
+  }, [
+    editorDoc,
+    mode,
+    getUpdatedDocument,
+    loadCueIntoFlow,
+    setEditorDoc,
+    setFilename,
+    setSelectedCueId,
+    setIsDirty,
+    supersedeReads,
+  ])
 
   const removeCue = useCallback(
     (cueId: string) => {
       if (!editorDoc || editorDoc.mode !== 'cue') return
-      const cueFile = editorDoc.file as NodeCueFile
+      const cueFile = editorDoc.file
       if (cueFile.cues.length <= 1) return
 
-      const updatedCues = cueFile.cues.filter((cue) => cue.id !== cueId)
-      const updatedFile =
-        cueFile.mode === 'yarg'
-          ? ({ ...cueFile, cues: updatedCues as NetNodeCueDefinition[] } as NetNodeCueFile)
-          : ({ ...cueFile, cues: updatedCues as AudioNodeCueDefinition[] } as AudioNodeCueFile)
+      const updatedFile = withoutCue(cueFile, cueId)
+      const updatedCues: AnyCue[] = updatedFile.cues
       const updatedDoc: EditorDocument = { ...editorDoc, file: updatedFile }
 
       setEditorDoc(updatedDoc)
@@ -273,18 +348,15 @@ export function useCueCrud({
       // Only the removal of the open cue moves the selection. The flow holds unsaved canvas
       // edits, so any other deletion leaves it alone rather than reloading the persisted copy.
       if (cueId === selectedCueId) {
-        const sameKindCues = updatedCues.filter(
-          (cue): cue is NetNodeCueDefinition | AudioNodeCueDefinition =>
-            'kind' in cue && cue.kind === cueKind,
-        )
+        const sameKindCues = updatedCues.filter((cue) => cue.kind === cueKind)
         // The cross-kind fallback is unreachable from the sidebar, which disables delete at the
         // last cue of a kind, but it keeps the hook correct for any other caller.
         const nextCue = firstByName(sameKindCues) ?? firstByName(updatedCues)
-        if (nextCue?.kind === 'lighting' || nextCue?.kind === 'motion') {
+        if (nextCue) {
           setCueKind(nextCue.kind)
         }
         setSelectedCueId(nextCue?.id ?? null)
-        loadCueIntoFlow((nextCue as NetNodeCueDefinition | AudioNodeCueDefinition) ?? null)
+        loadCueIntoFlow(nextCue)
       }
 
       setIsDirty(true)
@@ -304,29 +376,19 @@ export function useCueCrud({
   const removeEffect = useCallback(
     (effectId: string) => {
       if (!editorDoc || editorDoc.mode !== 'effect') return
-      const effectFile = editorDoc.file as EffectFile
+      const effectFile = editorDoc.file
       if (effectFile.effects.length <= 1) return
 
-      const updatedEffects = effectFile.effects.filter((effect) => effect.id !== effectId)
-      const updatedFile =
-        effectFile.mode === 'yarg'
-          ? ({
-              ...effectFile,
-              effects: updatedEffects as YargEffectDefinition[],
-            } as YargEffectFile)
-          : ({
-              ...effectFile,
-              effects: updatedEffects as AudioEffectDefinition[],
-            } as AudioEffectFile)
+      const updatedFile = withoutEffect(effectFile, effectId)
       const updatedDoc: EditorDocument = { ...editorDoc, file: updatedFile }
 
       setEditorDoc(updatedDoc)
 
       // As with removeCue, leave the canvas alone unless the open effect is the one going away.
       if (effectId === selectedCueId) {
-        const nextEffect = firstByName(updatedEffects)
+        const nextEffect = firstByName<AnyEffect>(updatedFile.effects)
         setSelectedCueId(nextEffect?.id ?? null)
-        loadCueIntoFlow((nextEffect as YargEffectDefinition | AudioEffectDefinition) ?? null)
+        loadCueIntoFlow(nextEffect)
       }
 
       setIsDirty(true)

@@ -44,15 +44,18 @@ const mockControllerManager = withCollaboratorGetters({
   })),
   ensureChainsHaveHandlersForSimulation: jest.fn(),
   getIsInitialized: jest.fn().mockReturnValue(true),
+  getLifecyclePhase: jest.fn().mockReturnValue('running'),
   getDmxPublisher: jest.fn().mockReturnValue(null),
   getVenueFrameProcessor: jest.fn(() => ({ getVenuePostProcessing: () => 'Default' })),
-  getIsYargEnabled: jest.fn().mockReturnValue(true),
+  getIsYargEnabled: jest.fn().mockReturnValue(false),
   getIsRb3Enabled: jest.fn().mockReturnValue(false),
+  getIsAudioEnabled: jest.fn().mockReturnValue(false),
   init: jest.fn(),
   startTestEffect: jest.fn(),
   stopTestEffect: jest.fn(),
   setOnConsoleEnter: jest.fn(),
-  setOnSimulationPreempt: jest.fn(),
+  addSimulationParticipant: jest.fn(),
+  addOnControllerRestart: jest.fn(),
 })
 
 // Mock implementation with descriptions
@@ -84,6 +87,7 @@ class MockCueImplementation implements INetCue {
   onPause(): void {
     // Mock lifecycle method
   }
+  retire(): void {}
 }
 
 // Import the module under test - need to mock this import
@@ -95,7 +99,9 @@ jest.mock('../../utils/windowUtils', () => ({ sendToAllWindows: jest.fn() }))
 
 // Import the setup function
 import { setupLightHandlers } from '../../ipc/light-handlers'
-import { LIGHT } from '../../../shared/ipcChannels'
+import { LIGHT, RENDERER_RECEIVE } from '../../../shared/ipcChannels'
+import { sendToAllWindows } from '../../utils/windowUtils'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 describe('IPC Light Handlers for Cue Registry', () => {
   let registry: CueRegistry
@@ -107,23 +113,28 @@ describe('IPC Light Handlers for Cue Registry', () => {
   let getAvailableCuesHandler: (event: unknown, groupName?: string) => Promise<any>
   let simulateBeatHandler: (event: unknown, data?: any) => Promise<boolean>
   let startTestEffectHandler: (event: unknown, data?: any) => Promise<any>
+  let getCueSourceGroupHandler: (event: unknown, cueType: CueType) => Promise<unknown>
 
   beforeEach(() => {
     // Reset mocks
     jest.clearAllMocks()
     mockControllerManager.getLightingController = jest.fn().mockReturnValue({ onBeat: jest.fn() })
     mockControllerManager.getCueHandler = jest.fn().mockReturnValue({ handleCue: jest.fn() })
+    mockControllerManager.getLifecyclePhase = jest.fn().mockReturnValue('running')
+    mockControllerManager.init = jest.fn()
 
     // Capture the handlers when they're registered
     mockIpcMain.handle.mockImplementation((channel: string, handler: any) => {
       if (channel === 'get-cue-groups') {
-        getCueGroupsHandler = handler
+        getCueGroupsHandler = calledFromRenderer(handler)
       } else if (channel === 'get-available-cues') {
-        getAvailableCuesHandler = handler
+        getAvailableCuesHandler = calledFromRenderer(handler)
       } else if (channel === LIGHT.SIMULATE_BEAT) {
-        simulateBeatHandler = handler
+        simulateBeatHandler = calledFromRenderer(handler)
       } else if (channel === LIGHT.START_TEST_EFFECT) {
-        startTestEffectHandler = handler
+        startTestEffectHandler = calledFromRenderer(handler)
+      } else if (channel === LIGHT.GET_CUE_SOURCE_GROUP) {
+        getCueSourceGroupHandler = calledFromRenderer(handler)
       }
     })
 
@@ -207,6 +218,42 @@ describe('IPC Light Handlers for Cue Registry', () => {
       expect(groupInfo).toHaveLength(2)
       expect(groupInfo.map((g: { id: string }) => g.id)).not.toContain('motion-only')
     })
+
+    it('answers once the cold init has filled the registry', async () => {
+      let finishInit = (): void => undefined
+      mockControllerManager.getLifecyclePhase = jest.fn().mockReturnValue('initializing')
+      mockControllerManager.init = jest.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finishInit = resolve
+          }),
+      )
+      registry.reset()
+
+      const answer = getCueGroupsHandler({})
+      registry.registerGroup(customGroup)
+      finishInit()
+
+      expect((await answer).map((g: { id: string }) => g.id)).toEqual(['custom'])
+    })
+
+    it('answers with what the registry holds when the cold init fails', async () => {
+      mockControllerManager.getLifecyclePhase = jest.fn().mockReturnValue('initializing')
+      mockControllerManager.init = jest.fn(() => Promise.reject(new Error('no appData')))
+
+      const groupInfo = await getCueGroupsHandler({})
+
+      expect(groupInfo).toHaveLength(2)
+    })
+
+    it('leaves a failed init for the user to retry', async () => {
+      mockControllerManager.getLifecyclePhase = jest.fn().mockReturnValue('failed')
+      mockControllerManager.init = jest.fn()
+
+      await getCueGroupsHandler({})
+
+      expect(mockControllerManager.init).not.toHaveBeenCalled()
+    })
   })
 
   describe('get-available-cues handler', () => {
@@ -286,6 +333,40 @@ describe('IPC Light Handlers for Cue Registry', () => {
         bpm,
         cueGroup,
       )
+    })
+  })
+
+  describe('cue state', () => {
+    beforeEach(() => {
+      registry.registerGroup({
+        id: 'stars',
+        name: 'Stars',
+        description: 'Star power overlay',
+        cues: new Map([[CueType.StarPower, new MockCueImplementation('stars-star-power')]]),
+      })
+    })
+
+    it('pushes each update with the slot its cue plays in', () => {
+      registry.getCueImplementationFromGroup(CueType.StarPower, 'stars', 'tracked')
+
+      expect(sendToAllWindows).toHaveBeenCalledWith(
+        RENDERER_RECEIVE.CUE_STATE_UPDATE,
+        expect.objectContaining({
+          cueType: CueType.StarPower,
+          groupName: 'Stars',
+          slot: 'star-power',
+        }),
+      )
+    })
+
+    it('answers the source group lookup with the slot its cue plays in', async () => {
+      registry.getCueImplementationFromGroup(CueType.StarPower, 'stars', 'tracked')
+
+      await expect(getCueSourceGroupHandler({}, CueType.StarPower)).resolves.toMatchObject({
+        success: true,
+        groupId: 'stars',
+        slot: 'star-power',
+      })
     })
   })
 })

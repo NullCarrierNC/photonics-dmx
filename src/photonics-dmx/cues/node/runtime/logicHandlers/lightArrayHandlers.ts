@@ -23,7 +23,7 @@ export const lightsFromIndexHandler: LogicHandler<'lights-from-index'> = (logicN
     return ctx.next()
   }
 
-  const lightsArray = sourceVar.value as TrackedLight[]
+  const lightsArray = sourceVar.value
 
   if (lightsArray.length === 0) {
     warnOncePerNode(
@@ -61,17 +61,15 @@ export const lightsFromIndexHandler: LogicHandler<'lights-from-index'> = (logicN
   } else {
     // Handle variable source
     const varName = logicNode.index.name
-    const cueVar = context.cueLevelVarStore.get(varName)
-    const groupVar = context.groupLevelVarStore.get(varName)
-    const varValue = cueVar ?? groupVar
+    const varValue = context.readVariable(varName)
 
     if (varValue) {
       if (varValue.type === 'number') {
         // Single number variable
-        indices = [Math.floor(Number(varValue.value))]
+        indices = [Math.floor(varValue.value)]
       } else if (varValue.type === 'string') {
         // String variable - could be a single number or comma-separated list
-        const strValue = String(varValue.value)
+        const strValue = varValue.value
         if (strValue.includes(',')) {
           // Comma-separated list
           indices = strValue
@@ -89,16 +87,8 @@ export const lightsFromIndexHandler: LogicHandler<'lights-from-index'> = (logicN
             indices = [parsed]
           }
         }
-      } else if (Array.isArray(varValue.value)) {
-        // Array variable - assume it's an array of numbers (for future support)
-        indices = (varValue.value as unknown[])
-          .map((v) => {
-            const num = typeof v === 'number' ? v : Number(v)
-            return isNaN(num) ? null : Math.floor(num)
-          })
-          .filter((idx): idx is number => idx !== null)
-      } else {
-        // Try to parse as number
+      } else if (!Array.isArray(varValue.value)) {
+        // A light or colour array holds no indices. Anything else is parsed as a number.
         const parsed = Number(varValue.value)
         if (!isNaN(parsed)) {
           indices = [Math.floor(parsed)]
@@ -147,7 +137,7 @@ export const reverseLightsHandler: LogicHandler<'reverse-lights'> = (logicNode, 
     return ctx.next()
   }
 
-  const lightsArray = sourceVar.value as TrackedLight[]
+  const lightsArray = sourceVar.value
   const reversedLights = [...lightsArray].reverse()
 
   // Assign the reversed array to the target variable
@@ -170,7 +160,7 @@ export const createPairsHandler: LogicHandler<'create-pairs'> = (logicNode, ctx)
     return ctx.next()
   }
 
-  const lightsArray = sourceVar.value as TrackedLight[]
+  const lightsArray = sourceVar.value
   let pairedLights: TrackedLight[]
 
   if (logicNode.pairType === 'opposite') {
@@ -198,7 +188,7 @@ export const concatLightsHandler: LogicHandler<'concat-lights'> = (logicNode, ct
     const sourceVar = sourceVarStore.get(varName)
 
     if (sourceVar && sourceVar.type === 'light-array') {
-      concatResult.push(...(sourceVar.value as TrackedLight[]))
+      concatResult.push(...sourceVar.value)
     } else {
       warnOncePerNode(
         degenerateKey(`concat:${varName}`),
@@ -215,7 +205,7 @@ export const concatLightsHandler: LogicHandler<'concat-lights'> = (logicNode, ct
 }
 
 export const buildRingHandler: LogicHandler<'build-ring'> = (logicNode, ctx) => {
-  const { lightManager, getVarStore } = ctx
+  const { lightManager, getVarStore, context } = ctx
   // Build a virtual RING_STEPS-step (8) LED ring from the whole rig so every chase keeps
   // its authored 8-step shape and timing on any light count. Three rules keyed on
   // divisibility against the ring size:
@@ -229,7 +219,7 @@ export const buildRingHandler: LogicHandler<'build-ring'> = (logicNode, ctx) => 
   if (!lightManager) {
     throw new Error('ring/all-lights logic is not supported without a light manager')
   }
-  const allLights = extractConfigDataValue('all-lights-array', lightManager)
+  const allLights = extractConfigDataValue('all-lights-array', lightManager, context.unknownValues)
   const lights = Array.isArray(allLights) ? allLights : []
   const n = lights.length
 
@@ -270,7 +260,7 @@ export const shuffleLightsHandler: LogicHandler<'shuffle-lights'> = (logicNode, 
     return ctx.next()
   }
 
-  const lightsArray = sourceVar.value as TrackedLight[]
+  const lightsArray = sourceVar.value
   const shuffled = shuffle(lightsArray)
   const targetVarStore = getVarStore(logicNode.assignTo)
   targetVarStore.set(logicNode.assignTo, { type: 'light-array', value: shuffled })

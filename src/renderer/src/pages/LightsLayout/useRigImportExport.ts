@@ -1,5 +1,10 @@
-import { useCallback, useState, type Dispatch, type SetStateAction } from 'react'
-import type { DmxFixture, DmxRig, LightingConfiguration } from '../../../../photonics-dmx/types'
+import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import {
+  ConfigStrobeType,
+  type DmxFixture,
+  type DmxRig,
+  type LightingConfiguration,
+} from '../../../../photonics-dmx/types'
 import {
   reconcileImportedTemplates,
   prepareImportedRig,
@@ -16,6 +21,9 @@ import {
   deleteDmxRig,
 } from '../../ipcApi'
 import type { ImportRigSummary } from './components/ImportRigModal'
+import { restartErrorOf, restartFailureMessage, wasCancelled } from '../../ipc/ipcResult'
+import { newRigName } from './lightsLayoutHelpers'
+import { reportRoutingNotCleared, rigsLeftAfterDelete } from '../../utils/rigRouting'
 import type { ToastType } from '../../hooks/useToast'
 import type { ConfirmOptions } from '../../hooks/useConfirm'
 import { createLogger } from '../../../../shared/logger'
@@ -24,25 +32,12 @@ const log = createLogger('useRigImportExport')
 
 type ShowToast = (message: string, type?: ToastType, duration?: number) => void
 
-/**
- * Strip a rig's `outputs` so it falls back to "publish to every enabled wire sender". Applied to the
- * lone survivor when a delete collapses the rig set to one — mirrors ActiveRigsSettings, where the
- * routing UI hides at a single rig and a stale routing choice would otherwise be stuck on invisibly.
- */
-function clearRigOutputs(rig: DmxRig): DmxRig {
-  if (rig.outputs === undefined) {
-    return rig
-  }
-  const { outputs: _omit, ...rest } = rig
-  return rest
-}
-
 /** A parsed, validated import awaiting the user's confirmation in the modal. */
 export type PendingRigImport = {
   sourceBasename: string
   /** The validated rig from the file (not yet re-linked / renamed). */
   rig: DmxRig
-  /** New templates to persist to My Lights on commit. */
+  /** New templates to persist to Light Templates on commit. */
   templatesToAdd: DmxFixture[]
   /** Imported template id → final template id, for re-linking the rig's `fixtureId`s. */
   fixtureIdMap: Record<string, string>
@@ -55,6 +50,10 @@ interface UseRigImportExportParams {
   setRigs: Dispatch<SetStateAction<DmxRig[]>>
   activeRigId: string | null
   setActiveRigId: (id: string) => void
+  /** Whether the selected rig's read has answered. Every rig write is held until it has. */
+  rigLoaded: boolean
+  /** With one active rig allowed, main deactivates the others whenever a rig is saved active. */
+  allowMultipleActiveRigs: boolean
   setRigName: (name: string) => void
   setActiveLightsConfig: (config: LightingConfiguration) => void
   myFixtureLibrary: DmxFixture[]
@@ -68,14 +67,40 @@ interface UseRigImportExportParams {
   confirm: (options: ConfirmOptions) => Promise<boolean>
 }
 
-const CANCEL_EXPORT = 'User cancelled export.'
-const CANCEL_IMPORT = 'User cancelled import.'
+/**
+ * Shows the success message of a create or delete, or in its place that the lights did not restart
+ * when a controller restart after any of its saves failed.
+ */
+function reportLanded(showToast: ShowToast, results: unknown[], success: string): void {
+  const restartError = results.map(restartErrorOf).find((error) => error !== undefined)
+  if (restartError === undefined) {
+    showToast(success, 'success', 4000)
+    return
+  }
+  log.error('The restart after a rig write failed:', restartError)
+  showToast(restartFailureMessage(restartError), 'error', 8000)
+}
+
+/**
+ * The rig that stops driving the lights when `incoming` is saved, or undefined when none does.
+ * With one active rig allowed, main deactivates every other rig when an active one is saved.
+ */
+function rigTakenOver(
+  rigs: readonly DmxRig[],
+  incoming: DmxRig,
+  allowMultipleActiveRigs: boolean,
+): DmxRig | undefined {
+  if (allowMultipleActiveRigs || !incoming.active) return undefined
+  return rigs.find((rig) => rig.active && rig.id !== incoming.id)
+}
 
 export function useRigImportExport({
   rigs,
   setRigs,
   activeRigId,
   setActiveRigId,
+  rigLoaded,
+  allowMultipleActiveRigs,
   setRigName,
   setActiveLightsConfig,
   myFixtureLibrary,
@@ -88,7 +113,7 @@ export function useRigImportExport({
   const [pendingImport, setPendingImport] = useState<PendingRigImport | null>(null)
 
   // Adopt the backend-canonical rig shape after a save (migration + template sync materialize
-  // derived fields), then select it — mirrors LightsLayout.handleSaveChanges so the new rig is
+  // derived fields), then select it. This mirrors LightsLayout.handleSaveChanges so the new rig is
   // selected and the unsaved indicator stays clean. Falls back to the local rig if the re-read fails.
   const selectSavedRig = useCallback(
     async (newRig: DmxRig) => {
@@ -118,7 +143,7 @@ export function useRigImportExport({
     try {
       const result = await exportRig(activeRigId)
       if (!result.success) {
-        if (result.error !== CANCEL_EXPORT) {
+        if (!wasCancelled(result)) {
           showToast(result.error, 'error', 5000)
         }
         return
@@ -129,8 +154,8 @@ export function useRigImportExport({
         3500,
       )
     } catch (error) {
-      log.error('Failed to export layout:', error)
-      showToast('Failed to export layout.', 'error', 5000)
+      log.error('Failed to export rig:', error)
+      showToast('Failed to export rig.', 'error', 5000)
     }
   }, [activeRigId, isDirty, showToast])
 
@@ -139,13 +164,20 @@ export function useRigImportExport({
     try {
       const result = await pickRigImportFile()
       if (!result.success) {
-        if (result.error !== CANCEL_IMPORT) {
+        if (!wasCancelled(result)) {
           showToast(result.error, 'error', 5000)
         }
         return
       }
+      if (result.repairs.length > 0) {
+        showToast(
+          `Some fixture values in ${result.sourceBasename} could not be used as stored and were reset or dropped: ${result.repairs.join(', ')}`,
+          'warning',
+          8000,
+        )
+      }
 
-      // Preview the de-dup against the current My Lights so the modal can summarize it.
+      // Preview the de-dup against the current light templates so the modal can summarize it.
       const { templatesToAdd, fixtureIdMap, reusedCount } = reconcileImportedTemplates(
         result.templates,
         myFixtureLibrary,
@@ -173,19 +205,25 @@ export function useRigImportExport({
 
   const clearPendingImport = useCallback(() => setPendingImport(null), [])
 
-  const commitPendingImport = useCallback(
+  const commitImport = useCallback(
     async (rigName: string) => {
       if (!pendingImport) return
       const pending = pendingImport
       try {
-        // Persist new templates first so the rig's fixtureIds resolve when the rig is saved.
-        if (pending.templatesToAdd.length > 0) {
-          const nextLibrary = [...myFixtureLibrary, ...pending.templatesToAdd]
+        // Persist new templates first so the rig's fixtureIds resolve when the rig is saved. A
+        // retry after a refused rig save finds them in the library already.
+        const missing = pending.templatesToAdd.filter(
+          (template) => !myFixtureLibrary.some((held) => held.id === template.id),
+        )
+        let templatesRes: unknown
+        if (missing.length > 0) {
+          const nextLibrary = [...myFixtureLibrary, ...missing]
           const res = await saveMyLights(nextLibrary)
           if (!res.success) {
             showToast(res.error || 'Failed to import light templates.', 'error', 5000)
             return
           }
+          templatesRes = res
           setMyFixtureLibrary(nextLibrary)
         }
 
@@ -196,22 +234,99 @@ export function useRigImportExport({
         )
         const rigRes = await saveDmxRig(newRig)
         if (!rigRes.success) {
-          showToast(rigRes.error || 'Failed to import layout.', 'error', 5000)
+          showToast(rigRes.error || 'Failed to import rig.', 'error', 5000)
           return
         }
 
         await selectSavedRig(newRig)
         setPendingImport(null)
-        showToast(`Layout imported: ${newRig.name}`, 'success', 4000)
+        reportLanded(showToast, [templatesRes, rigRes], `Rig imported: ${newRig.name}`)
       } catch (error) {
-        log.error('Failed to import layout:', error)
-        showToast('Failed to import layout.', 'error', 5000)
+        log.error('Failed to import rig:', error)
+        showToast('Failed to import rig.', 'error', 5000)
       }
     },
     [pendingImport, myFixtureLibrary, rigs, setMyFixtureLibrary, selectSavedRig, showToast],
   )
 
-  const handleDuplicate = useCallback(async () => {
+  // Every rig write on the page (Save Changes, Delete, New Rig, Duplicate, Import) restarts the
+  // controllers or rewrites the rigs file, so one runs at a time, and none runs before the selected
+  // rig has loaded. A write asked for while held is turned away, and `writesHeld` greys every rig
+  // write button.
+  const writingRef = useRef(false)
+  const [writing, setWriting] = useState(false)
+  const holdRigWrite = useCallback(
+    async (write: () => Promise<void>) => {
+      if (writingRef.current || !rigLoaded) return
+      writingRef.current = true
+      setWriting(true)
+      await write().finally(() => {
+        writingRef.current = false
+        setWriting(false)
+      })
+    },
+    [rigLoaded],
+  )
+
+  const commitPendingImport = useCallback(
+    (rigName: string) => holdRigWrite(() => commitImport(rigName)),
+    [holdRigWrite, commitImport],
+  )
+
+  // Asks before `incoming` takes output over from the rig driving the lights. True when nothing is
+  // taken over or the user agreed.
+  const confirmTakeover = useCallback(
+    async (incoming: DmxRig, lead: string, title: string, confirmLabel: string) => {
+      const taken = rigTakenOver(rigs, incoming, allowMultipleActiveRigs)
+      if (!taken) return true
+      return confirm({
+        title,
+        message: `${lead} "${taken.name}" stops driving your lights.`,
+        confirmLabel,
+      })
+    },
+    [rigs, allowMultipleActiveRigs, confirm],
+  )
+
+  const createRig = useCallback(async () => {
+    if (!(await onBeforeDiscardingUnsaved())) return
+    const newRig: DmxRig = {
+      id: crypto.randomUUID(),
+      name: newRigName(rigs.map((rig) => rig.name)),
+      active: true,
+      config: {
+        numLights: 0,
+        lightLayout: { id: 'front', label: 'Front only' },
+        strobeType: ConfigStrobeType.None,
+        frontLights: [],
+        backLights: [],
+        strobeLights: [],
+      },
+    }
+    const lead = `"${newRig.name}" starts with no lights and becomes the active rig.`
+    if (!(await confirmTakeover(newRig, lead, 'New Rig', 'Create rig'))) return
+    try {
+      const res = await saveDmxRig(newRig)
+      if (!res.success) {
+        log.error('Failed to create new rig:', res.error)
+        showToast(res.error || 'Failed to create rig.', 'error', 5000)
+        return
+      }
+      await selectSavedRig(newRig)
+      const restartError = restartErrorOf(res)
+      if (restartError !== undefined) {
+        log.error('The restart after creating the rig failed:', restartError)
+        showToast(restartFailureMessage(restartError), 'error', 8000)
+      }
+    } catch (error) {
+      log.error('Failed to create new rig:', error)
+      showToast('Failed to create rig.', 'error', 5000)
+    }
+  }, [onBeforeDiscardingUnsaved, rigs, confirmTakeover, selectSavedRig, showToast])
+
+  const handleNewRig = useCallback(() => holdRigWrite(createRig), [holdRigWrite, createRig])
+
+  const duplicateActiveRig = useCallback(async () => {
     if (!(await onBeforeDiscardingUnsaved())) return
     const source = rigs.find((r) => r.id === activeRigId)
     if (!source) {
@@ -223,20 +338,27 @@ export function useRigImportExport({
         source,
         rigs.map((r) => r.name),
       )
+      const lead = `"${newRig.name}" becomes the active rig.`
+      if (!(await confirmTakeover(newRig, lead, 'Duplicate rig', 'Duplicate'))) return
       const res = await saveDmxRig(newRig)
       if (!res.success) {
         showToast(res.error || 'Failed to duplicate layout.', 'error', 5000)
         return
       }
       await selectSavedRig(newRig)
-      showToast(`Rig duplicated: ${newRig.name}`, 'success', 4000)
+      reportLanded(showToast, [res], `Rig duplicated: ${newRig.name}`)
     } catch (error) {
       log.error('Failed to duplicate rig:', error)
       showToast('Failed to duplicate layout.', 'error', 5000)
     }
-  }, [onBeforeDiscardingUnsaved, rigs, activeRigId, selectSavedRig, showToast])
+  }, [onBeforeDiscardingUnsaved, rigs, activeRigId, confirmTakeover, selectSavedRig, showToast])
 
-  const handleDelete = useCallback(async () => {
+  const handleDuplicate = useCallback(
+    () => holdRigWrite(duplicateActiveRig),
+    [holdRigWrite, duplicateActiveRig],
+  )
+
+  const deleteActiveRig = useCallback(async () => {
     if (!activeRigId) return
     if (rigs.length <= 1) {
       showToast('You need at least one layout.', 'info', 4000)
@@ -247,7 +369,7 @@ export function useRigImportExport({
 
     const confirmed = await confirm({
       title: 'Delete rig',
-      message: `Delete "${target.name}"? This permanently removes the rig. Your My Lights templates are not affected.`,
+      message: `Delete "${target.name}"? This permanently removes the rig. Your light templates are not affected.`,
       confirmLabel: 'Delete rig',
       danger: true,
     })
@@ -260,35 +382,20 @@ export function useRigImportExport({
         return
       }
 
-      const remaining = rigs.filter((r) => r.id !== activeRigId)
-      // Collapsing to a single rig hides the routing UI elsewhere; strip the survivor's outputs.
-      if (remaining.length === 1) {
-        const cleared = clearRigOutputs(remaining[0])
-        if (cleared !== remaining[0]) {
-          await saveDmxRig(cleared)
-        }
+      const routing = await rigsLeftAfterDelete(rigs.filter((r) => r.id !== activeRigId))
+      const { listed } = routing
+      setRigs(listed)
+      if (listed.length > 0) {
+        setActiveRigId(listed[0].id)
+        setRigName(listed[0].name)
+        setActiveLightsConfig(listed[0].config)
       }
 
-      // Select a surviving rig and adopt its canonical shape (re-read so template sync is applied).
-      const nextId = remaining[0].id
-      try {
-        const freshRigs = await getDmxRigs()
-        setRigs(freshRigs)
-        const next = freshRigs.find((r) => r.id === nextId) ?? freshRigs[0]
-        if (next) {
-          setActiveRigId(next.id)
-          setRigName(next.name)
-          setActiveLightsConfig(next.config)
-        }
-      } catch (err) {
-        log.error('Failed to refresh rigs after delete; using local list', err)
-        setRigs(remaining)
-        setActiveRigId(remaining[0].id)
-        setRigName(remaining[0].name)
-        setActiveLightsConfig(remaining[0].config)
+      if (routing.failure !== undefined) {
+        reportRoutingNotCleared(showToast, target.name, listed[0], routing.failure)
+        return
       }
-
-      showToast(`Rig deleted: ${target.name}`, 'success', 4000)
+      reportLanded(showToast, [res, routing.result], `Rig deleted: ${target.name}`)
     } catch (error) {
       log.error('Failed to delete rig:', error)
       showToast('Failed to delete rig.', 'error', 5000)
@@ -304,10 +411,24 @@ export function useRigImportExport({
     setActiveLightsConfig,
   ])
 
+  const handleDelete = useCallback(
+    () => holdRigWrite(deleteActiveRig),
+    [holdRigWrite, deleteActiveRig],
+  )
+
+  // An imported rig is always saved active.
+  const importTakesOverFrom = allowMultipleActiveRigs
+    ? null
+    : rigs.find((rig) => rig.active)?.name ?? null
+
   return {
     pendingImport,
+    importTakesOverFrom,
+    writesHeld: writing || !rigLoaded,
+    holdRigWrite,
     handleExport,
     handleImport,
+    handleNewRig,
     handleDuplicate,
     handleDelete,
     commitPendingImport,

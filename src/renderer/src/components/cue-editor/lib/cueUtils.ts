@@ -2,13 +2,19 @@ import type {
   AudioEventNode,
   AudioNodeCueDefinition,
   EffectFile,
+  EffectMode,
   NodeCueFile,
+  NodeCueMode,
   ValueSource,
   NetNodeCueDefinition,
 } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import type { NetEventType } from '../../../../../photonics-dmx/types'
 import { AUDIO_EVENT_OPTIONS, YARG_EVENT_OPTIONS } from './options'
 import { createId } from './cueDefaults'
+import {
+  isCueType,
+  isHandlerOwnedCueType,
+} from '../../../../../photonics-dmx/cues/types/cueTypeCatalog'
 
 /**
  * Run `update` over the cue with id `cueId`, keeping the file's own net-or-audio shape.
@@ -63,6 +69,54 @@ export function replaceEffectInFile<F extends EffectFile>(
   return updateEffectInFile(file, effectId, () => updated)
 }
 
+/** The last segment of a file path, on either separator. */
+export function fileBasename(filePath: string): string {
+  return filePath.split(/[/\\]/).pop() ?? filePath
+}
+
+/** The group ids of some files, compared the way the files store them. */
+export const groupIdsLower = (summaries: readonly { groupId: string }[]): Set<string> =>
+  new Set(summaries.map((f) => f.groupId.trim().toLowerCase()))
+
+/** The basenames of some files, lowercased for a case-insensitive name check. */
+export const basenamesLower = (summaries: readonly { path: string }[]): Set<string> =>
+  new Set(summaries.map((f) => fileBasename(f.path).toLowerCase()))
+
+/** A picked file as a new file of the user's: under `groupId`, with no shipped-library markers. */
+export function asImportedFile<F extends NodeCueFile | EffectFile>(file: F, groupId: string): F {
+  const imported = { ...file, group: { ...file.group, id: groupId } }
+  delete imported.bundled
+  delete imported.cueVersion
+  return imported
+}
+
+/**
+ * A picked cue file as it saves from the tab it was imported on, or null when that tab has no place
+ * for it. The rb3 tab re-stamps a YARG-shaped file as rb3, since rb3 reuses the YARG cue shape, and
+ * an audio file has no rb3 shape. The Stage Kit and default designations stay with the shipped
+ * library.
+ */
+export function importedCueFile(
+  file: NodeCueFile,
+  saveMode: NodeCueMode,
+  groupId: string,
+): NodeCueFile | null {
+  if (saveMode !== 'rb3') return withoutDesignations(asImportedFile(file, groupId))
+  if (file.mode === 'audio') return null
+  return withoutDesignations(asImportedFile({ ...file, mode: 'rb3' }, groupId))
+}
+
+function withoutDesignations(file: NodeCueFile): NodeCueFile {
+  const group = { ...file.group }
+  delete group.isDefault
+  delete group.isStageKit
+  return { ...file, group }
+}
+
+/** The effect library a platform's cues use. RB3 cues reference the YARG effects. */
+export const effectModeFor = (mode: NodeCueMode): EffectMode =>
+  mode === 'audio' ? 'audio' : 'yarg'
+
 // Helper to display ValueSource as text
 const displayValueSource = (vs: ValueSource | undefined, defaultValue: string = ''): string => {
   if (!vs) return defaultValue
@@ -94,20 +148,15 @@ const getTextColorForBg = (name: string): string => {
 
 // 'RB3' is the fixed always-active RB3 gameplay cue, authored only on the RB3 editor platform;
 // it must never surface in the YARG "Game Event Trigger" picker.
-const HIDDEN_CUE_TYPES = new Set([
-  'NoCue',
-  'UnknownCue',
-  'Strobe',
-  'DisableAll',
-  'Strobe_Off',
-  'RB3',
-])
+const HIDDEN_CUE_TYPES = new Set(['UnknownCue', 'Strobe', 'DisableAll', 'RB3'])
 
-/** Returns false for internal/system cue types that should never appear in the UI selector. */
+/**
+ * Returns false for internal/system cue types that should never appear in the UI selector, and
+ * for those the cue handler plays itself, which no library cue can answer.
+ */
 function isCueTypeSelectable(type: string): boolean {
   if (HIDDEN_CUE_TYPES.has(type)) return false
-  if (type.startsWith('Keyframe_')) return false
-  return true
+  return !(isCueType(type) && isHandlerOwnedCueType(type))
 }
 
 /**
@@ -169,14 +218,14 @@ function resolveCueCollisions(
   const next = JSON.parse(JSON.stringify(cue)) as AnyNodeCue
   const notices: string[] = []
 
-  // (a) ID collision — regenerate against any sibling id.
+  // (a) ID collision: regenerate against any sibling id.
   const siblingIds = new Set(siblings.map((c) => c.id))
   if (siblingIds.has(next.id)) {
     next.id = `cue-${createId()}`
-    notices.push(`ID already in use — regenerated to "${next.id}".`)
+    notices.push(`ID already in use, regenerated to "${next.id}".`)
   }
 
-  // (b) Name collision — append " (pasted1)", " (pasted2)", … until unique (case-insensitive).
+  // (b) Name collision: append " (pasted1)", " (pasted2)", … until unique (case-insensitive).
   const siblingNamesLower = new Set(siblings.map((c) => (c.name ?? '').trim().toLowerCase()))
   const originalName = (next.name ?? '').trim()
   if (siblingNamesLower.has(originalName.toLowerCase())) {
@@ -187,10 +236,10 @@ function resolveCueCollisions(
       candidate = `${originalName} (pasted${n})`
     }
     next.name = candidate
-    notices.push(`Name already in use — renamed to "${candidate}".`)
+    notices.push(`Name already in use, renamed to "${candidate}".`)
   }
 
-  // (c) Cue-type collision (lighting cues only) — reassign to a free type.
+  // (c) Cue-type collision (lighting cues only): reassign to a free type.
   const cueType = getCueTypeId(next)
   if (cueType !== null) {
     const inUse = new Set(siblings.map(getCueTypeId).filter((t): t is string => t !== null))
@@ -199,7 +248,7 @@ function resolveCueCollisions(
       if (free) {
         setCueTypeId(next, free)
         notices.push(
-          `Cue type "${cueType}" was already in use — changed to "${free}". You can change this in the main editor.`,
+          `Cue type "${cueType}" was already in use, changed to "${free}". You can change this in the main editor.`,
         )
       } else if ('cueTypeId' in next) {
         // Audio cue types are free-form: synthesise a unique id when the registry has none free.
@@ -211,11 +260,11 @@ function resolveCueCollisions(
         }
         setCueTypeId(next, candidate)
         notices.push(
-          `Cue type "${cueType}" was already in use — changed to "${candidate}". You can change this in the main editor.`,
+          `Cue type "${cueType}" was already in use, changed to "${candidate}". You can change this in the main editor.`,
         )
       } else {
         notices.push(
-          `Cue type "${cueType}" is already in use and no free cue type is available — change it in the main editor.`,
+          `Cue type "${cueType}" is already in use and no free cue type is available. Change it in the main editor.`,
         )
       }
     }

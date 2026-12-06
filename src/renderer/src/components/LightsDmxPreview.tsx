@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useMemo } from 'react'
 import { useAtom } from 'jotai'
 import { dmxPreviewDimensionAtom } from '@renderer/atoms'
 import { MdTv } from 'react-icons/md'
@@ -6,9 +6,8 @@ import { FaUser } from 'react-icons/fa'
 import {
   LightingConfiguration,
   DmxFixture,
-  FixtureTypes,
-  RgbMovingHeadDmxChannels,
-  ConfigStrobeType,
+  isMovingHead,
+  type DmxLight,
 } from '../../../photonics-dmx/types'
 import { panTiltDmxToSphericalXY } from './lightsDmxPreviewMath'
 import {
@@ -18,12 +17,15 @@ import {
 } from './dmxPreviewLightColor'
 import { fixtureDmxValuesEqual } from './fixtureDmxValues'
 import LightsDmxPreview3D from './LightsDmxPreview3D'
+import { previewStrobeLights } from './previewStrobeLights'
 
 interface LightsDmxPreviewProps {
   lightingConfig: LightingConfiguration
   dmxValues: Record<number, number>
   /** Controls pinned to the card's bottom-left corner, for anything governing how it draws. */
   cornerControls?: React.ReactNode
+  /** An action pinned to the card's top-right corner, such as opening it in its own window. */
+  headerAction?: React.ReactNode
 }
 
 export {
@@ -33,7 +35,7 @@ export {
 } from './lightsDmxPreviewMath'
 
 const previewLegendEdgeClass =
-  'pointer-events-none absolute z-[1] text-[10px] sm:text-[11px] font-medium text-gray-600 dark:text-gray-400 leading-tight select-none'
+  'pointer-events-none absolute z-1 text-[10px] sm:text-[11px] font-medium text-gray-600 dark:text-gray-400 leading-tight select-none'
 
 const PreviewDimensionToggle: React.FC<{
   mode: '2d' | '3d'
@@ -46,13 +48,13 @@ const PreviewDimensionToggle: React.FC<{
       aria-label="Preview dimension">
       <button
         type="button"
-        className={`px-3 py-1 text-sm font-medium rounded ${mode === '2d' ? 'bg-white dark:bg-gray-600 shadow' : 'text-gray-600 dark:text-gray-300'}`}
+        className={`px-3 py-1 text-sm font-medium rounded-sm ${mode === '2d' ? 'bg-white dark:bg-gray-600 shadow-sm' : 'text-gray-600 dark:text-gray-300'}`}
         onClick={() => onChange('2d')}>
         2D
       </button>
       <button
         type="button"
-        className={`px-3 py-1 text-sm font-medium rounded ${mode === '3d' ? 'bg-white dark:bg-gray-600 shadow' : 'text-gray-600 dark:text-gray-300'}`}
+        className={`px-3 py-1 text-sm font-medium rounded-sm ${mode === '3d' ? 'bg-white dark:bg-gray-600 shadow-sm' : 'text-gray-600 dark:text-gray-300'}`}
         onClick={() => onChange('3d')}>
         3D
       </button>
@@ -67,7 +69,9 @@ const DmxPreviewWithStageLegend: React.FC<{
   showStageLegend?: boolean
   /** Pinned bottom-left, clear of the stage legend and the lights. */
   cornerControls?: React.ReactNode
-}> = ({ children, showStageLegend = true, cornerControls }) => (
+  /** Pinned top-right, clear of the stage legend. */
+  headerAction?: React.ReactNode
+}> = ({ children, showStageLegend = true, cornerControls, headerAction }) => (
   <div
     className={`relative mt-4 rounded-lg bg-gray-200 dark:bg-gray-700 ${
       showStageLegend
@@ -85,14 +89,14 @@ const DmxPreviewWithStageLegend: React.FC<{
           Downstage (toward audience)
         </span>
         <span
-          className={`${previewLegendEdgeClass} left-1.5 sm:left-3 top-1/2 -translate-y-1/2 w-[5.25rem] sm:w-[6rem] text-left`}>
+          className={`${previewLegendEdgeClass} left-1.5 sm:left-3 top-1/2 -translate-y-1/2 w-21 sm:w-24 text-left`}>
           Stage Right
           <span className="block text-[9px] sm:text-[10px] font-normal text-gray-500 dark:text-gray-400">
             (Audience Left)
           </span>
         </span>
         <span
-          className={`${previewLegendEdgeClass} right-1.5 sm:right-3 top-1/2 -translate-y-1/2 w-[5.25rem] sm:w-[6rem] text-right`}>
+          className={`${previewLegendEdgeClass} right-1.5 sm:right-3 top-1/2 -translate-y-1/2 w-21 sm:w-24 text-right`}>
           Stage Left
           <span className="block text-[9px] sm:text-[10px] font-normal text-gray-500 dark:text-gray-400">
             (Audience Right)
@@ -102,9 +106,10 @@ const DmxPreviewWithStageLegend: React.FC<{
     )}
     <div className="relative z-0 flex w-full min-w-0 flex-col items-center">{children}</div>
     {cornerControls && (
-      <div className="absolute z-[2] bottom-1.5 left-1.5 sm:bottom-2 sm:left-3">
-        {cornerControls}
-      </div>
+      <div className="absolute z-2 bottom-1.5 left-1.5 sm:bottom-2 sm:left-3">{cornerControls}</div>
+    )}
+    {headerAction && (
+      <div className="absolute z-2 top-1.5 right-1.5 sm:top-2 sm:right-3">{headerAction}</div>
     )}
   </div>
 )
@@ -116,7 +121,7 @@ const DmxPreviewWithStageLegend: React.FC<{
  * a ring so a channel driven to 0 still reads as a swatch rather than vanishing into the card.
  */
 const LightChannelSwatches: React.FC<{ entries: ChannelBreakdownEntry[] }> = ({ entries }) => (
-  <div className="flex flex-wrap justify-center gap-1 max-w-[5.5rem] mt-0.5">
+  <div className="flex flex-wrap justify-center gap-1 max-w-22 mt-0.5">
     {entries.map((entry) => (
       <span
         key={entry.label}
@@ -129,20 +134,38 @@ const LightChannelSwatches: React.FC<{ entries: ChannelBreakdownEntry[] }> = ({ 
   </div>
 )
 
-const isMovingHead = (light: DmxFixture): boolean => light.fixture === FixtureTypes.RGBMH
-
 const baseCircleClasses =
   'w-12 h-12 rounded-full flex items-center justify-center text-lg font-semibold shadow-md'
 const subtitleClass = 'text-[9px] text-gray-500 dark:text-gray-400 mt-0.5 select-none'
 
 type LightCircleProps = { light: DmxFixture; dmxValues: Record<number, number> }
+type RowLightCircleProps = LightCircleProps & { strobes: boolean }
 
 /** A fixture only redraws when its own addresses move; see {@link fixtureDmxValuesEqual}. */
 const lightCirclePropsEqual = (a: LightCircleProps, b: LightCircleProps): boolean =>
   a.light === b.light && fixtureDmxValuesEqual(a.light, a.dmxValues, b.dmxValues)
 
-/** One light's circle (moving heads include the pan/tilt dot overlay) and its swatch row. */
-const LightCircle = React.memo(function LightCircle({ light, dmxValues }: LightCircleProps) {
+const rowLightCirclePropsEqual = (a: RowLightCircleProps, b: RowLightCircleProps): boolean =>
+  a.strobes === b.strobes && lightCirclePropsEqual(a, b)
+
+/** Marks a front or back light that strobes on strobe cues. */
+const StrobeBadge: React.FC<{ light: DmxFixture }> = ({ light }) => (
+  <span
+    data-strobe-light={light.id}
+    className="mt-1 px-1 rounded-sm bg-gray-800 text-[9px] font-medium text-white select-none">
+    Strobe
+  </span>
+)
+
+/**
+ * One light's circle (moving heads include the pan/tilt dot overlay) and its swatch row, with a
+ * badge under the swatches when the light strobes.
+ */
+const LightCircle = React.memo(function LightCircle({
+  light,
+  dmxValues,
+  strobes,
+}: RowLightCircleProps) {
   const color = getDmxPreviewLightColorCss(light, dmxValues)
   const breakdown = getLightColorChannelBreakdown(light, dmxValues)
 
@@ -167,11 +190,12 @@ const LightCircle = React.memo(function LightCircle({ light, dmxValues }: LightC
             upstage / downstage
           </span>
         )}
+        {strobes && <StrobeBadge light={light} />}
       </div>
     )
   }
 
-  const channels = light.channels as RgbMovingHeadDmxChannels
+  const channels = light.channels
   const pan = dmxValues[channels.pan] ?? 0
   const tilt = dmxValues[channels.tilt] ?? 0
   const { xPct, yPct } = panTiltDmxToSphericalXY(pan, tilt, light.config)
@@ -212,18 +236,25 @@ const LightCircle = React.memo(function LightCircle({ light, dmxValues }: LightC
         </div>
       </div>
       {breakdown && <LightChannelSwatches entries={breakdown} />}
+      {strobes && <StrobeBadge light={light} />}
     </div>
   )
-}, lightCirclePropsEqual)
+}, rowLightCirclePropsEqual)
 
 /** A row of lights. */
-const LightRow: React.FC<{ lights: DmxFixture[]; dmxValues: Record<number, number> }> = ({
-  lights,
-  dmxValues,
-}) => (
+const LightRow: React.FC<{
+  lights: DmxLight[]
+  dmxValues: Record<number, number>
+  strobeIds: ReadonlySet<string>
+}> = ({ lights, dmxValues, strobeIds }) => (
   <div className="flex justify-center gap-x-4 mb-4">
     {lights.map((light, index) => (
-      <LightCircle key={light.id || `light-${index}`} light={light} dmxValues={dmxValues} />
+      <LightCircle
+        key={light.id || `light-${index}`}
+        light={light}
+        dmxValues={dmxValues}
+        strobes={strobeIds.has(light.id)}
+      />
     ))}
   </div>
 )
@@ -245,7 +276,8 @@ const StrobeIndicator = React.memo(function StrobeIndicator({
 }: LightCircleProps) {
   return (
     <div
-      className="w-24 h-8 flex items-center justify-center text-white dark:text-white rounded mt-4 mx-auto"
+      data-strobe-light={light.id}
+      className="w-24 h-8 flex items-center justify-center text-white dark:text-white rounded-sm mt-4 mx-auto"
       style={{
         backgroundColor: getDmxPreviewLightColorCss(light, dmxValues),
       }}>
@@ -258,14 +290,17 @@ const LightsDmxPreview: React.FC<LightsDmxPreviewProps> = ({
   lightingConfig,
   dmxValues,
   cornerControls,
+  headerAction,
 }) => {
   const layoutId = lightingConfig.lightLayout?.id ?? 'front'
   const isStacked = layoutId === 'stacked'
   const isTwoRowsOnStage = layoutId === 'two-rows'
   const [previewMode, setPreviewMode] = useAtom(dmxPreviewDimensionAtom)
 
-  const renderLightRow = (lights: DmxFixture[]) => (
-    <LightRow lights={lights} dmxValues={dmxValues} />
+  const strobes = useMemo(() => previewStrobeLights(lightingConfig), [lightingConfig])
+
+  const renderLightRow = (lights: DmxLight[]) => (
+    <LightRow lights={lights} dmxValues={dmxValues} strobeIds={strobes.ids} />
   )
 
   const renderPeople = () => <PreviewPeople />
@@ -280,7 +315,8 @@ const LightsDmxPreview: React.FC<LightsDmxPreviewProps> = ({
     return (
       <DmxPreviewWithStageLegend
         showStageLegend={previewMode === '2d'}
-        cornerControls={cornerControls}>
+        cornerControls={cornerControls}
+        headerAction={headerAction}>
         <PreviewDimensionToggle mode={previewMode} onChange={setPreviewMode} />
         {previewMode === '3d' ? (
           preview3d
@@ -308,8 +344,7 @@ const LightsDmxPreview: React.FC<LightsDmxPreviewProps> = ({
               </div>
             )}
 
-            {lightingConfig?.strobeType === ConfigStrobeType.Dedicated &&
-              lightingConfig.strobeLights.map((strobeLight) => renderStrobeIndicator(strobeLight))}
+            {strobes.strobeRow.map((strobeLight) => renderStrobeIndicator(strobeLight))}
 
             {((lightingConfig?.frontLights.length ?? 0) > 0 ||
               (lightingConfig?.backLights.length ?? 0) > 0) &&
@@ -323,7 +358,8 @@ const LightsDmxPreview: React.FC<LightsDmxPreviewProps> = ({
   return (
     <DmxPreviewWithStageLegend
       showStageLegend={previewMode === '2d'}
-      cornerControls={cornerControls}>
+      cornerControls={cornerControls}
+      headerAction={headerAction}>
       <PreviewDimensionToggle mode={previewMode} onChange={setPreviewMode} />
       {previewMode === '3d' ? (
         preview3d
@@ -342,8 +378,7 @@ const LightsDmxPreview: React.FC<LightsDmxPreviewProps> = ({
             </div>
           )}
 
-          {lightingConfig?.strobeType === ConfigStrobeType.Dedicated &&
-            lightingConfig.strobeLights.map((strobeLight) => renderStrobeIndicator(strobeLight))}
+          {strobes.strobeRow.map((strobeLight) => renderStrobeIndicator(strobeLight))}
 
           {isTwoRowsOnStage ? (
             <>

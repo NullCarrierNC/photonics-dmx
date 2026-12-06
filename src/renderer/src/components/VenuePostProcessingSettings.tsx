@@ -1,18 +1,12 @@
 import React, { useCallback, useState } from 'react'
 import { useAtom } from 'jotai'
 import { lightingPrefsAtom } from '../atoms'
-import { savePrefs } from '../ipcApi'
-import type { IpcErrorResult, IpcSuccessResult } from '../../../shared/ipcTypes'
-import { createLogger } from '../../../shared/logger'
-
-const log = createLogger('VenuePostProcessingSettings')
-
-const isSaveFailure = (result: IpcSuccessResult | IpcErrorResult): result is IpcErrorResult =>
-  !result.success
+import { persistPrefs } from '../ipc/persistPrefs'
 
 const VenuePostProcessingSettings: React.FC = () => {
   const [prefs, setPrefs] = useAtom(lightingPrefsAtom)
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
   const enabled = prefs.venuePostProcessingEnabled ?? true
 
@@ -20,21 +14,19 @@ const VenuePostProcessingSettings: React.FC = () => {
     async (next: boolean) => {
       if (saving) return
       setSaving(true)
-      try {
-        const result = await savePrefs({ venuePostProcessingEnabled: next })
-        if (isSaveFailure(result)) {
-          log.error('Failed to save Venue Post-Processing preference', result.error)
-          return
-        }
+      setSaveError(null)
+      const saved = await persistPrefs(
+        { venuePostProcessingEnabled: next },
+        'Venue Post-Processing',
+        setSaveError,
+      )
+      if (saved) {
         setPrefs((prev) => ({
           ...prev,
           venuePostProcessingEnabled: next,
         }))
-      } catch (e) {
-        log.error('Failed to save Venue Post-Processing preference', e)
-      } finally {
-        setSaving(false)
       }
+      setSaving(false)
     },
     [saving, setPrefs],
   )
@@ -42,7 +34,7 @@ const VenuePostProcessingSettings: React.FC = () => {
   return (
     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
       <h2 className="text-xl font-semibold mb-4 border-b pb-2 text-gray-800 dark:text-gray-200 border-gray-200 dark:border-gray-600">
-        Venue Post-Processing
+        YARG Venue Post-Processing
       </h2>
       <p
         id="venue-post-processing-description"
@@ -55,7 +47,7 @@ const VenuePostProcessingSettings: React.FC = () => {
       <label className="flex items-center gap-3 cursor-pointer select-none">
         <input
           type="checkbox"
-          className="form-checkbox h-5 w-5 text-blue-600 rounded"
+          className="form-checkbox h-5 w-5 text-blue-600 rounded-sm"
           checked={enabled}
           disabled={saving}
           onChange={(e) => void onChange(e.target.checked)}
@@ -65,6 +57,11 @@ const VenuePostProcessingSettings: React.FC = () => {
           Apply venue post-processing to lights
         </span>
       </label>
+      {saveError && (
+        <p className="mt-3 text-sm text-red-600 dark:text-red-400" role="alert">
+          {saveError}
+        </p>
+      )}
     </div>
   )
 }

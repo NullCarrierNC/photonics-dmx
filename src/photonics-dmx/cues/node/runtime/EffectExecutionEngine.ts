@@ -2,7 +2,6 @@
  * Execution engine for effect node graphs.
  * Similar to NodeExecutionEngine but for effects triggered by cues.
  */
-/* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { ILightingController } from '../../../controllers/sequencer/interfaces'
 import { DmxLightManager } from '../../../controllers/DmxLightManager'
@@ -17,13 +16,13 @@ import {
   EventListenerNode,
   LogicNode,
 } from '../../types/nodeCueTypes'
-import type { TrackedLight } from '../../../types'
 import { ExecutionContext } from './ExecutionContext'
-import { VariableValue, NodeRuntimeCallbacks } from './executionTypes'
+import { VariableValue, NodeRuntimeCallbacks, variableValue } from './executionTypes'
 import { BaseNodeExecutionEngine, CompiledGraph } from './BaseNodeExecutionEngine'
 import { RevisitPolicy } from './GraphExecutionPolicy'
-import { resolveValue } from './valueResolver'
+import { resolveNumber, type UnknownValueWarnings } from './valueResolver'
 import type { RuntimeBroadcaster } from '../../../runtime/broadcaster'
+import type { Effect } from '../../../types'
 import { createLogger } from '../../../../shared/logger'
 const log = createLogger('EffectExecutionEngine')
 
@@ -32,6 +31,10 @@ export interface EffectExecutionEngineOptions {
   firstSubmissionUsesSetEffectRef?: { use: boolean }
   runtimeCallbacks?: NodeRuntimeCallbacks
   consumeInitialClearPolicy?: () => boolean
+  /** Whether the raising cue draws over the look. */
+  overlay?: boolean
+  /** The id of the raising cue, which the effect's submissions name as their source. */
+  source?: string
   /** Re-entry policy; defaults to 'relaxed'. */
   revisitPolicy?: RevisitPolicy
   /**
@@ -40,6 +43,13 @@ export interface EffectExecutionEngineOptions {
    * tree's own EffectMode.
    */
   callerMode: NodeCueMode
+  /** The warnings of the cue that raised this effect, which report under that cue. */
+  unknownValues: UnknownValueWarnings
+  /**
+   * The effects, by name and layer, that a cancelled run of the same raiser left showing. This
+   * engine's run draws over them from the look they show, and they are removed once it goes idle.
+   */
+  takeOver?: ReadonlyMap<string, number>
 }
 
 export class EffectExecutionEngine extends BaseNodeExecutionEngine {
@@ -48,29 +58,39 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
 
   private compiledEffect: CompiledEffect<BaseEventNode>
   private effectVarStore: Map<string, VariableValue> // Effect-local variables
-  private parameterValues: Record<string, any>
+  private parameterValues: ReadonlyMap<string, VariableValue>
   private callerCueData: CueData | AudioCueData // Cue data from caller
   private onIdleCallback?: () => void // Called when all contexts complete
   /** Prevents re-entrant onIdleCallback when triggerEffect completes synchronously (e.g. persistent raiser re-trigger). */
   private firingIdle = false
+  /** Whether a blocking action of the latest run was cancelled before it finished. */
+  private runCancelled = false
+  /** The layer and light slots that blocking actions of the latest run lost, by `layer:light`. */
+  private readonly lostSlots = new Map<string, { layer: number; lightId: string }>()
+  /** The timer checking once a frame whether the lost slots are free, while a re-run waits. */
+  private slotTimer: ReturnType<typeof setTimeout> | undefined
   /** Callback-backed effects still running in sequencer for this engine instance. */
   private pendingCallbackEffects: Set<string> = new Set()
   private readonly revisitPolicyValue: RevisitPolicy
   private readonly callerMode: NodeCueMode
+  private readonly unknownValues: UnknownValueWarnings
+  /** Removes the effects taken over from a cancelled run, once this engine goes idle. */
+  private releaseTakenOver?: () => void
 
   private maybeFireIdle(): void {
-    if (
-      this.onIdleCallback &&
-      this.activeContexts.size === 0 &&
-      this.pendingCallbackEffects.size === 0
-    ) {
+    if (this.activeContexts.size > 0 || this.pendingCallbackEffects.size > 0) return
+    this.releaseTakenOver?.()
+    this.releaseTakenOver = undefined
+    if (this.onIdleCallback) {
       if (this.firingIdle) return
       this.firingIdle = true
-      try {
-        this.onIdleCallback()
-      } finally {
-        this.firingIdle = false
-      }
+      queueMicrotask(() => {
+        try {
+          this.onIdleCallback?.()
+        } finally {
+          this.firingIdle = false
+        }
+      })
     }
   }
 
@@ -79,7 +99,7 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
     sequencer: ILightingController,
     lightManager: DmxLightManager,
     broadcaster: RuntimeBroadcaster,
-    parameterValues: Record<string, any>,
+    parameterValues: ReadonlyMap<string, VariableValue>,
     callerCueData: CueData | AudioCueData,
     options: EffectExecutionEngineOptions,
   ) {
@@ -91,13 +111,19 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
       firstSubmissionUsesSetEffectRef: options.firstSubmissionUsesSetEffectRef,
       runtimeCallbacks: options.runtimeCallbacks,
       consumeInitialClearPolicy: options.consumeInitialClearPolicy,
+      overlay: options.overlay,
+      source: options.source,
     })
     this.instanceId = ++EffectExecutionEngine.nextInstanceId
+    if (options.takeOver) {
+      this.releaseTakenOver = this.awaitedEffects.holdForTakeOver(options.takeOver)
+    }
     this.compiledEffect = compiledEffect
     this.parameterValues = parameterValues
     this.callerCueData = callerCueData
     this.revisitPolicyValue = options.revisitPolicy ?? 'relaxed'
     this.callerMode = options.callerMode
+    this.unknownValues = options.unknownValues
 
     // Initialize effect-local variable store
     this.effectVarStore = new Map()
@@ -128,16 +154,19 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
     return this.compiledEffect.definition.id
   }
 
-  /** Effect naming: `effect_${defId}_${instanceId}_${nodeId}` (+ `:${iterIdx}` inside a for-each-light loop). */
-  protected buildEffectName(actionNodeId: string, iterationIndex = -1): string {
+  /**
+   * Effect naming: `effect_${defId}_${instanceId}_${nodeId}` (+ `:${iterKey}` inside a
+   * for-each body).
+   */
+  protected buildEffectName(actionNodeId: string, iterKey?: string): string {
     const base = `effect_${this.compiledEffect.definition.id}_${this.instanceId}_${actionNodeId}`
-    return iterationIndex >= 0 ? `${base}:${iterationIndex}` : base
+    return iterKey !== undefined ? `${base}:${iterKey}` : base
   }
 
   /** Effect chain naming inserts a `_chain_` infix off the first node id. */
-  protected override buildChainEffectName(firstActionNodeId: string, iterationIndex = -1): string {
+  protected override buildChainEffectName(firstActionNodeId: string, iterKey?: string): string {
     const base = `effect_${this.compiledEffect.definition.id}_${this.instanceId}_chain_${firstActionNodeId}`
-    return iterationIndex >= 0 ? `${base}:${iterationIndex}` : base
+    return iterKey !== undefined ? `${base}:${iterKey}` : base
   }
 
   /** Effects do not support motion-pattern actions yet: warn and skip. */
@@ -154,6 +183,14 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
 
   protected override clearPendingCallbackEffect(effectName: string): void {
     this.pendingCallbackEffects.delete(effectName)
+  }
+
+  protected override onBlockingEffectCancelled(effect: Effect): void {
+    for (const { layer, lights } of effect.transitions) {
+      for (const light of lights) {
+        this.lostSlots.set(`${layer}:${light.id}`, { layer, lightId: light.id })
+      }
+    }
   }
 
   protected override batchOptions(_context: ExecutionContext): {
@@ -186,6 +223,7 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
     if (cancelled) {
       // Effect force-cleared or displaced: release the action so the context can settle, without
       // advancing. A context with nothing left in flight is finished here rather than held.
+      this.runCancelled = true
       context.completeActionSilent(nodeId)
       if (context.tryComplete()) {
         context.dispose()
@@ -204,22 +242,51 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
    */
   private initializeVariables(): void {
     for (const varDef of this.variableDefinitions) {
-      this.effectVarStore.set(varDef.name, {
-        type: varDef.type,
-        value: varDef.initialValue,
-      })
+      this.effectVarStore.set(varDef.name, variableValue(varDef.type, varDef.initialValue))
     }
+  }
+
+  /**
+   * Whether a blocking action of the latest run was cancelled before it finished, by another
+   * effect taking its slot or by a clear.
+   */
+  public wasRunCancelled(): boolean {
+    return this.runCancelled
+  }
+
+  /**
+   * Run the effect again once every slot the latest run lost is free, checking once a frame. The
+   * engine stays busy meanwhile, so its raiser holds off a re-call.
+   */
+  public rerunWhenSlotsFree(cueData: CueData | AudioCueData): void {
+    const check = (): void => {
+      const free = [...this.lostSlots.values()].every(({ layer, lightId }) =>
+        this.sequencer.isLayerFreeForLight(layer, lightId),
+      )
+      if (!free) {
+        this.slotTimer = setTimeout(check, this.sequencer.getFrameIntervalMs())
+        return
+      }
+      this.slotTimer = undefined
+      this.triggerEffect(cueData)
+    }
+    this.slotTimer = setTimeout(check, this.sequencer.getFrameIntervalMs())
   }
 
   /**
    * Trigger the effect by starting execution from the effect listener.
    */
   public triggerEffect(cueData: CueData | AudioCueData): void {
+    this.runCancelled = false
+    this.lostSlots.clear()
     // An effect may declare more than one effect-listener (the compiler allows it); trigger every
     // one, each from its own execution context, so all authored entry points run.
     const effectListeners = Array.from(this.compiledEffect.effectListenerMap.values())
     if (effectListeners.length === 0) {
+      // Nothing will run, so report idle rather than leaving the raiser waiting on a run that
+      // never starts. The compiler rejects such an effect; a hand-built one can still reach here.
       log.warn('No effect listener found in effect')
+      this.maybeFireIdle()
       return
     }
 
@@ -230,10 +297,12 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
       // Create execution context with caller's cue data. cueLevelVarStore is the effect's
       // var store so resolveActionTiming() reads waitUntilCondition/waitUntilTime from it.
       const context = new ExecutionContext(
-        { id: effectListener.id, type: 'event', outputs: effectListener.outputs } as any,
+        effectListener,
         cueData, // Pass caller's cue data
         this.effectVarStore, // Use effect-local variables as "cue-level"
         new Map(), // No group-level variables for effects
+        this.unknownValues,
+        new Map(), // nor cross-group ones
       )
 
       context.setOnContextComplete(() => {
@@ -262,63 +331,19 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
   }
 
   /**
-   * Resolve a literal ValueSource to a primitive for storage in the effect var store.
-   * Parameter values from the cue are often ValueSource objects; storing them raw
-   * causes resolution to return 0/1 instead of the actual number (e.g. waitUntilTime 500).
-   */
-  private resolveParameterValue(
-    raw: unknown,
-    paramType: string,
-  ): number | string | boolean | TrackedLight[] {
-    if (raw == null) return paramType === 'number' ? 0 : paramType === 'boolean' ? false : ''
-    const vs = raw as { source?: string; value?: unknown }
-    if (vs && typeof vs === 'object' && vs.source === 'literal' && 'value' in vs) {
-      const v = vs.value
-      if (paramType === 'number') {
-        if (typeof v === 'number' && !Number.isNaN(v)) return v
-        if (typeof v === 'string') {
-          const n = parseFloat(v)
-          return Number.isNaN(n) ? 0 : n
-        }
-        return typeof v === 'boolean' ? (v ? 1 : 0) : 0
-      }
-      if (paramType === 'string' || paramType === 'color' || paramType === 'event')
-        return String(v ?? '')
-      if (paramType === 'boolean') return v === true || v === 'true'
-      if (paramType === 'light-array') return Array.isArray(v) ? (v as TrackedLight[]) : []
-    }
-    // Already-resolved values (e.g. from NodeExecutionEngine): coerce so delay timing is reliable
-    if (paramType === 'number') {
-      if (typeof raw === 'number' && !Number.isNaN(raw)) return raw
-      if (typeof raw === 'string') {
-        const n = parseFloat(raw)
-        return Number.isNaN(n) ? 0 : n
-      }
-    }
-    if (paramType === 'string' || paramType === 'color' || paramType === 'event')
-      return String(raw ?? '')
-    return raw as number | string | boolean | TrackedLight[]
-  }
-
-  /**
    * Apply parameter values to effect variables.
-   * Parameters are variables with isParameter: true in the effect definition.
-   * Caller (NodeExecutionEngine) passes resolved primitives with correct types (e.g. waitUntilCondition
-   * 'delay', waitUntilTime 500/200, color 'yellow'/'blue'); we store them per param type for action timing.
+   * Parameters are variables with isParameter: true in the effect definition. Each takes the value
+   * the raiser (NodeExecutionEngine) resolved as its declared type, or else its initial value.
    */
   private applyParameterValues(_listener: EffectEventListenerNode): void {
-    // Get all variables marked as parameters
     const parameterVars = this.variableDefinitions.filter((v) => v.isParameter)
 
     for (const paramVar of parameterVars) {
-      // Check if a value was provided, otherwise use the default
-      const raw = this.parameterValues[paramVar.name] ?? paramVar.initialValue
-      const value = this.resolveParameterValue(raw, paramVar.type)
-
-      this.effectVarStore.set(paramVar.name, {
-        type: paramVar.type,
-        value: value,
-      })
+      this.effectVarStore.set(
+        paramVar.name,
+        this.parameterValues.get(paramVar.name) ??
+          variableValue(paramVar.type, paramVar.initialValue),
+      )
     }
   }
 
@@ -333,7 +358,7 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
     context: ExecutionContext,
   ): number {
     if (logicNode.groupSize) {
-      const resolved = Number(resolveValue('number', logicNode.groupSize, context))
+      const resolved = resolveNumber(logicNode.groupSize, context)
       if (typeof resolved === 'number' && !Number.isNaN(resolved) && resolved > 0) {
         return Math.floor(resolved)
       }
@@ -354,9 +379,11 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
     cueData: CueData | AudioCueData,
   ): void {
     const context = new ExecutionContext(
-      { id: listener.id, type: 'event', outputs: listener.outputs } as any,
+      listener,
       cueData,
       this.effectVarStore,
+      new Map(),
+      this.unknownValues,
       new Map(),
     )
 
@@ -390,7 +417,11 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
    * Use this to block retriggers until the effect is truly idle (matches when onIdle fires).
    */
   public isBusy(): boolean {
-    return this.activeContexts.size > 0 || this.pendingCallbackEffects.size > 0
+    return (
+      this.activeContexts.size > 0 ||
+      this.pendingCallbackEffects.size > 0 ||
+      this.slotTimer !== undefined
+    )
   }
 
   /**
@@ -401,10 +432,23 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
     this.onIdleCallback = callback
   }
 
+  /**
+   * Cancel every run as {@link cancelAll} with `skipEffectRemoval` does, and return the effects
+   * left showing, by name and layer, for the caller to remove once their lights are taken over.
+   * Those still held for this engine's own runs are among them.
+   */
+  public cancelLeavingEffects(): Map<string, number> {
+    const showing = new Map([...this.awaitedEffects.held(), ...this.submittedEffects])
+    this.cancelAll(true)
+    return showing
+  }
+
   /** Clear effect-only idle/pending state on cancel. */
   protected override onCancelFinish(): void {
     this.pendingCallbackEffects.clear()
     this.onIdleCallback = undefined
+    clearTimeout(this.slotTimer)
+    this.slotTimer = undefined
   }
 
   /**

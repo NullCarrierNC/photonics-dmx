@@ -65,6 +65,7 @@ describe('TransitionEngine', () => {
     // Create mock dependencies
     lightTransitionController = {
       setTransition: jest.fn(),
+      getPublishedFrameCount: jest.fn().mockReturnValue(0),
       removeTransitionsByLayer: jest.fn(),
       getFinalLightState: jest.fn(),
       getLightState: jest.fn().mockReturnValue({
@@ -90,10 +91,6 @@ describe('TransitionEngine', () => {
       getEffectQueue: jest.fn().mockReturnValue(new Map()),
       removeQueuedEffect: jest.fn(),
       getQueuedEffect: jest.fn(),
-      getLightState: jest.fn(),
-      clearLayerStates: jest.fn(),
-      clearLightLayerState: jest.fn(),
-      captureFinalStates: jest.fn(),
     } as unknown as jest.Mocked<LayerManager>
 
     // Create TransitionEngine instance with mocked dependencies
@@ -250,8 +247,6 @@ describe('TransitionEngine', () => {
       transitionEngine.updateTransitions()
 
       expect(lightTransitionController.removeLightLayer).toHaveBeenCalledWith('test-light-1', 1)
-      // Only this light's state is cleared, not the whole layer (other lights may still run there).
-      expect(layerManager.clearLightLayerState).toHaveBeenCalledWith(1, 'test-light-1')
     })
 
     it('skips deferred removeLightLayer when a new effect is active on the next frame', () => {
@@ -496,7 +491,7 @@ describe('TransitionEngine', () => {
 
       transitionEngine.reapCompletedEffects()
 
-      expect(startNextEffectInQueue).toHaveBeenCalledWith(1, 'test-light-1')
+      expect(startNextEffectInQueue).toHaveBeenCalledWith(1, 'test-light-1', finished)
     })
 
     it('frees every finished name in the batch before the first completion callback runs', () => {
@@ -580,30 +575,57 @@ describe('TransitionEngine', () => {
     })
   })
 
-  describe('getFinalState and clearFinalStates', () => {
-    it('should get and clear final states for specific layers', () => {
-      // Setup test data
-      const mockColor = createMockRGBIP({ red: 255 })
-      const lightId = 'test-light'
-      const layer = 1
+  describe('pending layer removal dedupe', () => {
+    it('merges a same-slot reap into an already-pending ordinary removal, so it still blends one frame', () => {
+      const layer = 2
+      const lightId = 'shared-slot'
+      const effectManager = {
+        onLightEffectComplete: jest.fn(),
+        startNextEffectInQueue: jest.fn().mockReturnValue(false),
+      } as unknown as IEffectManager
+      transitionEngine.setEffectManager(effectManager)
+      layerManager.getQueuedEffect.mockReturnValue(undefined)
 
-      // Mock the layerManager's getLightState method to return our test color
-      layerManager.getLightState.mockReturnValue(mockColor)
+      // A backing map removeActiveEffect mutates, so getActiveEffect reports the slot as free
+      // once removed, the way the real layer manager does.
+      const slotMap = new Map<string, LightEffectState>()
+      const activeEffectsMap = new Map<number, Map<string, LightEffectState>>([[layer, slotMap]])
+      layerManager.getActiveEffects.mockReturnValue(activeEffectsMap)
+      layerManager.getActiveEffect.mockImplementation((l: number, id: string) =>
+        l === layer ? slotMap.get(id) : undefined,
+      )
+      layerManager.removeActiveEffect.mockImplementation((l: number, id: string) => {
+        if (l === layer) slotMap.delete(id)
+      })
 
-      // Get the final state
-      const finalState = transitionEngine.getFinalState(lightId, layer)
+      // Frame 1: an ordinary completion queues a plain (non-deferred) removal for the slot.
+      const effectA = createMockActiveEffect({
+        name: 'effect-a',
+        lightId,
+        layer,
+        currentTransitionIndex: 1,
+      })
+      slotMap.set(lightId, effectA)
+      transitionEngine.updateTransitions()
 
-      // Verify the result matches our mock color
-      expect(finalState).toEqual(mockColor)
+      // Before frame 2 runs, a song event reaps a different effect on the same slot, deferred.
+      const effectB = createMockActiveEffect({
+        name: 'effect-b',
+        lightId,
+        layer,
+        currentTransitionIndex: 1,
+      })
+      slotMap.set(lightId, effectB)
+      transitionEngine.reapCompletedEffects()
 
-      // Verify getLightState was called with correct parameters
-      expect(layerManager.getLightState).toHaveBeenCalledWith(layer, lightId)
+      // Frame 2: the merged entry is deferred, so the slot is not removed yet.
+      transitionEngine.updateTransitions()
+      expect(lightTransitionController.removeLightLayer).not.toHaveBeenCalled()
 
-      // Clear the final states
-      transitionEngine.clearFinalStates(layer)
-
-      // Verify clearLayerStates was called with the layer
-      expect(layerManager.clearLayerStates).toHaveBeenCalledWith(layer)
+      // Frame 3: the deferred pass has now run, so the slot is finally removed once.
+      transitionEngine.updateTransitions()
+      expect(lightTransitionController.removeLightLayer).toHaveBeenCalledTimes(1)
+      expect(lightTransitionController.removeLightLayer).toHaveBeenCalledWith(lightId, layer)
     })
   })
 })

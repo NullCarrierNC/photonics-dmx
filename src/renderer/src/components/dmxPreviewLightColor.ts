@@ -1,14 +1,17 @@
 import {
   DmxFixture,
-  FixtureTypes,
-  MIXABLE_CHANNEL_TYPES,
-  RgbDmxChannels,
+  hasColourChannel,
+  isColourlessFixture,
+  isMixableChannelType,
+  type ChannelView,
   type MixableChannelType,
 } from '../../../photonics-dmx/types'
 import { EMITTER_PRIMARIES } from '../../../photonics-dmx/helpers/colorChannelMixer'
+import {
+  intensityChannels,
+  foldsIntensityIntoColour,
+} from '../../../photonics-dmx/controllers/masterOutputChannels'
 import { EXTRA_CHANNEL_TYPE_LABELS, extraChannelDisplayLabel } from './lightChannelDisplay'
-
-const MIXABLE_TYPE_SET = new Set<string>(MIXABLE_CHANNEL_TYPES)
 
 /**
  * Combines a fixture's colour channels — base red/green/blue plus any user-added channels — into
@@ -25,7 +28,8 @@ const MIXABLE_TYPE_SET = new Set<string>(MIXABLE_CHANNEL_TYPES)
  * Plain red/green/blue extras take the max against their base channel for the same reason. Under
  * publisher output that is a no-op (every bank of a primary carries the same value), but in DMX
  * Console manual mode each channel moves independently, so an added bank's slider must move the
- * swatch. `fixed` channels are utility/mode channels and never contribute colour.
+ * swatch. `fixed` channels are utility/mode channels and `dimmer` channels carry the master
+ * dimmer's value, so neither contributes colour.
  */
 function mixPreviewRgb(
   light: DmxFixture,
@@ -38,6 +42,7 @@ function mixPreviewRgb(
   const valueByType = new Map<MixableChannelType, number>()
 
   for (const extra of light.extraChannels ?? []) {
+    if (extra.type === 'fixed' || extra.type === 'dimmer') continue
     const value = dmxValues[extra.channel] || 0
     if (value === 0) continue
     if (extra.type === 'red') {
@@ -46,9 +51,8 @@ function mixPreviewRgb(
       green = Math.max(green, value)
     } else if (extra.type === 'blue') {
       blue = Math.max(blue, value)
-    } else if (MIXABLE_TYPE_SET.has(extra.type)) {
-      const type = extra.type as MixableChannelType
-      valueByType.set(type, Math.max(valueByType.get(type) ?? 0, value))
+    } else if (isMixableChannelType(extra.type)) {
+      valueByType.set(extra.type, Math.max(valueByType.get(extra.type) ?? 0, value))
     }
   }
 
@@ -101,6 +105,17 @@ function finalizePreviewRgb(
 }
 
 /**
+ * The level a fixture's dimmer stands at, 0 to 255: the first address that carries its intensity
+ * to the wire, which is the master address where it does and an added dimmer channel otherwise.
+ * A fixture with neither reads its master address.
+ */
+export function previewDimmerLevel(light: DmxFixture, dmxValues: Record<number, number>): number {
+  const channels: ChannelView = light.channels
+  const channel = intensityChannels(light)[0] ?? channels.masterDimmer
+  return channel === undefined ? 0 : dmxValues[channel] ?? 0
+}
+
+/**
  * RGB 0–255 from DMX for preview.
  * @param use3dOffGrey When true (3D stage), black at MD 0 becomes dark grey for fixture visibility. Omit or false for 2D (black when off).
  */
@@ -109,36 +124,33 @@ export function getDmxPreviewLightColor(
   dmxValues: Record<number, number>,
   use3dOffGrey = false,
 ): { r: number; g: number; b: number } {
-  const { channels, fixture } = light
-
-  if (fixture === FixtureTypes.STROBE) {
-    const dimmer = dmxValues[channels.masterDimmer] ?? 0
+  // A fixture with no colour channel shows grey at its dimmer's level.
+  if (!hasColourChannel(light)) {
+    const dimmer = previewDimmerLevel(light, dmxValues)
     const v = Math.round(255 * (dimmer / 255))
     return finalizePreviewRgb({ r: v, g: v, b: v }, dimmer === 0, use3dOffGrey)
   }
 
-  if (fixture === FixtureTypes.RGB || fixture === FixtureTypes.RGBMH) {
-    const rgbChannels = channels as RgbDmxChannels
-    const red = dmxValues[rgbChannels.red] || 0
-    const green = dmxValues[rgbChannels.green] || 0
-    const blue = dmxValues[rgbChannels.blue] || 0
-    const dimmer = dmxValues[rgbChannels.masterDimmer] ?? 0
-    const scale = dimmer / 255
+  const channels: ChannelView = light.channels
+  const red = channelValue(dmxValues, channels.red ?? 0)
+  const green = channelValue(dmxValues, channels.green ?? 0)
+  const blue = channelValue(dmxValues, channels.blue ?? 0)
+  // A fixture with no dimmer of its own shows its colour channels as they stand.
+  const dimmerless = foldsIntensityIntoColour(light)
+  const dimmer = dimmerless ? 255 : previewDimmerLevel(light, dmxValues)
+  const scale = dimmer / 255
 
-    const mixed = mixPreviewRgb(light, dmxValues, { red, green, blue })
+  const mixed = mixPreviewRgb(light, dmxValues, { red, green, blue })
 
-    return finalizePreviewRgb(
-      {
-        r: Math.round(mixed.r * scale),
-        g: Math.round(mixed.g * scale),
-        b: Math.round(mixed.b * scale),
-      },
-      dimmer === 0,
-      use3dOffGrey,
-    )
-  }
-
-  return finalizePreviewRgb({ r: 0, g: 0, b: 0 }, true, use3dOffGrey)
+  return finalizePreviewRgb(
+    {
+      r: Math.round(mixed.r * scale),
+      g: Math.round(mixed.g * scale),
+      b: Math.round(mixed.b * scale),
+    },
+    dimmerless || dimmer === 0,
+    use3dOffGrey,
+  )
 }
 
 export function getDmxPreviewLightColorCss(
@@ -175,8 +187,8 @@ function swatchCss(value: number, [er, eg, eb]: readonly [number, number, number
 }
 
 /**
- * Drive on a channel, or 0 when the channel number is outside DMX 1–512. An unassigned channel is
- * stored as 0, which would otherwise index a `0` key rather than reading as dark.
+ * Drive on a channel, or 0 when the channel number is outside DMX 1 to 512. A channel the
+ * fixture does not use is stored as 0 and reads as dark.
  */
 function channelValue(dmxValues: Record<number, number>, channel: number): number {
   if (!Number.isInteger(channel) || channel < 1 || channel > 512) return 0
@@ -190,8 +202,8 @@ function channelValue(dmxValues: Record<number, number>, channel: number): numbe
  * being invisible in the blend. Plain RGB fixtures get the row too: reading the primaries out of a
  * blended circle by eye is guesswork whether or not extras are involved.
  *
- * Returns `null` only when a fixture has no colour channels at all (a dedicated strobe). `fixed`
- * extras are utility/mode channels and never appear.
+ * Returns `null` only when a fixture has no colour channels at all (a dedicated strobe or a single
+ * channel light). `fixed` and `dimmer` extras are not colour channels and never appear.
  *
  * Swatch colours are the raw channel drive against the emitter primary, deliberately NOT scaled by
  * the master dimmer: these mirror the DMX numbers on the channel list and stay readable while the
@@ -201,10 +213,10 @@ export function getLightColorChannelBreakdown(
   light: DmxFixture,
   dmxValues: Record<number, number>,
 ): ChannelBreakdownEntry[] | null {
-  if (light.fixture === FixtureTypes.STROBE) return null
+  if (isColourlessFixture(light)) return null
 
   const extras = light.extraChannels ?? []
-  const channels = light.channels as RgbDmxChannels
+  const channels: ChannelView = light.channels
   const entries: ChannelBreakdownEntry[] = []
   for (const base of ['red', 'green', 'blue'] as const) {
     const channel = channels[base]
@@ -220,14 +232,16 @@ export function getLightColorChannelBreakdown(
   }
 
   extras.forEach((ec, i) => {
-    if (ec.type === 'fixed') return
+    if (ec.type === 'fixed' || ec.type === 'dimmer') return
     const value = channelValue(dmxValues, ec.channel)
     const primary =
       ec.type === 'red' || ec.type === 'green' || ec.type === 'blue'
         ? BASE_PRIMARIES[ec.type]
-        : EMITTER_PRIMARIES[ec.type as MixableChannelType]
-    // A type this build doesn't know has no primary to draw a swatch from. The publisher skips the
-    // channel for the same reason, so showing nothing keeps the two agreeing.
+        : isMixableChannelType(ec.type)
+          ? EMITTER_PRIMARIES[ec.type]
+          : undefined
+    // A type this build does not know has no primary to draw a swatch from, so it shows nothing.
+    // The publisher's mixer would throw on one, and every fixture load and save drops it first.
     if (!primary) return
     // Indexed against the full extras array so the numbering matches the channel list exactly.
     entries.push({
@@ -238,6 +252,6 @@ export function getLightColorChannelBreakdown(
     })
   })
 
-  // A fixture with every colour channel unassigned has nothing to show, so no empty row renders.
+  // A fixture with every colour channel at 0 has nothing to show, so no empty row renders.
   return entries.length > 0 ? entries : null
 }

@@ -7,7 +7,6 @@ import { isPlainObject } from './validation/primitives'
  * pipeline actually produces so legitimate frames are never rejected.
  */
 const MAX_RAW_FREQUENCY_DATA_LENGTH = 32768 // half of the largest Web Audio AnalyserNode fftSize, doubled for headroom
-const MAX_MEL_BANDS_LENGTH = 256 // analyser default is 24
 const MAX_CHROMAGRAM_LENGTH = 64 // analyser produces exactly 12 pitch classes
 const MAX_BAND_RECORD_KEYS = 256 // bandSpectralFeatures / bandOnsets keyed by band id (config has 8 by default)
 
@@ -203,7 +202,6 @@ export function validateAudioLightingData(raw: unknown): AudioLightingValidation
     value.spectralSpread = optionalUnitInterval(raw.spectralSpread, 'spectralSpread')
     value.hfcOnset = optionalUnitInterval(raw.hfcOnset, 'hfcOnset')
     value.zeroCrossingRate = optionalUnitInterval(raw.zeroCrossingRate, 'zeroCrossingRate')
-    value.melBands = optionalNumberArray(raw.melBands, 'melBands', MAX_MEL_BANDS_LENGTH)
     value.chromagram = optionalNumberArray(raw.chromagram, 'chromagram', MAX_CHROMAGRAM_LENGTH)
 
     if (raw.detectedKey !== undefined) {

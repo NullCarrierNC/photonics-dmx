@@ -10,12 +10,14 @@
  *  - Dirty-skip: a frame byte-identical to the last sent frame is not re-sent.
  *  - Manual console mode resets the governor (cancels any in-flight trailing frame).
  */
-import { beforeEach, describe, expect, it, jest } from '@jest/globals'
+import { beforeEach, describe, expect, it } from '@jest/globals'
 import { DmxPublisher, type PublisherTiming } from '../../controllers/DmxPublisher'
-import { SenderManager } from '../../controllers/SenderManager'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
+import { fakeSenderManager, type FakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import { ConfigStrobeType, FixtureTypes, type DmxRig, type RGBIO } from '../../types'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 type Handle = ReturnType<typeof setTimeout>
 
@@ -54,7 +56,7 @@ function rgbio(overrides: Partial<RGBIO> = {}): RGBIO {
 
 interface Ctx {
   publisher: DmxPublisher
-  send: jest.Mock<(slotId: string, buffer: Record<number, number>) => Promise<void>>
+  send: FakeSenderManager['send']
   timing: FakeTiming
   publish: (light: RGBIO) => void
   lastBuffer: () => Record<number, number>
@@ -66,20 +68,14 @@ interface Ctx {
  * which exercises the same code paths as the legacy single-buffer pipeline.
  */
 function setup(outputRateHz?: number): Ctx {
-  const send = jest.fn<(slotId: string, buffer: Record<number, number>) => Promise<void>>(() =>
-    Promise.resolve(),
-  )
-  const mockSenderManager = {
-    send,
-    getEnabledWireSenders: () => ['sacn'],
-    isIpcEnabled: () => false,
-  }
+  const mockSenderManager = fakeSenderManager()
+  const { send } = mockSenderManager
   const timing = new FakeTiming()
   const publisher = new DmxPublisher(
-    mockSenderManager as unknown as SenderManager,
+    mockSenderManager,
     new LightStateManager(),
     new StrobeStateManager(),
-    { outputRateHz, timing },
+    { outputPacing: new OutputPacing(), faultHold: new OutputFaultHold(), outputRateHz, timing },
   )
   const rig: DmxRig = {
     id: 'rig-1',
@@ -106,7 +102,7 @@ function setup(outputRateHz?: number): Ctx {
             red: 2,
             green: 3,
             blue: 4,
-          } as unknown as DmxRig['config']['frontLights'][number]['channels'],
+          },
         },
       ],
       backLights: [],
@@ -161,6 +157,31 @@ describe('DmxPublisher output governor', () => {
       ctx.timing.advance(50) // well past the interval
       ctx.publish(rgbio({ red: 100 })) // identical
       expect(ctx.send).toHaveBeenCalledTimes(1) // not re-sent
+    })
+
+    it('holds the dirty-skip across a microtask when the send reports delivery', async () => {
+      // The cache is retracted on a failed send, which resolves a turn later. Asserting without
+      // waiting for that turn would pass whatever the sender reported.
+      ctx.publish(rgbio({ red: 100 }))
+      await Promise.resolve()
+
+      ctx.timing.advance(50)
+      ctx.publish(rgbio({ red: 100 }))
+
+      expect(ctx.send).toHaveBeenCalledTimes(1)
+    })
+
+    it('sends the frame again when the last one did not reach the wire', async () => {
+      // A static scene sends nothing further of its own accord, so a frame lost to a transient
+      // driver failure would never be retried if the cache kept claiming the wire holds it.
+      ctx.send.mockResolvedValueOnce(false)
+      ctx.publish(rgbio({ red: 100 }))
+      await Promise.resolve()
+
+      ctx.timing.advance(50)
+      ctx.publish(rgbio({ red: 100 }))
+
+      expect(ctx.send).toHaveBeenCalledTimes(2)
     })
 
     it('coalesces over-rate frames and flushes the latest via the trailing timer', () => {
@@ -233,7 +254,7 @@ describe('DmxPublisher output governor', () => {
       ctx.timing.advance(5)
       ctx.publish(rgbio({ red: 6 })) // pending + trailing armed
 
-      ctx.publisher.setManualBuffer({ 1: 200 })
+      ctx.publisher.setManualBuffer({ 1: 200 }, { outputs: undefined })
       const manualCalls = ctx.send.mock.calls.length
       ctx.timing.advance(50) // trailing timer must not fire stale cue data
       expect(ctx.send).toHaveBeenCalledTimes(manualCalls)

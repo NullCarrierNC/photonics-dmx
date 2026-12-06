@@ -1,25 +1,18 @@
+import type { CueData } from '../../cues/types/cueTypes'
+
 export type Rb3GameState = 'InGame' | 'Menus'
 
-export type Rb3Platform = 'Xbox' | 'Xenia' | 'Wii' | 'Dolphin' | 'PS3' | 'RPCS3' | 'Unknown'
+/** What the listener emits as `rb3e:gameState`. */
+export interface Rb3GameStateEvent {
+  gameState: Rb3GameState
+  platform: string
+  timestamp: number
+  cueData: CueData | null
+}
 
 export type Rb3TrackType = 'Guitar' | 'Bass' | 'Drums' | 'Vocals' | 'Keys' | 'Harmony' | 'Unknown'
 
 export type Rb3Difficulty = 'Easy' | 'Medium' | 'Hard' | 'Expert' | 'Unknown'
-
-export interface Rb3BandMember {
-  exists: boolean
-  difficulty: Rb3Difficulty
-  trackType: Rb3TrackType
-}
-
-export interface Rb3BandInfo {
-  members: Rb3BandMember[]
-}
-
-export interface Rb3ModData {
-  identifyValue: string
-  string: string
-}
 
 export enum Rb3ePacketType {
   EVENT_ALIVE = 0, // string with build tag
@@ -42,6 +35,11 @@ export enum Rb3ePacketType {
 export const RB3_MAIN_HUB_SCREEN = 'main_hub_screen'
 export const RB3_SONG_SELECT_SCREEN = 'song_select_screen'
 
+/** True for a screen name that enters the main menu. */
+export function isRb3MenuScreen(screenName: string): boolean {
+  return screenName === RB3_MAIN_HUB_SCREEN || screenName === RB3_SONG_SELECT_SCREEN
+}
+
 /**
  * The parsed StageKit packet emitted on the listener's `stagekit:data` event — the single shared
  * shape consumed by both the direct processor and the RB3 cue-mode processor. `leftChannel` /
@@ -51,7 +49,6 @@ export const RB3_SONG_SELECT_SCREEN = 'song_select_screen'
 export interface StageKitData {
   positions: number[] // LED positions derived from leftChannel: [0..7]
   color: string // colour bank: 'red' | 'green' | 'blue' | 'yellow' | 'off'
-  brightness: 'low' | 'medium' | 'high'
   fog: boolean
   strobeEffect?: 'slow' | 'medium' | 'fast' | 'fastest' | 'off'
   leftChannel: number // raw 8-bit LED position mask

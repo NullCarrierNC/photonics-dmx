@@ -1,17 +1,17 @@
 {
-  "version": 1,
-  "cueVersion": 1,
+  "version": 2,
+  "cueVersion": 4,
   "mode": "rb3",
   "group": {
     "id": "rb3-glow",
     "name": "RB3 Glow",
-    "description": "Stage Kit colours and positions with a low halo on each lit LED's ring neighbours, so chases travel inside a soft glow."
+    "description": "Stage Kit with a dim glow on the lights either side of each lit LED, so chases travel inside a soft glow."
   },
   "cues": [
     {
       "id": "cue-rb3-glow",
       "name": "Glow",
-      "description": "Stage Kit colours and positions with a low halo on each lit LED's ring neighbours, so chases travel inside a soft glow.",
+      "description": "Stage Kit with a dim glow on the lights either side of each lit LED.",
       "cueType": "RB3",
       "style": "primary",
       "kind": "lighting",
@@ -941,7 +941,7 @@
             "label": "Notes",
             "title": "Stage Kit plus a halo",
             "style": "notes",
-            "note": "Every lit LED spills a low glow onto its two ring neighbours in the same bank colour. A chase becomes a bright head inside a travelling glow, and an alternating pattern fills its own gaps so the row reads as a colour bed with bright peaks."
+            "note": "Each lit LED spills a dim glow of its own colour onto the lights either side. Chases travel inside a soft glow, and alternating patterns fill their gaps."
           },
           {
             "id": "rb3-glow-note-2",
@@ -949,15 +949,15 @@
             "label": "Notes",
             "title": "Neighbours wrap the ring",
             "style": "notes",
-            "note": "Neighbours are found on the ring, not the row, so the cell before ring cell 0 is cell 7. With the rig wired so the ring counts round linearly, the glow travels continuously from the front row onto the back row and back again. A cell that is itself lit never takes a halo, so the real LED always stays the brightest thing on that light."
+            "note": "With the lights numbered round the stage, the glow runs from the front row onto the back row. A light never takes a glow in a colour it already shows."
           },
           {
             "id": "rb3-glow-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Layers",
+            "title": "How colours mix",
             "style": "notes",
-            "note": "Black floor on layer 0, per-bank lights on the 10/20/30/40 bands plus the ring cell at 'medium', and the glow on the 50/60/70/80 bands plus the ring cell at 'low'. Everything blends with 'add', so two banks glowing onto the same neighbour mix exactly as their lights would."
+            "note": "Each colour paints on its own layers and they add together. Two colours glowing onto one light mix the way their lights would."
           }
         ]
       },

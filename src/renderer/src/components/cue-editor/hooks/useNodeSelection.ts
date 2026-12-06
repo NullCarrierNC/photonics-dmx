@@ -10,6 +10,7 @@ import type {
   LogicNode,
   NotesNode,
   NetEventNode,
+  StopEffectLogicNode,
 } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import type {
   EffectRaiserNode,
@@ -128,8 +129,22 @@ export function useNodeSelection({
       const isDuplicate = nodes.some((n) => n.id === trimmed && n.id !== selectedNodeId)
       if (isDuplicate) return
       if (trimmed === selectedNodeId) return
+      const renamesRaiser =
+        nodes.find((n) => n.id === selectedNodeId)?.data.kind === 'effect-raiser'
       setNodes((nds) =>
         nds.map((node) => {
+          // A Stop Effect node names its raiser by id, so it follows the raiser's rename.
+          if (
+            renamesRaiser &&
+            node.data.kind === 'logic' &&
+            (node.data.payload as LogicNode).logicType === 'stop-effect' &&
+            (node.data.payload as StopEffectLogicNode).raiserId === selectedNodeId
+          ) {
+            return {
+              ...node,
+              data: { ...node.data, payload: { ...node.data.payload, raiserId: trimmed } },
+            }
+          }
           if (node.id !== selectedNodeId) return node
           const nextPayload = { ...node.data.payload, id: trimmed }
           return {

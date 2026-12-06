@@ -3,12 +3,21 @@
  */
 
 import type { AppPreferences } from '../../../services/configuration/ConfigurationManager'
+import type { RendererPreferenceKey } from '../../../services/configuration/configurationDefaults'
 import type { CueDomain, CueDomainPrefs } from '../../../services/configuration/cueDomainTypes'
 import type { ValidationResult } from './primitives'
 import { WHITE_CHANNEL_MIX_MODES } from '../../../photonics-dmx/types'
+import {
+  MASTER_DIMMER_MAX_PERCENT,
+  MASTER_DIMMER_MIN_PERCENT,
+} from '../../../photonics-dmx/controllers/MasterOutputState'
 import { CUE_DOMAINS } from '../../../services/configuration/cueDomainTypes'
-import { DEFAULT_AUDIO_GAME_MODE } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
-import { clampDmxOutputRefreshRateHz } from '../../../shared/dmxOutputRefresh'
+import type { AudioGameModeConfig } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
+import { validateStoredUsbSenderConfigs } from './usbSenderConfigValidation'
+import { clampClockRateMs } from '../../../shared/clockRate'
+import { clampLagCompensationMs } from '../../../shared/lagCompensation'
+import { PREFERENCE_BOUNDS, clampToRange } from '../../../services/configuration/preferenceBounds'
+import { BLACKOUT_SHORTCUT_KEYS, BLACKOUT_SHORTCUT_SCOPES } from '../../../shared/blackoutShortcut'
 import {
   isPlainObject,
   validateNumberInRange,
@@ -16,7 +25,11 @@ import {
   isStringArray,
 } from './primitives'
 import { validateStageKitPriority, RB3_PROCESSING_MODES } from './cueValidation'
-import { validateAudioConfigPayload, validateAudioGameModePayload } from './audioValidation'
+import { validateStoredArtNetConfig, validateStoredSacnConfig } from './senderValidation'
+import {
+  validateAudioConfigPayload,
+  validateAudioGameModePayload,
+} from '../../../shared/audioValidation'
 
 /**
  * Accepts a partial per-domain update for SAVE_PREFS (merged server-side with stored cueDomains).
@@ -91,10 +104,11 @@ function validateCueDomainsPayload(
       if (typeof o.probabilityPercent !== 'number' || Number.isNaN(o.probabilityPercent)) {
         return { ok: false, error: `cueDomains.${d}.probabilityPercent must be a number` }
       }
+      const { min, max } = PREFERENCE_BOUNDS['cueDomains.*.probabilityPercent']
       const r = validateNumberInRange(
         o.probabilityPercent,
-        0,
-        100,
+        min,
+        max,
         `cueDomains.${d}.probabilityPercent`,
       )
       if (!r.ok) {
@@ -106,11 +120,22 @@ function validateCueDomainsPayload(
       if (typeof o.minimumHoldMs !== 'number' || Number.isNaN(o.minimumHoldMs)) {
         return { ok: false, error: `cueDomains.${d}.minimumHoldMs must be a number` }
       }
-      const r = validateNumberInRange(o.minimumHoldMs, 0, 600000, `cueDomains.${d}.minimumHoldMs`)
+      const { min, max } = PREFERENCE_BOUNDS['cueDomains.*.minimumHoldMs']
+      const r = validateNumberInRange(o.minimumHoldMs, min, max, `cueDomains.${d}.minimumHoldMs`)
       if (!r.ok) {
         return r
       }
       partial.minimumHoldMs = Math.round(r.value)
+    }
+    // Only the YARG lighting domain keeps a window.
+    if (o.consistencyWindowMs != null && d === 'yarg') {
+      const { min, max } = PREFERENCE_BOUNDS['cueDomains.yarg.consistencyWindowMs']
+      const label = 'cueDomains.yarg.consistencyWindowMs'
+      const r = validateNumberInRange(o.consistencyWindowMs, min, max, label)
+      if (!r.ok) {
+        return r
+      }
+      partial.consistencyWindowMs = Math.round(r.value)
     }
     if (Object.keys(partial).length > 0) {
       out[d] = partial
@@ -119,13 +144,17 @@ function validateCueDomainsPayload(
   return { ok: true, value: out }
 }
 
-/** Upper bound on a persisted window edge, wide enough for any real multi-monitor desktop. */
-const WINDOW_DIMENSION_MAX = 100000
-
 /** Cap on a persisted audio cue id, so an unbounded string can't be written to prefs. */
 const MAX_AUDIO_CUE_TYPE_LENGTH = 200
 
 type PersistedWindowState = { width: number; height: number; x?: number; y?: number }
+
+const WINDOW_STATE_KEYS = [
+  'windowState',
+  'cueEditorWindowState',
+  'audioPreviewWindowState',
+  'dmxPreviewWindowState',
+] as const
 
 /**
  * Shape-check a persisted window rectangle. These feed the BrowserWindow constructor, which
@@ -135,7 +164,7 @@ type PersistedWindowState = { width: number; height: number; x?: number; y?: num
  */
 function validateWindowStatePayload(
   value: unknown,
-  field: string,
+  field: (typeof WINDOW_STATE_KEYS)[number],
 ): ValidationResult<PersistedWindowState> {
   if (!isPlainObject(value)) {
     return { ok: false, error: `${field} must be an object` }
@@ -146,7 +175,7 @@ function validateWindowStatePayload(
     if (typeof n !== 'number' || !Number.isFinite(n)) {
       return { ok: false, error: `${field}.${key} must be a finite number` }
     }
-    out[key] = Math.round(Math.max(1, Math.min(WINDOW_DIMENSION_MAX, n)))
+    out[key] = clampToRange(n, PREFERENCE_BOUNDS[`${field}.${key}`])
   }
   for (const key of ['x', 'y'] as const) {
     if (value[key] === undefined) continue
@@ -160,22 +189,20 @@ function validateWindowStatePayload(
 }
 
 /**
- * Every AppPreferences key. `Record` over the full key union makes each one required, so a
- * preference added without a line here fails the compile. The allowlist built from it strips any
- * key it does not carry, so every preference that persists is listed here.
+ * Every AppPreferences key a page may save. `Record` over the key union makes each one required, so
+ * a preference added without a line here fails the compile. The allowlist built from it strips any
+ * key it does not carry, so every preference that persists through a save is listed here.
  */
-const APP_PREFERENCES_KEY_MAP: Record<keyof AppPreferences, true> = {
-  effectDebounce: true,
-  complex: true,
+const APP_PREFERENCES_KEY_MAP: Record<RendererPreferenceKey, true> = {
   enttecProConfig: true,
   openDmxConfig: true,
   artNetConfig: true,
   sacnConfig: true,
   brightness: true,
   cueDomains: true,
-  cueConsistencyWindow: true,
   clockRate: true,
   yargFallbackCueTimeMs: true,
+  yargCueMaxLifetimeMs: true,
   globalDmxPublishingRateHz: true,
   dmxOutputConfig: true,
   stageKitPrefs: true,
@@ -192,8 +219,16 @@ const APP_PREFERENCES_KEY_MAP: Record<keyof AppPreferences, true> = {
   windowState: true,
   cueEditorWindowState: true,
   audioPreviewWindowState: true,
+  dmxPreviewWindowState: true,
   whiteChannelMixMode: true,
   venuePostProcessingEnabled: true,
+  masterDimmerPercent: true,
+  strobeOutputEnabled: true,
+  accessoriesOutputEnabled: true,
+  blackoutShortcutKey: true,
+  blackoutShortcutScope: true,
+  videoLagCompensationMs: true,
+  audioLagCompensationMs: true,
 }
 
 const APP_PREFERENCES_KEYS = new Set(
@@ -203,9 +238,12 @@ const APP_PREFERENCES_KEYS = new Set(
 /**
  * Validates a preferences update payload, stripping any keys that are not
  * part of AppPreferences so unexpected data is never persisted.
+ *
+ * @param storedAudioGameMode The stored audio game mode, read when the payload carries one.
  */
 export function validatePreferencesPayload(
   data: unknown,
+  storedAudioGameMode: () => AudioGameModeConfig,
 ): ValidationResult<Partial<AppPreferences>> {
   if (!isPlainObject(data)) {
     return { ok: false, error: 'Preferences payload must be an object' }
@@ -219,13 +257,7 @@ export function validatePreferencesPayload(
   }
 
   if (Object.keys(cleaned).length === 0) {
-    return { ok: false, error: 'Preferences payload contains no valid preference keys' }
-  }
-
-  if ('cueConsistencyWindow' in cleaned) {
-    const v = validateNumberInRange(cleaned.cueConsistencyWindow, 0, 600000, 'cueConsistencyWindow')
-    if (!v.ok) return v
-    cleaned.cueConsistencyWindow = Math.round(v.value)
+    return { ok: false, error: 'Preferences payload contains no valid setting keys' }
   }
 
   if ('cueDomains' in cleaned) {
@@ -247,44 +279,53 @@ export function validatePreferencesPayload(
     return { ok: false, error: 'venuePostProcessingEnabled must be a boolean' }
   }
 
+  if ('masterDimmerPercent' in cleaned) {
+    const v = validateNumberInRange(
+      cleaned.masterDimmerPercent,
+      MASTER_DIMMER_MIN_PERCENT,
+      MASTER_DIMMER_MAX_PERCENT,
+      'masterDimmerPercent',
+    )
+    if (!v.ok) return v
+    cleaned.masterDimmerPercent = Math.round(v.value)
+  }
+
+  if ('strobeOutputEnabled' in cleaned && typeof cleaned.strobeOutputEnabled !== 'boolean') {
+    return { ok: false, error: 'strobeOutputEnabled must be a boolean' }
+  }
+
+  if (
+    'accessoriesOutputEnabled' in cleaned &&
+    typeof cleaned.accessoriesOutputEnabled !== 'boolean'
+  ) {
+    return { ok: false, error: 'accessoriesOutputEnabled must be a boolean' }
+  }
+
   if ('globalDmxPublishingRateHz' in cleaned) {
     const hz = cleaned.globalDmxPublishingRateHz
     if (typeof hz !== 'number' || !Number.isFinite(hz)) {
       return { ok: false, error: 'globalDmxPublishingRateHz must be a finite number' }
     }
-    cleaned.globalDmxPublishingRateHz = clampDmxOutputRefreshRateHz(hz)
+    cleaned.globalDmxPublishingRateHz = clampToRange(
+      hz,
+      PREFERENCE_BOUNDS.globalDmxPublishingRateHz,
+    )
   }
 
   if ('sacnConfig' in cleaned) {
-    const sc = cleaned.sacnConfig
-    if (!isPlainObject(sc)) {
-      return { ok: false, error: 'sacnConfig must be an object' }
+    const sc = validateStoredSacnConfig(cleaned.sacnConfig)
+    if (!sc.ok) {
+      return sc
     }
-    const next: Record<string, unknown> = { ...sc }
-    if ('refreshRateHz' in next) {
-      const hz = next.refreshRateHz
-      if (typeof hz !== 'number' || Number.isNaN(hz)) {
-        return { ok: false, error: 'sacnConfig.refreshRateHz must be a finite number' }
-      }
-      next.refreshRateHz = clampDmxOutputRefreshRateHz(hz)
-    }
-    cleaned.sacnConfig = next
+    cleaned.sacnConfig = sc.value
   }
 
   if ('artNetConfig' in cleaned) {
-    const ac = cleaned.artNetConfig
-    if (!isPlainObject(ac)) {
-      return { ok: false, error: 'artNetConfig must be an object' }
+    const ac = validateStoredArtNetConfig(cleaned.artNetConfig)
+    if (!ac.ok) {
+      return ac
     }
-    const next: Record<string, unknown> = { ...ac }
-    if ('refreshRateHz' in next) {
-      const hz = next.refreshRateHz
-      if (typeof hz !== 'number' || Number.isNaN(hz)) {
-        return { ok: false, error: 'artNetConfig.refreshRateHz must be a finite number' }
-      }
-      next.refreshRateHz = clampDmxOutputRefreshRateHz(hz)
-    }
-    cleaned.artNetConfig = next
+    cleaned.artNetConfig = ac.value
   }
 
   if ('brightness' in cleaned) {
@@ -294,8 +335,9 @@ export function validatePreferencesPayload(
     }
     for (const level of ['low', 'medium', 'high', 'max'] as const) {
       const v = b[level]
-      if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 255) {
-        return { ok: false, error: `brightness.${level} must be an integer 0-255` }
+      const { min, max } = PREFERENCE_BOUNDS[`brightness.${level}`]
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) {
+        return { ok: false, error: `brightness.${level} must be an integer ${min}-${max}` }
       }
     }
   }
@@ -330,6 +372,28 @@ export function validatePreferencesPayload(
     )
     if (!mode.ok) {
       return { ok: false, error: mode.error }
+    }
+  }
+
+  if ('blackoutShortcutKey' in cleaned) {
+    const shortcutKey = validateStringUnion(
+      cleaned.blackoutShortcutKey,
+      BLACKOUT_SHORTCUT_KEYS,
+      'blackoutShortcutKey',
+    )
+    if (!shortcutKey.ok) {
+      return { ok: false, error: shortcutKey.error }
+    }
+  }
+
+  if ('blackoutShortcutScope' in cleaned) {
+    const scope = validateStringUnion(
+      cleaned.blackoutShortcutScope,
+      BLACKOUT_SHORTCUT_SCOPES,
+      'blackoutShortcutScope',
+    )
+    if (!scope.ok) {
+      return { ok: false, error: scope.error }
     }
   }
 
@@ -376,25 +440,38 @@ export function validatePreferencesPayload(
     }
   }
 
-  // effectDebounce, complex and clockRate are required with a declared type by the prefs schema, so
-  // a wrong type here is what routes the file to corrupt-recovery on the next load.
-  if ('effectDebounce' in cleaned) {
-    const v = validateNumberInRange(cleaned.effectDebounce, 0, 60000, 'effectDebounce')
-    if (!v.ok) return v
-    cleaned.effectDebounce = Math.round(v.value)
-  }
-
   // Same bound the dedicated SET_YARG_FALLBACK_CUE_TIME_MS channel applies, so a value that is
   // legal through one write path is legal through the other.
   if ('yargFallbackCueTimeMs' in cleaned) {
+    const { min, max } = PREFERENCE_BOUNDS.yargFallbackCueTimeMs
     const v = validateNumberInRange(
       cleaned.yargFallbackCueTimeMs,
-      0,
-      600000,
+      min,
+      max,
       'yargFallbackCueTimeMs',
     )
     if (!v.ok) return v
     cleaned.yargFallbackCueTimeMs = Math.round(v.value)
+  }
+
+  if ('yargCueMaxLifetimeMs' in cleaned) {
+    const { min, max } = PREFERENCE_BOUNDS.yargCueMaxLifetimeMs
+    const v = validateNumberInRange(cleaned.yargCueMaxLifetimeMs, min, max, 'yargCueMaxLifetimeMs')
+    if (!v.ok) return v
+    cleaned.yargCueMaxLifetimeMs = Math.round(v.value)
+  }
+
+  // Clamped rather than refused, as the clock rate is. Both keys are deliberately absent from the
+  // prefs schema, so a value already on disk is brought into range where it is read, and an
+  // unusable one cannot send the whole file to corrupt-recovery.
+  for (const key of ['videoLagCompensationMs', 'audioLagCompensationMs'] as const) {
+    if (key in cleaned) {
+      const delay = cleaned[key]
+      if (typeof delay !== 'number' || !Number.isFinite(delay)) {
+        return { ok: false, error: `${key} must be a finite number` }
+      }
+      cleaned[key] = clampLagCompensationMs(delay)
+    }
   }
 
   if ('clockRate' in cleaned) {
@@ -402,23 +479,18 @@ export function validatePreferencesPayload(
     if (typeof rate !== 'number' || !Number.isFinite(rate)) {
       return { ok: false, error: 'clockRate must be a finite number' }
     }
-    // Clamped to the window Clock itself accepts: a value outside it drives the tick scheduler off
-    // its interval, and the slider that produces this is already bounded the same way.
-    cleaned.clockRate = Math.round(Math.max(1, Math.min(100, rate)))
+    // Clamped to the window the engine renders effects in: a rate outside it drives the tick
+    // scheduler off its interval, and the field that produces this is bounded the same way.
+    cleaned.clockRate = clampClockRateMs(rate)
   }
 
-  for (const key of [
-    'complex',
-    'motionEnabled',
-    'allowMultipleActiveRigs',
-    'leftMenuCollapsed',
-  ] as const) {
+  for (const key of ['motionEnabled', 'allowMultipleActiveRigs', 'leftMenuCollapsed'] as const) {
     if (key in cleaned && typeof cleaned[key] !== 'boolean') {
       return { ok: false, error: `${key} must be a boolean` }
     }
   }
 
-  for (const key of ['windowState', 'cueEditorWindowState', 'audioPreviewWindowState'] as const) {
+  for (const key of WINDOW_STATE_KEYS) {
     if (key in cleaned) {
       const w = validateWindowStatePayload(cleaned[key], key)
       if (!w.ok) return w
@@ -426,28 +498,8 @@ export function validatePreferencesPayload(
     }
   }
 
-  if ('enttecProConfig' in cleaned) {
-    const c = cleaned.enttecProConfig
-    if (!isPlainObject(c)) {
-      return { ok: false, error: 'enttecProConfig must be an object' }
-    }
-    if ('port' in c && typeof c.port !== 'string') {
-      return { ok: false, error: 'enttecProConfig.port must be a string' }
-    }
-  }
-
-  if ('openDmxConfig' in cleaned) {
-    const c = cleaned.openDmxConfig
-    if (!isPlainObject(c)) {
-      return { ok: false, error: 'openDmxConfig must be an object' }
-    }
-    if ('port' in c && typeof c.port !== 'string') {
-      return { ok: false, error: 'openDmxConfig.port must be a string' }
-    }
-    if ('dmxSpeed' in c && (typeof c.dmxSpeed !== 'number' || !Number.isFinite(c.dmxSpeed))) {
-      return { ok: false, error: 'openDmxConfig.dmxSpeed must be a finite number' }
-    }
-  }
+  const usbSenders = validateStoredUsbSenderConfigs(cleaned)
+  if (!usbSenders.ok) return usbSenders
 
   if ('dmxOutputConfig' in cleaned) {
     const c = cleaned.dmxOutputConfig
@@ -473,9 +525,10 @@ export function validatePreferencesPayload(
   }
 
   if ('audioGameMode' in cleaned) {
-    // updatePreferences replaces this key wholesale, so validating the payload against the defaults
-    // yields the complete config that gets stored.
-    const g = validateAudioGameModePayload(cleaned.audioGameMode, DEFAULT_AUDIO_GAME_MODE)
+    // The payload is completed from the stored config, which lets min be checked against max,
+    // and updatePreferences stores that whole config, so a field the payload leaves out keeps
+    // its value.
+    const g = validateAudioGameModePayload(cleaned.audioGameMode, storedAudioGameMode())
     if (!g.ok) return g
     cleaned.audioGameMode = g.value
   }

@@ -11,24 +11,21 @@ import {
   ExtraChannel,
   FixtureConfig,
   FixtureTypes,
-  LightTypes,
-  RgbDmxChannels,
   StrobeChannelValues,
+  isColourlessFixture,
+  isCustomFixture,
+  strobeSpeedChannel,
   normalizeFixtureConfig,
 } from '../../../photonics-dmx/types'
 import { isStorableBrightnessScale } from '../../../photonics-dmx/helpers/brightnessScaling'
-import { extraChannelDisplayLabel } from './lightChannelDisplay'
+import { STROBE_VALUE_FIELDS, extraChannelDisplayLabel } from './lightChannelDisplay'
+import { withChannelNumber, withFixtureType, withStrobeChannelOption } from './fixtureTemplateEdits'
+import { DraftNumberField } from './controls/DraftField'
+import { FIELD_CLASS } from './controls/fieldClasses'
 
 function isFixtureConfigKey(name: string): name is keyof FixtureConfig {
   return name in DEFAULT_MOVING_HEAD_FIXTURE_CONFIG
 }
-
-const STROBE_VALUE_FIELDS: ReadonlyArray<{ key: keyof StrobeChannelValues; label: string }> = [
-  { key: 'slow', label: 'Strobe Slow' },
-  { key: 'medium', label: 'Strobe Medium' },
-  { key: 'fast', label: 'Strobe Fast' },
-  { key: 'fastest', label: 'Strobe Fastest' },
-]
 
 const BRIGHTNESS_SCALING_FIELDS: ReadonlyArray<{ key: keyof BrightnessScaling; label: string }> = [
   { key: 'red', label: 'Red' },
@@ -36,9 +33,12 @@ const BRIGHTNESS_SCALING_FIELDS: ReadonlyArray<{ key: keyof BrightnessScaling; l
   { key: 'blue', label: 'Blue' },
 ]
 
-/** Colour extras can be trimmed; a `fixed` channel is a pinned constant with nothing to scale. */
+/**
+ * Colour extras can be trimmed. A `fixed` channel is a pinned constant and a `dimmer` channel
+ * carries the master dimmer's value, so neither has anything to scale.
+ */
 function isScalableExtra(extra: ExtraChannel): boolean {
-  return extra.type !== 'fixed'
+  return extra.type !== 'fixed' && extra.type !== 'dimmer' && extra.type !== 'strobe'
 }
 
 interface LightSettingsProps {
@@ -61,14 +61,15 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
     return null // Hide form if currentLight is null
   }
 
-  const channels = currentLight.channels as RgbDmxChannels
-  const hasStrobeChannel = typeof channels.strobeChannel === 'number'
-  const isDedicatedStrobe = currentLight.fixture === FixtureTypes.STROBE
   // The "Strobe Channel?" toggle and the four per-speed DMX values belong to the RGB+S model only.
-  // Dedicated STROBE fixtures are a separate device class (colour-less hardware strobe) — they
-  // intrinsically have a strobe channel and they don't consume `strobeValues`.
-  const showStrobeChannelToggle = !isDedicatedStrobe
-  const showStrobeFields = !isDedicatedStrobe && hasStrobeChannel
+  // Dedicated STROBE fixtures intrinsically have a strobe channel and Single Channel Lights have
+  // none, and neither consumes `strobeValues` or has colour to trim. A custom light has only the
+  // channels added to it, a strobe speed channel among them.
+  const isColourless = isColourlessFixture(currentLight)
+  const isCustom = isCustomFixture(currentLight)
+  const hasStrobeChannel = !isColourless && typeof strobeSpeedChannel(currentLight) === 'number'
+  const showStrobeChannelToggle = !isColourless && !isCustom
+  const showStrobeFields = hasStrobeChannel
 
   // A fixture that already carries a trim shows its fields without hunting for the toggle.
   const scalableExtras = (currentLight.extraChannels ?? [])
@@ -78,7 +79,9 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
     BRIGHTNESS_SCALING_FIELDS.some(({ key }) =>
       isStorableBrightnessScale(currentLight.brightnessScaling?.[key]),
     ) || scalableExtras.some(({ extra }) => isStorableBrightnessScale(extra.scale))
-  const showScalingToggle = !isDedicatedStrobe
+  // A custom light trims the colour channels added to it, and has no base colour to trim.
+  const baseScalingFields = isCustom ? [] : BRIGHTNESS_SCALING_FIELDS
+  const showScalingToggle = !isColourless && (!isCustom || scalableExtras.length > 0)
   const showScalingFields = showScalingToggle && (scalingRevealed || hasBrightnessScaling)
 
   const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -86,55 +89,9 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
   }
 
   const handleTypeChange = (newType: FixtureTypes) => {
-    const defaultType = LightTypes.find((type) => type.fixture === newType)
-    if (!defaultType) return
-
-    // Preserve the user's strobe-channel choice across RGB-family type changes. Dedicated STROBE
-    // fixtures are a separate device class — they intrinsically carry a strobe channel and don't
-    // consume `strobeValues`, so when switching into/out of STROBE we drop the RGB+S extras.
-    const nextChannels: Record<string, number> = {
-      ...(defaultType.channels as unknown as Record<string, number>),
-    }
-    const prevStrobe = channels.strobeChannel
-    const newIsStrobeFixture = newType === FixtureTypes.STROBE
-    if (newIsStrobeFixture) {
-      // Template already includes strobeChannel; nothing extra to carry over from prev RGB-family.
-    } else if (typeof prevStrobe === 'number' && currentLight.fixture !== FixtureTypes.STROBE) {
-      nextChannels.strobeChannel = prevStrobe
-    } else {
-      delete nextChannels.strobeChannel
-    }
-
-    // strobeValues only applies to RGB-family fixtures with hasStrobeChannel — clear on STROBE.
-    const nextStrobeValues = newIsStrobeFixture
-      ? undefined
-      : typeof nextChannels.strobeChannel === 'number'
-        ? currentLight.strobeValues ?? { ...DEFAULT_STROBE_CHANNEL_VALUES }
-        : undefined
-
-    // Extra channels survive RGB-family switches. A dedicated STROBE fixture is colour-less, so only
-    // fixed (mode) channels carry over; an empty result must become key-absent (never persist []).
-    const prevExtras = currentLight.extraChannels ?? []
-    const nextExtras: ExtraChannel[] | undefined = newIsStrobeFixture
-      ? prevExtras.filter((ec) => ec.type === 'fixed')
-      : prevExtras
-    const nextLight: DmxFixture = {
-      ...currentLight,
-      fixture: newType,
-      channels: nextChannels as unknown as DmxFixture['channels'],
-      config: defaultType.config ? normalizeFixtureConfig(defaultType.config) : undefined,
-      strobeValues: nextStrobeValues,
-    }
-    if (nextExtras && nextExtras.length > 0) nextLight.extraChannels = nextExtras
-    else delete nextLight.extraChannels
-
-    // A colour-less strobe has nothing to balance. Its colour extras were filtered out above.
-    if (newIsStrobeFixture) delete nextLight.brightnessScaling
-
-    setCurrentLight(nextLight)
+    setCurrentLight(withFixtureType(currentLight, newType))
   }
 
-  // Updated handleChannelChange to accept number | boolean
   const handleChannelChange = (channelName: string, value: number | boolean) => {
     if (currentLight.config && isFixtureConfigKey(channelName)) {
       setCurrentLight({
@@ -144,45 +101,13 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
           [channelName]: value,
         }),
       })
-    } else {
-      // Update regular channels
-      setCurrentLight({
-        ...currentLight,
-        channels: {
-          ...currentLight.channels,
-          [channelName]: value as number, // Type assertion since channels expect number
-        },
-      })
+    } else if (typeof value === 'number') {
+      setCurrentLight(withChannelNumber(currentLight, channelName, value))
     }
   }
 
   const handleStrobeChannelToggle = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const checked = e.target.checked
-    const nextChannels: Record<string, number> = {
-      ...(currentLight.channels as unknown as Record<string, number>),
-    }
-    if (checked) {
-      nextChannels.strobeChannel = nextChannels.strobeChannel ?? 0
-      setCurrentLight({
-        ...currentLight,
-        channels: nextChannels as unknown as DmxFixture['channels'],
-        strobeValues: currentLight.strobeValues ?? { ...DEFAULT_STROBE_CHANNEL_VALUES },
-      })
-    } else {
-      delete nextChannels.strobeChannel
-      setCurrentLight({
-        ...currentLight,
-        channels: nextChannels as unknown as DmxFixture['channels'],
-        strobeValues: undefined,
-      })
-    }
-  }
-
-  /** Clamps to 0-100; anything unreadable reads as unscaled. */
-  const parseScalePercent = (raw: string): number => {
-    const parsed = Number(raw)
-    if (!Number.isFinite(parsed)) return DEFAULT_BRIGHTNESS_SCALE_PERCENT
-    return Math.max(0, Math.min(100, Math.round(parsed)))
+    setCurrentLight(withStrobeChannelOption(currentLight, e.target.checked))
   }
 
   const handleScalingToggle = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -201,8 +126,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
     setCurrentLight(next)
   }
 
-  const handleBaseScaleChange = (key: keyof BrightnessScaling, raw: string) => {
-    const percent = parseScalePercent(raw)
+  const handleBaseScaleChange = (key: keyof BrightnessScaling, percent: number) => {
     const nextScaling: BrightnessScaling = { ...currentLight.brightnessScaling }
     // 100 is never stored; absence is how every layer spells "unscaled".
     if (isStorableBrightnessScale(percent)) nextScaling[key] = percent
@@ -214,8 +138,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
     setCurrentLight(next)
   }
 
-  const handleExtraScaleChange = (index: number, raw: string) => {
-    const percent = parseScalePercent(raw)
+  const handleExtraScaleChange = (index: number, percent: number) => {
     const nextExtras = (currentLight.extraChannels ?? []).map((ec, i) => {
       if (i !== index) return ec
       const { scale: _scale, ...rest } = ec
@@ -224,13 +147,11 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
     setCurrentLight({ ...currentLight, extraChannels: nextExtras })
   }
 
-  const handleStrobeValueChange = (key: keyof StrobeChannelValues, raw: string) => {
-    const parsed = Number(raw)
-    const clamped = Math.max(0, Math.min(255, Number.isFinite(parsed) ? Math.round(parsed) : 0))
+  const handleStrobeValueChange = (key: keyof StrobeChannelValues, value: number) => {
     const base = currentLight.strobeValues ?? { ...DEFAULT_STROBE_CHANNEL_VALUES }
     setCurrentLight({
       ...currentLight,
-      strobeValues: { ...base, [key]: clamped },
+      strobeValues: { ...base, [key]: value },
     })
   }
 
@@ -238,11 +159,8 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
     <form className="space-y-4">
       {/* Light Type Field */}
       <div className="flex items-center space-x-2 max-w-[360px]">
-        <div className="flex-grow">
-          <LightType
-            selectedType={currentLight.fixture}
-            onTypeChange={(newType) => handleTypeChange(newType as FixtureTypes)}
-          />
+        <div className="grow">
+          <LightType selectedType={currentLight.fixture} onTypeChange={handleTypeChange} />
         </div>
       </div>
 
@@ -255,11 +173,11 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
           value={currentLight.name}
           onChange={handleNameChange}
           placeholder="Enter light name"
-          className="p-2 border border-gray-300 rounded w-full text-black max-w-[360px]"
+          className={`${FIELD_CLASS} w-full max-w-[360px]`}
         />
       </label>
 
-      {/* Strobe channel toggle (hidden for dedicated STROBE fixtures which always have one) */}
+      {/* Strobe channel toggle (hidden for colour-less fixtures) */}
       {showStrobeChannelToggle && (
         <label
           className="flex items-center space-x-2 max-w-[360px]"
@@ -268,7 +186,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
             type="checkbox"
             checked={hasStrobeChannel}
             onChange={handleStrobeChannelToggle}
-            className="h-4 w-4 text-blue-600 border-gray-300 rounded"
+            className="h-4 w-4 text-blue-600 border-gray-300 rounded-sm"
           />
           <span className="text-sm text-gray-700 dark:text-gray-300">
             Use Hardware Strobe Channel?
@@ -276,7 +194,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
         </label>
       )}
 
-      {/* DMX Channels Field — wrapped so its inputs align with the strobe values block below */}
+      {/* DMX Channels Field, wrapped so its inputs align with the strobe values block below */}
       <div className="max-w-[360px]">
         <DmxChannels light={currentLight} onChannelChange={handleChannelChange} />
       </div>
@@ -288,11 +206,13 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
           const next: DmxFixture = { ...currentLight }
           if (extraChannels && extraChannels.length > 0) next.extraChannels = extraChannels
           else delete next.extraChannels
+          // The strobe speeds go with a custom light's strobe speed channel.
+          if (isCustom && strobeSpeedChannel(next) === undefined) delete next.strobeValues
           setCurrentLight(next)
         }}
       />
 
-      {/* Brightness scaling toggle (hidden for colour-less STROBE fixtures) */}
+      {/* Brightness scaling toggle (hidden for colour-less fixtures) */}
       {showScalingToggle && (
         <label
           className="flex items-center space-x-2 max-w-[360px]"
@@ -301,7 +221,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
             type="checkbox"
             checked={showScalingFields}
             onChange={handleScalingToggle}
-            className="h-4 w-4 text-blue-600 border-gray-300 rounded"
+            className="h-4 w-4 text-blue-600 border-gray-300 rounded-sm"
           />
           <span className="text-sm text-gray-700 dark:text-gray-300">Use Brightness Scaling</span>
         </label>
@@ -319,21 +239,20 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
             colours. Setting a colour to 80% means it will be 20% dimmer at full power than the
             other channels.
           </p>
-          {BRIGHTNESS_SCALING_FIELDS.map(({ key, label }) => (
+          {baseScalingFields.map(({ key, label }) => (
             <div key={key} className="flex items-center space-x-4">
               <label
                 htmlFor={`brightness-scale-${key}`}
                 className="text-sm w-1/3 text-gray-700 dark:text-gray-300">
                 {label}:
               </label>
-              <input
+              <DraftNumberField
                 id={`brightness-scale-${key}`}
-                type="number"
                 min={0}
                 max={100}
                 value={currentLight.brightnessScaling?.[key] ?? DEFAULT_BRIGHTNESS_SCALE_PERCENT}
-                onChange={(e) => handleBaseScaleChange(key, e.target.value)}
-                className="p-2 border border-gray-300 rounded w-[100px] text-black"
+                onCommit={(percent) => handleBaseScaleChange(key, percent)}
+                className={`${FIELD_CLASS} w-[100px]`}
               />
               <span className="text-sm text-gray-600 dark:text-gray-400">%</span>
             </div>
@@ -347,14 +266,13 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
                   className="text-sm w-1/3 text-gray-700 dark:text-gray-300">
                   {label}:
                 </label>
-                <input
+                <DraftNumberField
                   id={`brightness-scale-extra-${index}`}
-                  type="number"
                   min={0}
                   max={100}
                   value={extra.scale ?? DEFAULT_BRIGHTNESS_SCALE_PERCENT}
-                  onChange={(e) => handleExtraScaleChange(index, e.target.value)}
-                  className="p-2 border border-gray-300 rounded w-[100px] text-black"
+                  onCommit={(percent) => handleExtraScaleChange(index, percent)}
+                  className={`${FIELD_CLASS} w-[100px]`}
                 />
                 <span className="text-sm text-gray-600 dark:text-gray-400">%</span>
               </div>
@@ -370,7 +288,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
             Strobe Speed Values
           </h3>
           <p className="text-xs text-gray-600 dark:text-gray-400">
-            DMX 0–255 written to the fixture&apos;s strobe channel for each strobe cue speed.
+            DMX 0 to 255 written to the fixture&apos;s strobe channel for each strobe cue speed.
           </p>
           {STROBE_VALUE_FIELDS.map(({ key, label }) => {
             const v = currentLight.strobeValues?.[key] ?? DEFAULT_STROBE_CHANNEL_VALUES[key]
@@ -381,14 +299,13 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
                   className="text-sm w-1/3 text-gray-700 dark:text-gray-300">
                   {label}:
                 </label>
-                <input
+                <DraftNumberField
                   id={`strobe-value-${key}`}
-                  type="number"
                   min={0}
                   max={255}
                   value={v}
-                  onChange={(e) => handleStrobeValueChange(key, e.target.value)}
-                  className="p-2 border border-gray-300 rounded w-[100px] text-black"
+                  onCommit={(value) => handleStrobeValueChange(key, value)}
+                  className={`${FIELD_CLASS} w-[100px]`}
                 />
               </div>
             )

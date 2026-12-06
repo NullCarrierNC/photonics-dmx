@@ -9,6 +9,7 @@
  * between the modes is the authoring vocabulary, which lives on each mode's descriptor.
  */
 
+import { beatDurationMs } from '../../helpers/tempo'
 import type { CueData } from '../types/cueTypes'
 import {
   isInstrumentEventTriggered,
@@ -17,13 +18,16 @@ import {
   ledAggregateMask,
   ledBankNibbleAt,
   ledColorAt,
+  parsePlayerStarPowerProperty,
+  parseStarPowerEvent,
+  starPowerPercent,
 } from '../types/cueTypes'
 import type { NetCueDataProperty } from '../types/nodeCueTypes'
 import { monotonicNowMs } from '../../../shared/time'
 
 /**
- * Whether a per-frame `cueData`-derived condition fires this frame: beat / half-beat / measure,
- * keyframe (any) and directional keyframe-first/next/previous, and the vocal-note, LED, fog and
+ * Whether a per-frame `cueData`-derived condition fires this frame: beat / measure, keyframe (any)
+ * and directional keyframe-first/next/previous, and the vocal-note, star power, LED, fog and
  * instrument-note edges.
  *
  * `triggerOnColorChange` is the per-node opt-in for led-N edges to also fire on a same-position
@@ -40,9 +44,6 @@ export function isNetEventTriggered(
   if (eventType === 'beat') {
     return cueData.beat === 'Strong' || cueData.beat === 'Weak' || cueData.beat === 'Measure'
   }
-  if (eventType === 'half-beat') {
-    return cueData.beat === 'Strong' || cueData.beat === 'Weak'
-  }
   if (eventType === 'keyframe') {
     return (
       cueData.keyframe === 'First' || cueData.keyframe === 'Next' || cueData.keyframe === 'Previous'
@@ -54,13 +55,17 @@ export function isNetEventTriggered(
   // Vocal events are edge-triggered: compare singing state against the previous frame
   // (stamped by CueHandler.addHistoryToCueData) so each node fires once per edge.
   // A missing previousFrame (first frame of the cue) counts as not-singing. When a strobe
-  // is active these edges fire only in the primary cue's graph: handleCue updates the
-  // previous-frame snapshot on the primary call, so the strobe slot sees prev == current.
+  // or star power is active these edges fire only in the primary cue's graph: handleCue updates
+  // the previous-frame snapshot on the primary call, so those slots see prev == current.
   if (eventType === 'vocal-note') {
     return isVocalActive(cueData) && !isVocalActive(cueData.previousFrame ?? {})
   }
   if (eventType === 'vocal-note-off') {
     return !isVocalActive(cueData) && isVocalActive(cueData.previousFrame ?? {})
+  }
+  // Per-player star power edges, the ones the cue handler's star power slot hands this dispatch.
+  if (parseStarPowerEvent(eventType)) {
+    return cueData.starPowerEvents?.some((event) => event === eventType) === true
   }
   // RB3 StageKit LED position edges, matched like vocal events against the previous frame.
   // LED bank state persists between packets, so a level trigger would re-fire every frame; the
@@ -102,19 +107,25 @@ export function isNetEventTriggered(
 }
 
 /**
- * Extract YARG-specific cue data.
+ * One cue-data property of a net frame, or undefined for a frame field the frame does not carry.
  */
 export function extractNetCueDataValue(
   property: NetCueDataProperty,
-  cueData: CueData,
+  cueData: Partial<CueData>,
   cueId: string,
-): number | string | boolean {
+): number | string | boolean | undefined {
   // The per-position LED families (`led-{1-8}-on` / `led-{1-8}-color`) parse to one 0-based index, so the
   // hand-numbered switch arms collapse to a single regex — no per-property index arithmetic to mis-copy.
   const ledMatch = /^led-([1-8])-(on|color)$/.exec(property)
   if (ledMatch) {
     const index = Number(ledMatch[1]) - 1
     return ledMatch[2] === 'on' ? isLedOn(cueData, index) : ledColorAt(cueData, index)
+  }
+  const playerRead = parsePlayerStarPowerProperty(property)
+  if (playerRead) {
+    const player = cueData.playerStarPower?.[playerRead.player - 1]
+    if (!player) return undefined
+    return playerRead.active ? player.isActive : starPowerPercent(player.amount)
   }
   switch (property) {
     case 'cue-name':
@@ -128,7 +139,7 @@ export function extractNetCueDataValue(
     case 'bpm':
       return cueData.beatsPerMinute
     case 'beat-duration-ms':
-      return cueData.beatsPerMinute > 0 ? Math.round(60000 / cueData.beatsPerMinute) : 500
+      return beatDurationMs(cueData.beatsPerMinute)
     case 'song-section':
       return cueData.songSection
     case 'current-scene':
@@ -140,13 +151,13 @@ export function extractNetCueDataValue(
     case 'venue-size':
       return cueData.venueSize
     case 'guitar-note-count':
-      return cueData.guitarNotes.length
+      return cueData.guitarNotes?.length
     case 'bass-note-count':
-      return cueData.bassNotes.length
+      return cueData.bassNotes?.length
     case 'drum-note-count':
-      return cueData.drumNotes.length
+      return cueData.drumNotes?.length
     case 'keys-note-count':
-      return cueData.keysNotes.length
+      return cueData.keysNotes?.length
     case 'total-score':
       return cueData.totalScore ?? 0
     case 'performer':
@@ -155,13 +166,23 @@ export function extractNetCueDataValue(
       return cueData.bonusEffect
     case 'fog-state':
       return cueData.fogState
+    case 'player-count':
+      return cueData.playerStarPower?.length
+    case 'star-power-active':
+      return cueData.starPowerActiveCount === undefined
+        ? undefined
+        : cueData.starPowerActiveCount > 0
+    case 'star-power-active-count':
+      return cueData.starPowerActiveCount
+    case 'star-power-max-percent':
+      return cueData.starPowerMaxPercent
     case 'time-since-cue-start':
       return monotonicNowMs() - (cueData.cueStartTime ?? monotonicNowMs())
     case 'time-since-last-cue':
       return cueData.timeSinceLastCue ?? 0
     // RB3 StageKit LED / effect state.
     case 'led-color':
-      // Latest packet's bank colour name ('red'|'green'|'blue'|'yellow'), or 'transparent' when nothing
+      // A lit bank's colour name ('red'|'green'|'blue'|'yellow'), or 'transparent' when nothing
       // is lit. 'transparent' is a real palette colour (fully-transparent black), so binding this to a
       // set-color / effect colour param lets a lower layer show through when the StageKit goes dark
       // rather than painting black — and avoids the unknown-name resolver fallback (which maps to blue).

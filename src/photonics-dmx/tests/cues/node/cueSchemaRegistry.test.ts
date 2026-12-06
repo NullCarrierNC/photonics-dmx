@@ -14,6 +14,7 @@ import {
   setGroupSchema,
   validatorFor,
 } from '../../../cues/node/schema/cueSchemaRegistry'
+import { NODE_FILE_VERSION } from '../../../cues/types/nodeCueTypes'
 
 /** A minimal definition schema, keyed so the two families are distinguishable. */
 const kindSchema = (kind: string, keyField: string) => ({
@@ -41,9 +42,12 @@ const file = (mode: string, cues: unknown[]) => ({
   cues,
 })
 
+beforeEach(() => {
+  __resetCueSchemaRegistryForTests()
+})
+
 describe('cue schema registry', () => {
   beforeEach(() => {
-    __resetCueSchemaRegistryForTests()
     setGroupSchema(GROUP)
   })
 
@@ -82,13 +86,13 @@ describe('cue schema registry', () => {
       net: kindSchema('lighting', 'cueType'),
       audio: kindSchema('lighting', 'cueTypeId'),
     })
-    registerKindSchema('laser', {
-      net: kindSchema('laser', 'cueType'),
-      audio: kindSchema('laser', 'cueTypeId'),
+    registerKindSchema('pyro', {
+      net: kindSchema('pyro', 'cueType'),
+      audio: kindSchema('pyro', 'cueTypeId'),
     })
 
     const validate = validatorFor('yarg')
-    expect(validate(file('yarg', [{ id: 'a', kind: 'laser', cueType: 'Chorus' }]))).toBe(true)
+    expect(validate(file('yarg', [{ id: 'a', kind: 'pyro', cueType: 'Chorus' }]))).toBe(true)
     expect(validate(file('yarg', [{ id: 'b', kind: 'lighting', cueType: 'Chorus' }]))).toBe(true)
   })
 
@@ -101,20 +105,48 @@ describe('cue schema registry', () => {
 
     // The compiled validator cannot grow a kind, so this has to be loud rather than a no-op.
     expect(() =>
-      registerKindSchema('laser', {
-        net: kindSchema('laser', 'cueType'),
-        audio: kindSchema('laser', 'cueTypeId'),
+      registerKindSchema('pyro', {
+        net: kindSchema('pyro', 'cueType'),
+        audio: kindSchema('pyro', 'cueTypeId'),
       }),
     ).toThrow(/registered after/i)
   })
 
-  it('compiles one validator per mode and reuses it', () => {
+  it('compiles one validator per family, which takes any of its modes', () => {
     registerKindSchema('lighting', {
       net: kindSchema('lighting', 'cueType'),
       audio: kindSchema('lighting', 'cueTypeId'),
     })
-    expect(validatorFor('yarg')).toBe(validatorFor('yarg'))
-    expect(validatorFor('yarg')).not.toBe(validatorFor('rb3'))
+    expect(validatorFor('yarg')).toBe(validatorFor('rb3'))
+    expect(validatorFor('yarg')).not.toBe(validatorFor('audio'))
+    expect(
+      validatorFor('rb3')(file('yarg', [{ id: 'a', kind: 'lighting', cueType: 'Chorus' }])),
+    ).toBe(true)
+    expect(
+      validatorFor('audio')(file('yarg', [{ id: 'a', kind: 'lighting', cueTypeId: 'o' }])),
+    ).toBe(false)
+  })
+
+  it('takes a file format version from 1 up to the one this build writes', () => {
+    registerKindSchema('lighting', {
+      net: kindSchema('lighting', 'cueType'),
+      audio: kindSchema('lighting', 'cueTypeId'),
+    })
+    const validate = validatorFor('yarg')
+    const atVersion = (version: number) => ({
+      ...file('yarg', [{ id: 'a', kind: 'lighting', cueType: 'Chorus' }]),
+      version,
+    })
+
+    expect([1, NODE_FILE_VERSION].map((version) => validate(atVersion(version)))).toEqual([
+      true,
+      true,
+    ])
+    expect([0, NODE_FILE_VERSION + 1, 1.5].map((version) => validate(atVersion(version)))).toEqual([
+      false,
+      false,
+      false,
+    ])
   })
 
   it('refuses to build a validator with no kinds registered', () => {
@@ -130,16 +162,16 @@ describe('the shipped registration path', () => {
     const cueFiles = await import('../../../cues/node/schema/cueFiles')
 
     expect(() =>
-      registerKindSchema('laser', {
-        net: kindSchema('laser', 'cueType'),
-        audio: kindSchema('laser', 'cueTypeId'),
+      registerKindSchema('pyro', {
+        net: kindSchema('pyro', 'cueType'),
+        audio: kindSchema('pyro', 'cueTypeId'),
       }),
     ).not.toThrow()
 
     // And the kind it registered is in the validator the shipped accessor hands back.
     const validate = cueFiles.validateYargSchema()
     expect(
-      validate(file('yarg', [{ id: 'c1', kind: 'laser', cueType: 'Chorus' }]) as unknown as object),
+      validate(file('yarg', [{ id: 'c1', kind: 'pyro', cueType: 'Chorus' }]) as unknown as object),
     ).toBe(true)
   })
 })

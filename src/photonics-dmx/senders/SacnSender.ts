@@ -1,34 +1,75 @@
-// src/senders/SacnSender.ts
 import { createLogger } from '../../shared/logger'
 import { hzToThrottleIntervalMs } from '../../shared/dmxOutputRefresh'
-import { BaseSender, SenderError } from './BaseSender'
+import { blackoutUniverse } from '../helpers/dmxHelpers'
+import { BaseSender } from './BaseSender'
 import { Sender } from 'sacn'
-import * as os from 'os'
+import { Socket } from 'dgram'
+import { isIPv4 } from 'net'
+import { sacnSendingAddress } from './sacnInterfaces'
 
 const log = createLogger('SacnSender')
 
 /** Default sACN output rate in Hz. */
 export const SACN_DEFAULT_MAX_OUTPUT_RATE = 44
 
+/** The UDP port sACN uses. */
+const SACN_PORT = 5568
+
+/** Whether the socket bound, once it has either bound or failed to. */
+function bindSettled(socket: Socket): Promise<boolean> {
+  return new Promise((resolve) => {
+    const settle = (bound: boolean): void => {
+      socket.off('listening', onListening)
+      socket.off('error', onError)
+      resolve(bound)
+    }
+    const onListening = (): void => settle(true)
+    const onError = (): void => settle(false)
+    socket.once('listening', onListening)
+    socket.once('error', onError)
+  })
+}
+
+/**
+ * The IPv4 address multicast goes out from for a chosen interface, held as an address or a name.
+ * Throws when no interface on this machine has it.
+ */
+function sendingAddress(networkInterface: string): string {
+  const address = sacnSendingAddress(networkInterface)
+  if (address !== undefined) return address
+  throw new Error(
+    isIPv4(networkInterface)
+      ? `Network interface address '${networkInterface}' not found`
+      : `Network interface '${networkInterface}' not found`,
+  )
+}
+
 export interface SacnConfig {
   universe?: number
+  /**
+   * The interface to send from, as one of its IPv4 addresses or, as Alpha 7 stored it, its name.
+   * Absent lets the system choose.
+   */
   networkInterface?: string
   useUnicast?: boolean
   unicastDestination?: string
+  /**
+   * The UDP port the sender binds and sends to. Default 5568. A unicast receiver on this machine
+   * hears the packets only when it binds the port before the sender starts.
+   */
+  port?: number
   /** Max packets per second (Hz). 0 = no limit. Default 44. */
   maxOutputRate?: number
-  /** Passed to sacn `Sender` as minRefreshRate (Hz). Defaults to effective max output rate. */
+  /**
+   * How often (Hz) the last frame is resent while nothing new goes out. Defaults to the effective
+   * max output rate. 0 = no resends.
+   */
   minRefreshRate?: number
 }
 
 export class SacnSender extends BaseSender {
   private sender: Sender | undefined
   private config: SacnConfig
-  private lastSendTimeMs: number = 0
-  private minIntervalMs: number = 0
-  /** Latest frame withheld by the rate limiter, flushed on the trailing edge so the last frame of a burst is not dropped. */
-  private pendingBuffer: Record<number, number> | null = null
-  private flushTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(config: SacnConfig = {}) {
     super()
@@ -38,6 +79,9 @@ export class SacnSender extends BaseSender {
         ? config.maxOutputRate
         : config.minRefreshRate ?? SACN_DEFAULT_MAX_OUTPUT_RATE
     this.minIntervalMs = hzToThrottleIntervalMs(throttleHz)
+    this.refreshIntervalMs = hzToThrottleIntervalMs(
+      config.minRefreshRate ?? config.maxOutputRate ?? SACN_DEFAULT_MAX_OUTPUT_RATE,
+    )
   }
 
   public async start(): Promise<void> {
@@ -49,73 +93,76 @@ export class SacnSender extends BaseSender {
     // Ensure universe is a valid number (0-63999)
     const validUniverse = Math.max(0, Math.min(63999, Number(universe)))
 
-    // Configure sender options (sacn library does not export types for Sender options)
-    const minRefreshHz =
-      this.config.minRefreshRate ?? this.config.maxOutputRate ?? SACN_DEFAULT_MAX_OUTPUT_RATE
-
+    // Configure sender options (sacn library does not export types for Sender options). The
+    // library's own `minRefreshRate` stays off: it resends on a fixed timer alongside new frames,
+    // which doubles the packet rate while the look changes, so send() arms the resends instead.
+    // Its `iface` stays off too, since it sets the interface inside its bind callback where a
+    // refusal is thrown with nothing to catch it. The interface is set below once the socket binds.
     const senderOptions: {
       universe: number
       port: number
       reuseAddr: boolean
-      minRefreshRate: number
       defaultPacketOptions: { sourceName: string; useRawDmxValues: boolean }
-      iface?: string
       useUnicastDestination?: string
     } = {
       universe: validUniverse,
-      port: 5568,
+      port: this.getConfiguredPort(),
       reuseAddr: true,
-      minRefreshRate: minRefreshHz,
       defaultPacketOptions: {
         sourceName: 'Photonics-DMX',
         useRawDmxValues: true,
       },
     }
 
-    // Only add iface if we have a specific interface selected (not auto-detect)
-    if (networkInterface) {
-      const networkInterfaces = os.networkInterfaces()
-      const iface = this.getNetworkInterfaceAddress(networkInterface, networkInterfaces)
-
-      if (!iface) {
-        throw new Error(`Network interface '${networkInterface}' not found`)
-      }
-
-      senderOptions.iface = iface
-    }
+    const multicastAddress = networkInterface ? sendingAddress(networkInterface) : undefined
 
     // Add unicast destination if specified
     if (useUnicast && unicastDestination) {
       senderOptions.useUnicastDestination = unicastDestination
     }
 
-    this.sender = new Sender(senderOptions)
+    const sender = new Sender(senderOptions)
+    this.sender = sender
+    const socket = this.reportSocketErrors(sender)
+    if (multicastAddress) {
+      await this.sendMulticastFrom(sender, socket, multicastAddress)
+    }
   }
 
-  private getNetworkInterfaceAddress(
-    interfaceName: string,
-    networkInterfaces: NodeJS.Dict<os.NetworkInterfaceInfo[]>,
-  ): string | undefined {
-    const interfaces = networkInterfaces[interfaceName]
-    if (!interfaces) {
-      return undefined
+  /**
+   * sacn binds its socket as it is built and listens for none of that socket's errors. Answers the
+   * socket, or null when the library holds none.
+   */
+  private reportSocketErrors(sender: Sender): Socket | null {
+    const socket: unknown = sender['socket']
+    if (socket instanceof Socket) {
+      socket.on('error', (err) => this.reportLibraryError(err, 'sacn'))
+      return socket
     }
+    log.warn('The sacn sender has no socket to watch, so its socket errors go unreported')
+    return null
+  }
 
-    // Find the first IPv4 address that's not internal
-    for (const iface of interfaces) {
-      if (iface.family === 'IPv4' && !iface.internal) {
-        return iface.address
-      }
+  /**
+   * Sends multicast from `address` once the socket has bound. An address the system refuses for
+   * multicast fails the start, which leaves the other senders running. A socket that fails to bind
+   * has already reported it through its error listener.
+   */
+  private async sendMulticastFrom(
+    sender: Sender,
+    socket: Socket | null,
+    address: string,
+  ): Promise<void> {
+    try {
+      if (!socket) throw new Error('the sACN library holds no socket to set it on')
+      if (!(await bindSettled(socket))) return
+      socket.setMulticastInterface(address)
+    } catch (err) {
+      sender.close()
+      this.sender = undefined
+      const reason = err instanceof Error ? err.message : String(err)
+      throw new Error(`Network interface address '${address}' cannot send sACN: ${reason}`)
     }
-
-    // Fallback to first IPv4 address (even if internal)
-    for (const iface of interfaces) {
-      if (iface.family === 'IPv4') {
-        return iface.address
-      }
-    }
-
-    return undefined
   }
 
   public async stop(): Promise<void> {
@@ -124,77 +171,39 @@ export class SacnSender extends BaseSender {
     }
 
     // Cancel any queued trailing flush so it cannot fire after the sender closes.
-    if (this.flushTimer) {
-      clearTimeout(this.flushTimer)
-      this.flushTimer = null
-    }
-    this.pendingBuffer = null
+    this.cancelThrottledSend()
 
     try {
-      this.lastSendTimeMs = 0
-      const zeroBuffer: Record<number, number> = {}
-      for (let i = 1; i <= 512; i++) {
-        zeroBuffer[i] = 0
-      }
-      await this.send(zeroBuffer)
+      await this.send(blackoutUniverse())
     } catch (error) {
       log.error('Failed to send zero values before stopping:', error)
     } finally {
+      this.cancelRefresh()
       this.sender.close()
       this.sender = undefined
     }
   }
 
-  public async send(universeBuffer: Record<number, number>): Promise<void> {
+  public async send(universeBuffer: Record<number, number>): Promise<boolean> {
     try {
       this.verifySenderStarted()
 
-      if (this.minIntervalMs > 0) {
-        const now = performance.now()
-        const elapsed = now - this.lastSendTimeMs
-        if (elapsed < this.minIntervalMs && this.lastSendTimeMs !== 0) {
-          // Throttled: keep the latest frame and schedule a trailing-edge flush so the
-          // final frame of a burst still reaches the wire instead of being dropped. Snapshot
-          // the frame: the publisher reuses and mutates its slot buffer in place each frame, so
-          // holding it by reference would let the trailing flush send a newer frame than the one
-          // withheld. The buffer is a flat channel->value record, so a shallow copy suffices.
-          this.pendingBuffer = { ...universeBuffer }
-          if (!this.flushTimer) {
-            this.flushTimer = setTimeout(() => {
-              this.flushTimer = null
-              const buffer = this.pendingBuffer
-              this.pendingBuffer = null
-              if (buffer) {
-                void this.send(buffer)
-              }
-            }, this.minIntervalMs - elapsed)
-          }
-          return
-        }
-        this.lastSendTimeMs = now
+      const held = this.throttleSend(universeBuffer)
+      if (held) {
+        return await held
       }
 
-      // A frame that goes out now supersedes any queued trailing frame.
-      this.pendingBuffer = null
-
+      this.scheduleRefresh(universeBuffer)
       await this.sender!.send({ payload: universeBuffer })
+      this.reportSendDelivered('sacn')
+      return true
     } catch (err: unknown) {
-      log.error('SacnSender error:', err)
-      const errObj =
-        err && typeof err === 'object' ? (err as { code?: string; syscall?: string }) : null
-      const isNetworkError =
-        errObj &&
-        (errObj.code === 'EHOSTUNREACH' ||
-          errObj.code === 'EHOSTDOWN' ||
-          errObj.code === 'ENETUNREACH' ||
-          errObj.code === 'ETIMEDOUT' ||
-          errObj.syscall === 'send')
-      const errorEvent = new SenderError(err, {
-        senderId: 'sacn',
-        shouldDisable: Boolean(isNetworkError),
-        code: errObj && 'code' in errObj ? String(errObj.code) : undefined,
-      })
-      this.emitSenderError(errorEvent)
+      // The resend stays armed, so a look that stops changing is still tried again.
+      const error = this.toSenderError(err, 'sacn')
+      // A failed send is logged by the manager, once for the whole run.
+      if (!error.failedSend) log.error('SacnSender error:', err)
+      this.emitSenderError(error)
+      return false
     }
   }
 
@@ -208,7 +217,7 @@ export class SacnSender extends BaseSender {
     return this.config.universe !== undefined ? this.config.universe : 1
   }
 
-  public getConfiguredPort(): number {
-    return 5568
+  public override getConfiguredPort(): number {
+    return this.config.port ?? SACN_PORT
   }
 }

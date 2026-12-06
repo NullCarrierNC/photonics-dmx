@@ -45,13 +45,17 @@ export interface BuildCueSchemaOptions {
   key?: CueKeySpec
 }
 
-/** The node buckets every cue graph carries, whatever its kind or family. */
-const nodeBuckets = (eventItems: unknown): Record<string, unknown> => ({
+/**
+ * The node buckets every cue graph carries, whatever its kind or family. An effect graph carries
+ * the same buckets and starts from its effect listener, so it may hold no event node
+ * (`minEvents` 0).
+ */
+export const nodeBuckets = (eventItems: unknown, minEvents = 1): Record<string, unknown> => ({
   type: 'object',
   required: ['events', 'actions'],
   additionalProperties: false,
   properties: {
-    events: { type: 'array', minItems: 1, items: eventItems },
+    events: { type: 'array', minItems: minEvents, items: eventItems },
     actions: { type: 'array', items: actionSchema },
     logic: { type: 'array', nullable: true, items: logicNodeSchema, default: [] },
     eventRaisers: { type: 'array', nullable: true, items: eventRaiserNodeSchema, default: [] },

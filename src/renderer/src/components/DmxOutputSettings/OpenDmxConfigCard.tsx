@@ -1,12 +1,22 @@
 import React from 'react'
-import { OPEN_DMX_DEFAULT_REFRESH_RATE_HZ } from '../../../../shared/dmxOutputRefresh'
+import {
+  DMX_OUTPUT_REFRESH_RATE_HZ_MAX,
+  OPEN_DMX_DEFAULT_REFRESH_RATE_HZ,
+  OPEN_DMX_REFRESH_RATE_HZ_MIN,
+} from '../../../../shared/dmxOutputRefresh'
 import CollapsibleSenderCard from './CollapsibleSenderCard'
+import {
+  DraftNumberField,
+  DraftTextField,
+  type CommitOutcome,
+  type NumberCommitOutcome,
+} from '../controls/DraftField'
 
 interface OpenDmxConfigCardProps {
   comPort: string
   refreshRate: number
-  onComPortChange: (e: React.ChangeEvent<HTMLInputElement>) => void
-  onRefreshRateChange: (e: React.ChangeEvent<HTMLInputElement>) => void
+  onComPortChange: (port: string) => CommitOutcome
+  onRefreshRateChange: (hz: number) => NumberCommitOutcome
   expanded: boolean
   onToggle: () => void
 }
@@ -29,11 +39,11 @@ export const OpenDmxConfigCard: React.FC<OpenDmxConfigCardProps> = ({
         <label className="text-sm font-medium text-gray-700 dark:text-gray-300 w-20 shrink-0">
           COM:
         </label>
-        <input
-          type="text"
+        <DraftTextField
+          aria-label="COM"
           value={comPort}
-          onChange={onComPortChange}
-          className="border border-gray-300 dark:border-gray-600 rounded px-3 py-2 w-64 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+          onCommit={onComPortChange}
+          className="border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 w-64 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
           placeholder="COM4"
         />
       </div>
@@ -41,20 +51,23 @@ export const OpenDmxConfigCard: React.FC<OpenDmxConfigCardProps> = ({
         <label className="text-sm font-medium text-gray-700 dark:text-gray-300 w-20 shrink-0">
           Refresh Rate:
         </label>
-        <input
-          type="number"
+        {/* The field accepts 0, which saves and then shows the default rate. */}
+        <DraftNumberField
+          aria-label="Refresh Rate"
           value={refreshRate}
-          onChange={onRefreshRateChange}
-          min={1}
-          max={44}
-          className="border border-gray-300 dark:border-gray-600 rounded px-3 py-2 w-20 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+          onCommit={onRefreshRateChange}
+          min={0}
+          max={DMX_OUTPUT_REFRESH_RATE_HZ_MAX}
+          className="border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 w-20 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
         />
-        <span className="text-xs text-gray-500 dark:text-gray-400">Hz (1–44)</span>
+        <span className="text-xs text-gray-500 dark:text-gray-400">
+          Hz ({OPEN_DMX_REFRESH_RATE_HZ_MIN}-{DMX_OUTPUT_REFRESH_RATE_HZ_MAX})
+        </span>
       </div>
       <p className="text-xs text-gray-600 dark:text-gray-400">
         Default is {OPEN_DMX_DEFAULT_REFRESH_RATE_HZ} Hz. If you see flickering, try seting your
         FTDI adapter&apos;s latency timer to 1 ms rather than lowering this rate. Failing that, try
-        turning this down to 20 Hz.
+        turning this down to 20 Hz. (Faster, where possible, is better)
         <br />
         Strobes may not work as expected if the value is too low.
       </p>

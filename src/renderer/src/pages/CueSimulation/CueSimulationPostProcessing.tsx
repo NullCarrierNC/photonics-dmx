@@ -23,7 +23,7 @@ export const CueSimulationPostProcessing: React.FC<CueSimulationPostProcessingPr
   onStateChange,
   disabled,
 }) => (
-  <div className="mt-6">
+  <div className="lg:w-[260px] lg:shrink-0">
     <h3 className="text-lg font-semibold mb-3 text-gray-800 dark:text-gray-200">
       Venue Post-Processing
     </h3>
@@ -37,7 +37,7 @@ export const CueSimulationPostProcessing: React.FC<CueSimulationPostProcessingPr
         id="cue-sim-post-processing"
         value={selectedState}
         onChange={(e) => onStateChange(e.target.value as PostProcessing)}
-        className="p-2 border rounded dark:bg-gray-700 dark:text-gray-200"
+        className="p-2 border rounded-sm dark:bg-gray-700 dark:text-gray-200"
         style={{ width: '260px' }}
         disabled={disabled}>
         {SELECTABLE_STATES.map((state) => (

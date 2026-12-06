@@ -1,8 +1,6 @@
 import { useCallback, useState } from 'react'
 import type { Node, Edge, ReactFlowInstance } from 'reactflow'
 import type {
-  NodeCueFile,
-  EffectFile,
   NetNodeCueDefinition,
   AudioNodeCueDefinition,
   NodeCueKind,
@@ -10,8 +8,12 @@ import type {
   AudioEffectDefinition,
 } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import type { EditorDocument } from '../lib/types'
-import { updateDocumentFromFlow, updateEffectDocumentFromFlow } from '../lib/cueTransforms'
-import { layoutGraph } from '../lib/graphPrettier'
+import {
+  flowToNodesAndConnections,
+  updateDocumentFromFlow,
+  updateEffectDocumentFromFlow,
+} from '../lib/cueTransforms'
+import { layoutGraph } from '../lib/graphLayout'
 import { replaceCueInFile, replaceEffectInFile } from '../lib/cueUtils'
 
 type EditorDoc = EditorDocument | null
@@ -62,18 +64,34 @@ export function useCueJsonEditor({
     setJsonEditorDirty(false)
   }, [])
 
-  const getUpdatedDocument = useCallback((): NodeCueFile | EffectFile | null => {
-    if (editorDoc?.mode === 'effect') {
-      return updateEffectDocumentFromFlow(
+  const getUpdatedDocument = useCallback((): EditorDocument | null => {
+    if (!editorDoc) return null
+    if (editorDoc.mode === 'effect') {
+      const file = updateEffectDocumentFromFlow(
         editorDoc,
         currentEffectDefinition,
         nodes,
         edges,
         reactFlowInstance,
       )
+      return file && { ...editorDoc, file }
     }
-    return updateDocumentFromFlow(editorDoc, currentCueDefinition, nodes, edges, reactFlowInstance)
+    const file = updateDocumentFromFlow(
+      editorDoc,
+      currentCueDefinition,
+      nodes,
+      edges,
+      reactFlowInstance,
+    )
+    return file && { ...editorDoc, file }
   }, [editorDoc, currentCueDefinition, currentEffectDefinition, nodes, edges, reactFlowInstance])
+
+  /** Opens the JSON view on the cue or effect as the canvas shows it, merged into the document. */
+  const openJsonEditor = useCallback(() => {
+    const merged = getUpdatedDocument()
+    if (merged) setEditorDoc(merged)
+    setShowJsonEditor(true)
+  }, [getUpdatedDocument, setEditorDoc])
 
   const handleJsonEditorSave = useCallback(
     (updatedCue: NetNodeCueDefinition | AudioNodeCueDefinition) => {
@@ -81,7 +99,7 @@ export function useCueJsonEditor({
       if (updatedCue.kind === 'lighting' || updatedCue.kind === 'motion') {
         setCueKind(updatedCue.kind)
       }
-      const file = editorDoc.file as NodeCueFile
+      const file = editorDoc.file
       const updatedFile = replaceCueInFile(file, selectedCueId, updatedCue)
       setEditorDoc({ mode: 'cue', file: updatedFile, path: editorDoc.path })
       // Collision resolution may have regenerated the cue's id; follow it so the editor
@@ -106,7 +124,7 @@ export function useCueJsonEditor({
   const handleJsonEffectSave = useCallback(
     (updatedEffect: YargEffectDefinition | AudioEffectDefinition) => {
       if (!editorDoc || editorDoc.mode !== 'effect' || !selectedCueId) return
-      const file = editorDoc.file as EffectFile
+      const file = editorDoc.file
       const updatedFile = replaceEffectInFile(file, selectedCueId, updatedEffect)
       setEditorDoc({ mode: 'effect', file: updatedFile, path: editorDoc.path })
       setSelectedCueId(updatedEffect.id)
@@ -125,15 +143,18 @@ export function useCueJsonEditor({
     ],
   )
 
+  /** Lays out the graph on the canvas, so nodes added or moved since the last save are included. */
   const handleGraphPrettify = useCallback(() => {
-    const definition = editorDoc?.mode === 'effect' ? currentEffectDefinition : currentCueDefinition
+    const mode = editorDoc?.mode === 'effect' ? 'effect' : 'cue'
+    const definition = mode === 'effect' ? currentEffectDefinition : currentCueDefinition
     if (!definition) return
 
+    const canvas = flowToNodesAndConnections(nodes, edges, mode)
     const result = layoutGraph(
       definition.id,
-      definition.nodes,
-      definition.connections,
-      definition.layout?.nodePositions ?? {},
+      canvas.nodes,
+      canvas.connections,
+      canvas.layoutPositions,
     )
     if (!('nodePositions' in result) || !result.nodePositions) return
 
@@ -153,6 +174,8 @@ export function useCueJsonEditor({
     editorDoc?.mode,
     currentCueDefinition,
     currentEffectDefinition,
+    nodes,
+    edges,
     setNodes,
     reactFlowInstance,
     setIsDirty,
@@ -164,6 +187,7 @@ export function useCueJsonEditor({
     jsonEditorDirty,
     setJsonEditorDirty,
     closeJsonEditor,
+    openJsonEditor,
     getUpdatedDocument,
     handleJsonEditorSave,
     handleJsonEffectSave,

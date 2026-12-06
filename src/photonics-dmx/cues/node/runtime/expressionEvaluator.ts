@@ -52,6 +52,15 @@ const FUNCTIONS: Record<string, { arity: number; fn: (a: number[]) => number }> 
   cos: { arity: 1, fn: ([a]) => Math.cos(a) },
 }
 
+/** Whether `name` is a built-in constant, not a name every object inherits. */
+const isConstant = (name: string): boolean => Object.hasOwn(CONSTANTS, name)
+
+/** The names an expression reads as its built-in functions and constants. */
+export const EXPRESSION_BUILTIN_NAMES: readonly string[] = [
+  ...Object.keys(FUNCTIONS),
+  ...Object.keys(CONSTANTS),
+]
+
 export class ExpressionParseError extends Error {
   constructor(message: string) {
     super(message)
@@ -60,7 +69,10 @@ export class ExpressionParseError extends Error {
 }
 
 // --- tokenizer -------------------------------------------------------------
-type Tok = { t: 'num'; v: number } | { t: 'id'; v: string } | { t: 'op'; v: string }
+/** A token and `at`, the offset in the source it starts at. */
+type Tok = ({ t: 'num'; v: number } | { t: 'id'; v: string } | { t: 'op'; v: string }) & {
+  at: number
+}
 
 function tokenize(src: string): Tok[] {
   const toks: Tok[] = []
@@ -77,19 +89,19 @@ function tokenize(src: string): Tok[] {
       const num = Number(src.slice(i, j))
       if (!Number.isFinite(num))
         throw new ExpressionParseError(`invalid number '${src.slice(i, j)}'`)
-      toks.push({ t: 'num', v: num })
+      toks.push({ t: 'num', v: num, at: i })
       i = j
       continue
     }
     if (/[a-zA-Z_]/.test(c)) {
       let j = i + 1
       while (j < src.length && /[a-zA-Z0-9_]/.test(src[j])) j++
-      toks.push({ t: 'id', v: src.slice(i, j) })
+      toks.push({ t: 'id', v: src.slice(i, j), at: i })
       i = j
       continue
     }
     if ('+-*/%(),'.includes(c)) {
-      toks.push({ t: 'op', v: c })
+      toks.push({ t: 'op', v: c, at: i })
       i++
       continue
     }
@@ -160,7 +172,7 @@ function parse(src: string): { ast: Node; variables: string[] } {
       const next = peek()
       if (next && next.t === 'op' && next.v === '(') {
         // function call
-        const fn = FUNCTIONS[tk.v]
+        const fn = Object.hasOwn(FUNCTIONS, tk.v) ? FUNCTIONS[tk.v] : undefined
         if (!fn) throw new ExpressionParseError(`unknown function '${tk.v}'`)
         eat('(')
         const args: Node[] = []
@@ -182,7 +194,7 @@ function parse(src: string): { ast: Node; variables: string[] } {
         }
         return { k: 'call', name: tk.v, args }
       }
-      if (tk.v in CONSTANTS) return { k: 'num', v: CONSTANTS[tk.v] }
+      if (isConstant(tk.v)) return { k: 'num', v: CONSTANTS[tk.v] }
       vars.add(tk.v)
       return { k: 'var', name: tk.v }
     }
@@ -257,6 +269,34 @@ export function compileExpression(src: string): CompiledExpression {
     cache.set(src, e)
     throw e
   }
+}
+
+/**
+ * `src` with each identifier it reads as a variable renamed by `renames`, and every other character
+ * as it was. A name followed by `(` is the function and a constant is always the constant, so
+ * neither changes. Text that does not tokenize is returned as it is.
+ */
+export function renameExpressionVariables(
+  src: string,
+  renames: ReadonlyMap<string, string>,
+): string {
+  let toks: Tok[]
+  try {
+    toks = tokenize(src)
+  } catch {
+    return src
+  }
+  let out = ''
+  let copied = 0
+  toks.forEach((tk, index) => {
+    const next = toks[index + 1]
+    if (tk.t !== 'id' || isConstant(tk.v) || (next?.t === 'op' && next.v === '(')) return
+    const name = renames.get(tk.v)
+    if (name === undefined) return
+    out += src.slice(copied, tk.at) + name
+    copied = tk.at + tk.v.length
+  })
+  return out + src.slice(copied)
 }
 
 /** Parse-only: the distinct variable identifiers an expression references (for validation). Returns [] on

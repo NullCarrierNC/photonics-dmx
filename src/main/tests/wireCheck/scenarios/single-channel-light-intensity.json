@@ -1,0 +1,128 @@
+{
+  "name": "A single channel light carries the cue intensity on its one channel and chops in a strobe row",
+  "rig": {
+    "strobeType": "Dedicated",
+    "templates": [
+      {
+        "id": "par",
+        "fixture": "rgb",
+        "label": "PAR",
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4
+        }
+      },
+      {
+        "id": "lamp",
+        "fixture": "single",
+        "label": "Lamp",
+        "channels": {
+          "masterDimmer": 1
+        }
+      }
+    ],
+    "lights": [
+      {
+        "id": "P",
+        "template": "par",
+        "group": "front",
+        "address": 1
+      },
+      {
+        "id": "L",
+        "template": "lamp",
+        "group": "front",
+        "address": 5
+      },
+      {
+        "id": "S",
+        "template": "lamp",
+        "group": "strobe",
+        "address": 6
+      }
+    ]
+  },
+  "steps": [
+    {
+      "type": "yarg",
+      "cue": "Flare_Slow",
+      "durationMs": 600,
+      "mark": "lit"
+    },
+    {
+      "type": "yarg",
+      "cue": "Flare_Slow",
+      "strobe": "Strobe_Slow",
+      "durationMs": 1200,
+      "mark": "strobe"
+    },
+    {
+      "type": "yarg",
+      "cue": "Flare_Slow",
+      "durationMs": 600,
+      "mark": "after"
+    }
+  ],
+  "channels": "1-6",
+  "t0": "mark:lit",
+  "expect": {
+    "states": [
+      {
+        "label": "white at high: the PAR dimmer and the lamp at high, the strobe-row lamp dark",
+        "ch": {
+          "1": 200,
+          "2-4": 255,
+          "5": 200,
+          "6": 0
+        },
+        "holdMs": 500
+      },
+      {
+        "label": "slow strobe: the strobe-row lamp flashes at full",
+        "ch": {
+          "1": 200,
+          "2-4": 255,
+          "5": 200,
+          "6": 255
+        },
+        "atMs": 610,
+        "holdMs": 100
+      },
+      {
+        "label": "slow strobe: the strobe-row lamp goes dark between flashes",
+        "ch": {
+          "1": 200,
+          "2-4": 255,
+          "5": 200,
+          "6": 0
+        },
+        "atMs": 740,
+        "holdMs": 100
+      },
+      {
+        "label": "slow strobe: the strobe-row lamp flashes again",
+        "ch": {
+          "1": 200,
+          "2-4": 255,
+          "5": 200,
+          "6": 255
+        },
+        "atMs": 860,
+        "holdMs": 100
+      },
+      {
+        "label": "strobe over: the strobe-row lamp stays dark and the lamp at high",
+        "ch": {
+          "1": 200,
+          "2-4": 255,
+          "5": 200,
+          "6": 0
+        },
+        "atMs": 1740,
+        "holdMs": 600
+      }
+    ]
+  }
+}

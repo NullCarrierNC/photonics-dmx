@@ -1,14 +1,16 @@
 import { Pages } from '../types'
 import Status from '../pages/Status'
-import MyLights from '../pages/MyLights'
-import LightsLayout from '../pages/LightsLayout'
+import DmxSetup from '../pages/DmxSetup'
 import NetworkDebug from '../pages/NetworkDebug'
 import DmxPreview from '../pages/DmxPreview'
 import CueSimulation from '../pages/CueSimulation'
 import About from '../pages/About'
 import Preferences from '../pages/Preferences'
-import DmxConsole from '../pages/DmxConsole'
+import Notifications from '../pages/Notifications'
 import { openCueEditorWindow } from '../ipcApi'
+import { createLogger } from '../../../shared/logger'
+
+const log = createLogger('AppPageRouter')
 
 interface AppPageRouterProps {
   currentPage: Pages
@@ -22,12 +24,8 @@ export function AppPageRouter({ currentPage }: AppPageRouterProps): JSX.Element 
   switch (currentPage) {
     case Pages.Status:
       return <Status />
-    case Pages.MyLights:
-      return <MyLights />
-    case Pages.LightLayout:
-      return <LightsLayout />
-    case Pages.DmxConsole:
-      return <DmxConsole />
+    case Pages.DmxSetup:
+      return <DmxSetup />
     case Pages.CuePreview:
       return <DmxPreview />
     case Pages.CueSimulation:
@@ -43,8 +41,12 @@ export function AppPageRouter({ currentPage }: AppPageRouterProps): JSX.Element 
             The Cue Editor opens in a separate window.
           </p>
           <button
-            className="px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-500"
-            onClick={() => openCueEditorWindow()}>
+            className="px-4 py-2 rounded-sm bg-blue-600 text-white hover:bg-blue-500"
+            onClick={() => {
+              openCueEditorWindow().catch((error) =>
+                log.error('Failed to open the cue editor:', error),
+              )
+            }}>
             Open Cue Editor
           </button>
         </div>
@@ -55,6 +57,8 @@ export function AppPageRouter({ currentPage }: AppPageRouterProps): JSX.Element 
       return <Preferences />
     case Pages.About:
       return <About />
+    case Pages.Notifications:
+      return <Notifications />
     default:
       return <Status />
   }

@@ -1,18 +1,69 @@
-import React from 'react'
+import React, { useId } from 'react'
 import type {
   ActionNode,
   NodeCueMode,
+  VariableScope,
 } from '../../../../../../../photonics-dmx/cues/types/nodeCueTypes'
-import type { WaitCondition } from '../../../../../../../photonics-dmx/types'
-import { EASING_OPTIONS, getActionWaitOptions } from '../../../lib/options'
+import { literalIssue } from '../../../../../../../photonics-dmx/cues/node/cueValueRules'
+import { getActionWaitOptions } from '../../../lib/options'
 import ValueSourceEditor from '../../shared/ValueSourceEditor'
+import FieldIssue, { issueAttributes } from '../../shared/FieldIssue'
 
+/** The stored condition literal, or 'none' for a condition held in a variable. */
 function conditionFromValueSource(
   vs: { source: string; value?: unknown; name?: string } | undefined,
-): WaitCondition {
+): string {
   if (!vs) return 'none'
-  if (vs.source === 'literal') return String(vs.value) as WaitCondition
+  if (vs.source === 'literal') return String(vs.value)
   return 'none'
+}
+
+type WaitConditionSelectProps = {
+  label: string
+  value: string
+  activeMode: NodeCueMode
+  disabled?: boolean
+  onChange: (value: string) => void
+}
+
+/**
+ * The mode's wait conditions. A stored condition the mode does not offer stays selected, flagged as
+ * the cue value rules judge it.
+ */
+const WaitConditionSelect: React.FC<WaitConditionSelectProps> = ({
+  label,
+  value,
+  activeMode,
+  disabled,
+  onChange,
+}) => {
+  const issueId = useId()
+  const options = getActionWaitOptions(activeMode)
+  const isOffered = options.some((option) => option.value === value)
+  const issue = literalIssue('wait-condition', value, activeMode)
+  return (
+    <>
+      <select
+        aria-label={label}
+        className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        disabled={disabled}
+        {...issueAttributes(issue, issueId)}>
+        {!isOffered && (
+          <option value={value} disabled>
+            {value}
+          </option>
+        )}
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <FieldIssue issue={issue} id={issueId} />
+    </>
+  )
 }
 
 type ActionTimingSectionProps = {
@@ -21,7 +72,7 @@ type ActionTimingSectionProps = {
   updateTiming: (partial: Partial<ActionNode['timing']>) => void
   activeMode: NodeCueMode
   selectedActionHasEventParent: boolean
-  availableVariables: { name: string; type: string; scope: 'cue' | 'cue-group' }[]
+  availableVariables: { name: string; type: string; scope: VariableScope }[]
 }
 
 const ActionTimingSection: React.FC<ActionTimingSectionProps> = ({
@@ -36,19 +87,13 @@ const ActionTimingSection: React.FC<ActionTimingSectionProps> = ({
     <div className="space-y-2">
       <label className="flex flex-col font-medium">
         Wait For Condition
-        <select
-          className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+        <WaitConditionSelect
+          label="Wait For Condition"
           value={conditionFromValueSource(currentTiming.waitForCondition)}
-          onChange={(event) =>
-            updateTiming({ waitForCondition: { source: 'literal', value: event.target.value } })
-          }
-          disabled={selectedActionHasEventParent}>
-          {getActionWaitOptions(activeMode).map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          activeMode={activeMode}
+          disabled={selectedActionHasEventParent}
+          onChange={(value) => updateTiming({ waitForCondition: { source: 'literal', value } })}
+        />
         {selectedActionHasEventParent && (
           <span className="text-[10px] text-gray-500">Inherited from event parent</span>
         )}
@@ -63,6 +108,7 @@ const ActionTimingSection: React.FC<ActionTimingSectionProps> = ({
             value={currentTiming.waitForTime}
             onChange={(next) => updateTiming({ waitForTime: next })}
             expected="number"
+            rule="time"
             availableVariables={availableVariables}
           />
           <ValueSourceEditor
@@ -70,6 +116,8 @@ const ActionTimingSection: React.FC<ActionTimingSectionProps> = ({
             value={currentTiming.waitForConditionCount}
             onChange={(next) => updateTiming({ waitForConditionCount: next })}
             expected="number"
+            rule="count"
+            optional
             availableVariables={availableVariables}
           />
         </>
@@ -81,30 +129,26 @@ const ActionTimingSection: React.FC<ActionTimingSectionProps> = ({
       value={currentTiming.duration}
       onChange={(next) => updateTiming({ duration: next })}
       expected="number"
+      rule="time"
       availableVariables={availableVariables}
     />
 
     <div className="space-y-2">
       <label className="flex flex-col font-medium">
         Wait Until Condition
-        <select
-          className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+        <WaitConditionSelect
+          label="Wait Until Condition"
           value={conditionFromValueSource(currentTiming.waitUntilCondition)}
-          onChange={(event) => {
-            const value = event.target.value as WaitCondition
+          activeMode={activeMode}
+          onChange={(value) =>
             updateTiming({
               waitUntilCondition: { source: 'literal', value },
               ...(value !== 'none' && {
                 waitUntilConditionCount: { source: 'literal', value: 1 },
               }),
             })
-          }}>
-          {getActionWaitOptions(activeMode).map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          }
+        />
       </label>
       {!(
         node.effectType === 'set-color' &&
@@ -116,6 +160,7 @@ const ActionTimingSection: React.FC<ActionTimingSectionProps> = ({
             value={currentTiming.waitUntilTime}
             onChange={(next) => updateTiming({ waitUntilTime: next })}
             expected="number"
+            rule="time"
             availableVariables={availableVariables}
           />
           <ValueSourceEditor
@@ -123,6 +168,8 @@ const ActionTimingSection: React.FC<ActionTimingSectionProps> = ({
             value={currentTiming.waitUntilConditionCount}
             onChange={(next) => updateTiming({ waitUntilConditionCount: next })}
             expected="number"
+            rule="count"
+            optional
             availableVariables={availableVariables}
           />
         </>
@@ -134,7 +181,8 @@ const ActionTimingSection: React.FC<ActionTimingSectionProps> = ({
       value={currentTiming.easing}
       onChange={(next) => updateTiming({ easing: next })}
       expected="string"
-      validLiterals={[...EASING_OPTIONS]}
+      rule="easing"
+      optional
       availableVariables={availableVariables}
     />
   </div>

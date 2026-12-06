@@ -1,17 +1,17 @@
 import { EventEmitter } from 'events'
 import type { CueRuntime } from '../cueHandlers/CueRuntime'
 import type { Rb3MenuCueDispatch } from '../cueHandlers/Rb3MenuCueHandler'
-import { CueType, defaultCueData, ledAggregateMask } from '../cues/types/cueTypes'
+import { CueType, defaultCueData, ledAggregateMask, strobeCueTypeOf } from '../cues/types/cueTypes'
 import type { CueData, StrobeState } from '../cues/types/cueTypes'
-import {
-  Rb3RightChannel,
-  RB3_MAIN_HUB_SCREEN,
-  RB3_SONG_SELECT_SCREEN,
-} from '../listeners/RB3/rb3eTypes'
+import { Rb3RightChannel, isRb3MenuScreen } from '../listeners/RB3/rb3eTypes'
 import type { StageKitData } from '../listeners/RB3/rb3eTypes'
+import { RB3_STROBE_WATCHDOG_MS } from '../listeners/RB3/StageKitTypes'
 import { Rb3MenuFramePump } from './rb3MenuAnimation'
+import { isActiveGameplayPacket } from './rb3GameplayEvidence'
 import { Rb3GameModeManager, Rb3GameModeSchedulePayload } from './Rb3GameModeManager'
+import { litBankColour, litPositions } from './rb3StageKitCueData'
 import { createLogger } from '../../shared/logger'
+import { StrobeWatchdog } from './strobeWatchdog'
 
 const log = createLogger('rb3-cue')
 
@@ -21,15 +21,6 @@ const STROBE_STATE: Record<'slow' | 'medium' | 'fast' | 'fastest' | 'off', Strob
   fast: 'Strobe_Fast',
   fastest: 'Strobe_Fastest',
   off: 'Strobe_Off',
-}
-
-const STROBE_CUE: Record<StrobeState, CueType> = {
-  Strobe_Off: CueType.Strobe_Off,
-  Strobe_Slow: CueType.Strobe_Slow,
-  Strobe_Medium: CueType.Strobe_Medium,
-  Strobe_Fast: CueType.Strobe_Fast,
-  Strobe_Fastest: CueType.Strobe_Fastest,
-  Unknown: CueType.Strobe_Off,
 }
 
 const COLOUR_BANKS = ['red', 'green', 'blue', 'yellow'] as const
@@ -55,22 +46,32 @@ const DEFAULT_KEEPALIVE_MS = 33
 export interface Rb3StageKitCueProcessorOptions {
   /** Keepalive re-dispatch interval; null disables the timer (tests drive tick() directly). */
   keepaliveMs?: number | null
+  /** How long a strobe survives RB3E silence before the keepalive drops it. 0 disables the cut. */
+  strobeWatchdogMs?: number
   /** Menu-look dispatch (the ChainFanout in production); drives the RB3 menu cue while in menus.
    *  Omitted in unit tests that only exercise the gameplay cue path. */
   menuDispatch?: Rb3MenuCueDispatch
-  /** RB3 primary-cue dwell range (seconds), from the rb3Motion prefs. When set, the processor arms a
-   *  primary-cue switch on the countdown and fires it on the next Light-1 edge — rotating the primary
-   *  group and re-rolling motion. Omitted in tests that don't exercise switching. */
+  /** RB3 lighting switch timer range (seconds), from the rb3 lighting prefs. When set, the processor
+   *  arms a primary-group rotation on its own countdown and fires it on the next Light-1 edge.
+   *  Omitted in tests that don't exercise rotation. */
+  getLightingSwitchDurationRangeSec?: () => { min: number; max: number }
+  /** RB3 motion switch timer range (seconds), from the rb3Motion prefs. When set, the processor arms
+   *  a motion re-roll on its own countdown and fires it on the next Light-1 edge. Omitted in tests
+   *  that don't exercise re-rolls. */
   getMotionSwitchDurationRangeSec?: () => { min: number; max: number }
   /** Enabled primary-cue groups to rotate among (RB3 has one cueType, so rotation is by group).
-   *  Defaults to none, i.e. no visible rotation — the timer then only re-rolls motion. */
+   *  Defaults to none, i.e. no visible rotation. */
   getPrimaryGroupPool?: () => string[]
+  /** Picks the primary group from the pool. Defaults to an equal chance for each. */
+  pickPrimaryGroup?: (pool: string[]) => string | undefined
   /** False pins the primary group for the whole song (the RB3 lighting `oncePerSong` mode). */
   getRotationEnabled?: () => boolean
   /** Renderer push: the active primary-cue group changed (game mode). */
   onPrimaryCueChange?: (groupId: string | null) => void
   /** Renderer push: the primary-cue countdown schedule changed (game mode). */
   onGameModeScheduleChange?: (info: Rb3GameModeSchedulePayload) => void
+  /** RB3E has sent nothing for the strobe watchdog's window during a song. */
+  onQuiet?: () => void
 }
 
 /**
@@ -84,17 +85,22 @@ export class Rb3StageKitCueProcessor {
   private banks: Record<ColourBank, number> = { red: 0, green: 0, blue: 0, yellow: 0 }
   private fogState = false
   private strobeState: StrobeState = 'Strobe_Off'
+  // The bank the latest lighting packet lit, which ledColor names while it stays lit.
   private lastColour: ColourBank | 'off' = 'off'
   private inMenu = false
-  // Gameplay evidence gate: the keepalive stays silent until the first StageKit packet (or an InGame
-  // game-state) arrives, so cue mode doesn't dispatch a blank RB3 look at ~30 Hz before a song starts.
+  // Gameplay evidence gate: the keepalive stays silent until the first gameplay StageKit packet (or
+  // an InGame game-state) arrives, so cue mode doesn't dispatch a blank RB3 look at ~30 Hz before a
+  // song starts.
   private started = false
   // Last song-span value (started && !inMenu); syncSongSpan fires song notifications on its edges.
   private wasInSong = false
+  // Last screen RB3E reported, so a repeat of it is not a screen change.
+  private lastScreenName: string | null = null
 
   private listener: EventEmitter | null = null
   private keepaliveTimer: ReturnType<typeof setInterval> | null = null
   private readonly keepaliveMs: number | null
+  private readonly strobeWatchdog: StrobeWatchdog
   private readonly menuDispatch: Rb3MenuCueDispatch | null
   // Menu-look pump: an immediate first frame (enterMenu already set inMenu), no restart on a
   // repeated start, frames gated on inMenu so a stale tick never paints over gameplay.
@@ -106,12 +112,13 @@ export class Rb3StageKitCueProcessor {
   })
 
   private readonly boundStageKit = (data: StageKitData): void => this.handleStageKit(data)
+  private readonly boundPacket = (): void => this.strobeWatchdog.packetSeen()
   private readonly boundGameState = (data: { gameState: string }): void =>
     this.handleGameState(data)
   private readonly boundScreenName = (data: { screenName: string }): void =>
     this.handleScreenName(data)
 
-  /** Primary-cue rotation + dwell timer; null when no duration range was supplied (switching off). */
+  /** Primary-cue rotation and motion re-roll timers; null when neither range was supplied. */
   private readonly gameModeManager: Rb3GameModeManager | null
 
   constructor(
@@ -120,15 +127,23 @@ export class Rb3StageKitCueProcessor {
   ) {
     this.keepaliveMs =
       options.keepaliveMs === undefined ? DEFAULT_KEEPALIVE_MS : options.keepaliveMs
+    this.strobeWatchdog = new StrobeWatchdog(
+      options.strobeWatchdogMs ?? RB3_STROBE_WATCHDOG_MS,
+      () => this.cutStrobe(),
+      options.onQuiet,
+    )
     this.menuDispatch = options.menuDispatch ?? null
-    this.gameModeManager = options.getMotionSwitchDurationRangeSec
-      ? new Rb3GameModeManager(
-          options.getPrimaryGroupPool ?? (() => []),
-          options.getMotionSwitchDurationRangeSec,
-          () => this.runtime.requestMotionRepick?.(),
-          options.getRotationEnabled ?? (() => true),
-        )
-      : null
+    this.gameModeManager =
+      options.getLightingSwitchDurationRangeSec || options.getMotionSwitchDurationRangeSec
+        ? new Rb3GameModeManager({
+            getPrimaryGroupPool: options.getPrimaryGroupPool ?? (() => []),
+            getLightingRangeSec: options.getLightingSwitchDurationRangeSec,
+            getMotionRangeSec: options.getMotionSwitchDurationRangeSec,
+            onSwitchDue: () => this.runtime.requestMotionRepick(),
+            getRotationEnabled: options.getRotationEnabled,
+            pickGroup: options.pickPrimaryGroup,
+          })
+        : null
     if (this.gameModeManager) {
       if (options.onPrimaryCueChange) {
         this.gameModeManager.setOnPrimaryCueChange(options.onPrimaryCueChange)
@@ -142,6 +157,7 @@ export class Rb3StageKitCueProcessor {
   startListening(listener: EventEmitter): void {
     this.stopListening()
     this.listener = listener
+    listener.on('rb3e:packet', this.boundPacket)
     listener.on('stagekit:data', this.boundStageKit)
     listener.on('rb3e:gameState', this.boundGameState)
     // Screen-name events drive menu entry (state cleanup + the menu look when a dispatch is wired).
@@ -154,6 +170,7 @@ export class Rb3StageKitCueProcessor {
 
   stopListening(): void {
     if (this.listener) {
+      this.listener.off('rb3e:packet', this.boundPacket)
       this.listener.off('stagekit:data', this.boundStageKit)
       this.listener.off('rb3e:gameState', this.boundGameState)
       this.listener.off('rb3e:screenName', this.boundScreenName)
@@ -178,12 +195,32 @@ export class Rb3StageKitCueProcessor {
   /** Keepalive dispatch: re-runs the active look so cue-called graphs advance without a new packet. */
   tick(): void {
     if (this.inMenu || !this.started) return
-    // Arm a primary-cue switch once the countdown elapses; it fires on the next Light-1 edge (emitEdges).
+    this.strobeWatchdog.check()
+    // Arm each game mode switch once its countdown elapses; it fires on the next Light-1 edge (emitEdges).
     this.gameModeManager?.tick()
     void this.runtime.handleCue(CueType.RB3, this.buildFrame())
     if (this.strobeState !== 'Strobe_Off') {
-      void this.runtime.handleCue(STROBE_CUE[this.strobeState], this.buildFrame())
+      if (this.strobeWatchdog.hasLapsed()) {
+        this.cutStrobe()
+        return
+      }
+      void this.runtime.handleCue(strobeCueTypeOf(this.strobeState), this.buildFrame())
     }
+  }
+
+  private cutStrobe(): void {
+    log.warn('Rb3StageKitCueProcessor: strobe outlived its packets, cutting it.')
+    this.releaseStrobe()
+  }
+
+  /**
+   * Drop the strobe the keepalive has been sustaining. The slot is stopped as well as the state
+   * cleared, so the next tick has nothing to re-dispatch and the slot goes dark with it.
+   */
+  private releaseStrobe(): void {
+    this.strobeState = 'Strobe_Off'
+    this.runtime.stopActiveStrobe()
+    void this.runtime.handleCue(CueType.Strobe_Off, this.buildFrame())
   }
 
   private handleGameState(data: { gameState: string }): void {
@@ -197,10 +234,15 @@ export class Rb3StageKitCueProcessor {
     this.syncSongSpan()
   }
 
-  /** RB3E hub / song-select screens drive the same menu look as direct mode; other screens are
-   *  ignored. */
+  /** A screen change releases a held strobe. RB3E hub / song-select screens also drive the same
+   *  menu look as direct mode. */
   private handleScreenName(data: { screenName: string }): void {
-    if (data.screenName !== RB3_MAIN_HUB_SCREEN && data.screenName !== RB3_SONG_SELECT_SCREEN) {
+    const changed = data.screenName !== this.lastScreenName
+    this.lastScreenName = data.screenName
+    if (changed && this.strobeState !== 'Strobe_Off') {
+      this.releaseStrobe()
+    }
+    if (!isRb3MenuScreen(data.screenName)) {
       return
     }
     this.enterMenu()
@@ -254,12 +296,12 @@ export class Rb3StageKitCueProcessor {
   }
 
   private handleStageKit(data: StageKitData): void {
-    if (this.inMenu) {
-      // Menu-time packets: only active gameplay evidence (a lit colour bank, a strobe turning on,
-      // or fog turning on) pulls the processor out of the menu. End-of-song teardown traffic —
-      // DisableAll, strobe/fog off, bank clears — leaves the menu look running, and a lost or
-      // late InGame game-state event no longer keeps the song's opening packets from rendering.
-      if (!this.isActiveGameplayPacket(data)) return
+    if (this.inMenu || !this.started) {
+      // In a menu or before any song, only active gameplay evidence (a lit colour bank, a strobe
+      // turning on, or fog turning on) starts the song. End-of-song teardown traffic (DisableAll,
+      // strobe or fog off, bank clears) leaves the menu look running and starts nothing, and a
+      // lost or late InGame game-state event still lets the song's opening packets render.
+      if (!isActiveGameplayPacket(data)) return
       this.exitMenu()
     }
     this.started = true // a real packet is gameplay evidence; the keepalive may run
@@ -284,7 +326,7 @@ export class Rb3StageKitCueProcessor {
     if (data.strobeEffect) {
       this.strobeState = STROBE_STATE[data.strobeEffect]
       this.emitEdges(before)
-      void this.runtime.handleCue(STROBE_CUE[this.strobeState], this.buildFrame())
+      void this.runtime.handleCue(strobeCueTypeOf(this.strobeState), this.buildFrame())
       return
     }
 
@@ -292,24 +334,12 @@ export class Rb3StageKitCueProcessor {
     // processor's updateColorBank replace semantics); the other three banks persist.
     if ((COLOUR_BANKS as readonly string[]).includes(data.color)) {
       this.banks[data.color as ColourBank] = data.leftChannel & 0xff
-      this.lastColour = data.color as ColourBank
+      if (this.banks[data.color as ColourBank] !== 0) this.lastColour = data.color as ColourBank
     }
     // color 'off' with no strobe (a fog / no-op packet) leaves the banks as-is, like direct mode.
 
     this.emitEdges(before)
     void this.runtime.handleCue(CueType.RB3, this.buildFrame())
-  }
-
-  /** A packet that lights something: a colour bank with LEDs set, a strobe turning on, or fog on. */
-  private isActiveGameplayPacket(data: StageKitData): boolean {
-    if (
-      (COLOUR_BANKS as readonly string[]).includes(data.color) &&
-      (data.leftChannel & 0xff) !== 0
-    ) {
-      return true
-    }
-    if (data.strobeEffect && data.strobeEffect !== 'off') return true
-    return data.rightChannel === Rb3RightChannel.FogOn
   }
 
   /** Snapshot the current aggregate LED mask + fog, taken before a packet mutates state. */
@@ -326,13 +356,13 @@ export class Rb3StageKitCueProcessor {
       const bit = 1 << i
       const was = (before.mask & bit) !== 0
       const now = (after & bit) !== 0
-      if (now && !was) this.runtime.handleSongEvent?.(LED_ON[i])
-      else if (was && !now) this.runtime.handleSongEvent?.(LED_OFF[i])
-      // Light 1 (bit 0) gates the primary-cue switch: any change fires a pending switch (RB3 has no beat).
+      if (now && !was) this.runtime.handleSongEvent(LED_ON[i])
+      else if (was && !now) this.runtime.handleSongEvent(LED_OFF[i])
+      // Light 1 (bit 0) gates the game mode switches: any change fires a pending one (RB3 has no beat).
       if (i === 0 && was !== now) this.gameModeManager?.notifyLight1Edge()
     }
-    if (this.fogState && !before.fog) this.runtime.handleSongEvent?.('fog-on')
-    else if (!this.fogState && before.fog) this.runtime.handleSongEvent?.('fog-off')
+    if (this.fogState && !before.fog) this.runtime.handleSongEvent('fog-on')
+    else if (!this.fogState && before.fog) this.runtime.handleSongEvent('fog-off')
   }
 
   private reset(): void {
@@ -346,11 +376,6 @@ export class Rb3StageKitCueProcessor {
    *  stamps that from its own history). */
   private buildFrame(): CueData {
     const banks = { ...this.banks }
-    const aggregate = ledAggregateMask({ ledBanks: banks })
-    const positions: number[] = []
-    for (let i = 0; i < 8; i++) {
-      if (aggregate & (1 << i)) positions.push(i)
-    }
     return {
       ...defaultCueData,
       currentScene: 'Gameplay',
@@ -358,8 +383,8 @@ export class Rb3StageKitCueProcessor {
       fogState: this.fogState,
       strobeState: this.strobeState,
       ledBanks: banks,
-      ledColor: aggregate === 0 ? 'off' : this.lastColour,
-      ledPositions: positions,
+      ledColor: litBankColour(banks, this.lastColour),
+      ledPositions: litPositions(banks),
       // Force the game-mode-selected primary group (empty pool -> unset -> normal selection).
       preferredCueGroup: this.gameModeManager?.getActivePrimaryGroupId() || undefined,
     }

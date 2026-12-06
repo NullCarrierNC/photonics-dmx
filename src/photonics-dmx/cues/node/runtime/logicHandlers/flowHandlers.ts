@@ -1,18 +1,22 @@
 /**
  * Handlers for the control-flow logic nodes: branching, gating, tempo derivation, list selection,
- * the engine-blocking delay, and the debugger tap.
+ * the engine-blocking delay, stopping a raised effect, and the debugger tap.
  */
 
+import { beatDurationMs } from '../../../../helpers/tempo'
 import { RENDERER_RECEIVE } from '../../../../../shared/ipcChannels'
+import { monotonicNowMs } from '../../../../../shared/time'
 import {
+  FRAME_GATE_DEFAULT_OPEN_FRACTION,
   TEMPO_DEFAULTS,
+  type FrameGateLogicNode,
   type LogicNode,
   type ValueSource,
   type VariableType,
 } from '../../../types/nodeCueTypes'
-import { resolveValue } from '../valueResolver'
+import { resolveNumber, resolveBoolean, resolveString, parseColor } from '../valueResolver'
 import { extractCueDataValue } from '../dataExtractors'
-import { log, type HandlerCtx, type LogicHandler } from './handlerContext'
+import { log, warnOncePerNode, type HandlerCtx, type LogicHandler } from './handlerContext'
 
 export const selectFromListHandler: LogicHandler<'select-from-list'> = (logicNode, ctx) => {
   const { nodeId, context, variableDefinitions, getVarStore } = ctx
@@ -23,7 +27,7 @@ export const selectFromListHandler: LogicHandler<'select-from-list'> = (logicNod
     log.warn(`select-from-list node ${nodeId}: list is empty`)
     return ctx.next()
   }
-  const rawIndex = Number(resolveValue('number', logicNode.index, context, variableDefinitions))
+  const rawIndex = resolveNumber(logicNode.index, context, variableDefinitions)
   const idx = Math.floor(isNaN(rawIndex) ? 0 : rawIndex)
   const wrapped = ((idx % list.length) + list.length) % list.length
   const targetVarStore = getVarStore(logicNode.assignTo)
@@ -41,9 +45,7 @@ export const conditionalHandler: LogicHandler<'conditional'> = (logicNode, ctx) 
       if (typeof source.value === 'number') return 'number'
       return 'string'
     }
-    const cueVar = context.cueLevelVarStore.get(source.name)
-    const groupVar = context.groupLevelVarStore.get(source.name)
-    const existing = cueVar ?? groupVar
+    const existing = context.readVariable(source.name)
     if (existing) return existing.type as VariableType
     return 'number'
   }
@@ -75,21 +77,27 @@ export const conditionalHandler: LogicHandler<'conditional'> = (logicNode, ctx) 
 
   if (logicNode.comparator === '==' || logicNode.comparator === '!=') {
     if (useBooleanCompare) {
-      const left = resolveValue('boolean', logicNode.left, context, variableDefinitions)
-      const right = resolveValue('boolean', logicNode.right, context, variableDefinitions)
+      const left = resolveBoolean(logicNode.left, context, variableDefinitions)
+      const right = resolveBoolean(logicNode.right, context, variableDefinitions)
       outcome = logicNode.comparator === '==' ? left === right : left !== right
     } else if (useStringCompare) {
-      const left = resolveValue('string', logicNode.left, context, variableDefinitions)
-      const right = resolveValue('string', logicNode.right, context, variableDefinitions)
+      // A side compared as a colour reads as the colour it plays, so a name this build does not
+      // know compares as blue.
+      const text = (source: ValueSource | undefined, type: VariableType): string => {
+        const value = resolveString(source, context, variableDefinitions)
+        return type === 'color' ? parseColor(value) : value
+      }
+      const left = text(logicNode.left, leftType)
+      const right = text(logicNode.right, rightType)
       outcome = logicNode.comparator === '==' ? left === right : left !== right
     } else {
-      const left = Number(resolveValue('number', logicNode.left, context, variableDefinitions))
-      const right = Number(resolveValue('number', logicNode.right, context, variableDefinitions))
+      const left = resolveNumber(logicNode.left, context, variableDefinitions)
+      const right = resolveNumber(logicNode.right, context, variableDefinitions)
       outcome = logicNode.comparator === '==' ? left === right : left !== right
     }
   } else {
-    const left = Number(resolveValue('number', logicNode.left, context, variableDefinitions))
-    const right = Number(resolveValue('number', logicNode.right, context, variableDefinitions))
+    const left = resolveNumber(logicNode.left, context, variableDefinitions)
+    const right = resolveNumber(logicNode.right, context, variableDefinitions)
     switch (logicNode.comparator) {
       case '>':
         outcome = left > right
@@ -112,20 +120,65 @@ export const conditionalHandler: LogicHandler<'conditional'> = (logicNode, ctx) 
 }
 
 export const frameGateHandler: LogicHandler<'frame-gate'> = (logicNode, ctx) => {
-  const { nodeId, edges, context, variableDefinitions, cueLevelVarStore } = ctx
-  // Fire the `true` port every `divisor`-th time this node is reached, `false` otherwise. The counter
-  // lives in an internal cue-store key (no `__`-prefixed collision with authored names) and is cleared
-  // with the cue-level vars on each activation, so the gate phase restarts per activation without an
-  // authored counter variable.
+  const opens =
+    logicNode.timeBase === 'ms' ? msGateOpens(logicNode, ctx) : frameGateOpens(logicNode, ctx)
+  const branch = opens ? 'true' : 'false'
+  return ctx.edges.filter((edge) => edge.fromPort === branch).map((edge) => edge.to)
+}
+
+/**
+ * Opens every `divisor`-th time the node is reached. The counter lives in the cue store under
+ * `__framegate_<node id>` and is cleared with the cue-level vars on each activation, so the gate
+ * phase restarts per activation without an authored counter variable.
+ */
+function frameGateOpens(logicNode: FrameGateLogicNode, ctx: HandlerCtx): boolean {
+  const { nodeId, context, variableDefinitions, cueLevelVarStore } = ctx
   const key = `__framegate_${nodeId}`
   const count = Number(cueLevelVarStore.get(key)?.value ?? 0) + 1
   cueLevelVarStore.set(key, { type: 'number', value: count })
-  // A non-finite divisor (e.g. an expression that produced NaN) would make `count % divisor` never 0
-  // and stick the gate on the false port, so it falls back to 1 (fire every frame).
-  const rawDivisor = Number(resolveValue('number', logicNode.divisor, context, variableDefinitions))
+  // A divisor below 1 or an infinite one fires every frame. A value that is not a number reads as 0.
+  const rawDivisor = resolveNumber(logicNode.divisor, context, variableDefinitions)
   const divisor = Number.isFinite(rawDivisor) ? Math.max(1, Math.round(rawDivisor)) : 1
-  const branch = count % divisor === 0 ? 'true' : 'false'
-  return edges.filter((edge) => edge.fromPort === branch).map((edge) => edge.to)
+  return count % divisor === 0
+}
+
+/**
+ * Opens once per `divisor` ms of the monotonic clock. The next opening time lives in the cue store
+ * under `__framegate_<node id>_nextms`, cleared with the cue-level vars on each activation, so the
+ * first opening comes one period after the first reach. Each opening schedules the next one period
+ * on, which holds the long-run rate to the period at any frame rate. A gate a whole period behind
+ * (frames slower than the period) schedules from now and opens on every reach.
+ */
+function msGateOpens(logicNode: FrameGateLogicNode, ctx: HandlerCtx): boolean {
+  const { nodeId, context, variableDefinitions, cueLevelVarStore, getVarStore } = ctx
+  // A period below 1 ms or an infinite one reads as 1 ms. A value that is not a number reads as 0.
+  const rawPeriod = resolveNumber(logicNode.divisor, context, variableDefinitions)
+  const periodMs = Number.isFinite(rawPeriod) ? Math.max(1, rawPeriod) : 1
+  if (logicNode.assignOpenMs) {
+    const rawFraction =
+      logicNode.openFraction == null
+        ? FRAME_GATE_DEFAULT_OPEN_FRACTION
+        : resolveNumber(logicNode.openFraction, context, variableDefinitions)
+    const fraction = Number.isFinite(rawFraction)
+      ? Math.min(Math.max(rawFraction, 0), 1)
+      : FRAME_GATE_DEFAULT_OPEN_FRACTION
+    getVarStore(logicNode.assignOpenMs).set(logicNode.assignOpenMs, {
+      type: 'number',
+      value: periodMs * fraction,
+    })
+  }
+  const key = `__framegate_${nodeId}_nextms`
+  const now = monotonicNowMs()
+  const stored = cueLevelVarStore.get(key)
+  if (stored === undefined) {
+    cueLevelVarStore.set(key, { type: 'number', value: now + periodMs })
+    return false
+  }
+  const dueMs = Number(stored.value)
+  if (now < dueMs) return false
+  const nextMs = dueMs + periodMs > now ? dueMs + periodMs : now + periodMs
+  cueLevelVarStore.set(key, { type: 'number', value: nextMs })
+  return true
 }
 
 export const tempoHandler: LogicHandler<'tempo'> = (logicNode, ctx) => {
@@ -133,19 +186,20 @@ export const tempoHandler: LogicHandler<'tempo'> = (logicNode, ctx) => {
   // Read the song tempo and write the derived timing vars in one node, replacing the per-cue
   // read/guard/clamp/multiply/band chain. A song reporting no tempo (bpm <= 0 on menus/practice) falls
   // back to fallbackBeatMs before clamping, so tempo-locked tweens still breathe at a sensible rate.
-  // numOr absorbs an absent (null/undefined) or non-numeric bound as the default rather than poisoning
-  // the whole derivation with NaN.
+  // numOr gives an absent bound its default. A bound that is not a number reads as 0, as every number
+  // field does, and an infinite one takes the default.
   const numOr = (vs: ValueSource | undefined, dflt: number): number => {
     if (vs == null) return dflt
-    const n = Number(resolveValue('number', vs, context, variableDefinitions))
+    const n = resolveNumber(vs, context, variableDefinitions)
     return Number.isFinite(n) ? n : dflt
   }
 
-  const bpm = Number(extractCueDataValue('bpm', context.cueData, cueId, mode))
-  const beatMsRaw =
-    bpm > 0
-      ? Math.round(60000 / bpm)
-      : numOr(logicNode.fallbackBeatMs, TEMPO_DEFAULTS.fallbackBeatMs)
+  const reportedBpm = extractCueDataValue('bpm', context.cueData, cueId, mode)
+  const bpm = typeof reportedBpm === 'number' ? reportedBpm : undefined
+  const beatMsRaw = beatDurationMs(
+    bpm,
+    numOr(logicNode.fallbackBeatMs, TEMPO_DEFAULTS.fallbackBeatMs),
+  )
   const beatMs = Math.min(
     Math.max(beatMsRaw, numOr(logicNode.minBeatMs, TEMPO_DEFAULTS.minBeatMs)),
     numOr(logicNode.maxBeatMs, TEMPO_DEFAULTS.maxBeatMs),
@@ -177,7 +231,7 @@ export const tempoHandler: LogicHandler<'tempo'> = (logicNode, ctx) => {
     // mirroring the chain's independent "if bpm >= band" set nodes.
     let cycles = values[0] ?? 0
     for (let i = 0; i < bands.length; i++) {
-      if (bpm >= bands[i]) cycles = values[i + 1] ?? cycles
+      if (bpm !== undefined && bpm >= bands[i]) cycles = values[i + 1] ?? cycles
     }
     getVarStore(logicNode.assignCycles).set(logicNode.assignCycles, {
       type: 'number',
@@ -194,10 +248,24 @@ export const delayHandler: LogicHandler<'delay'> = (_logicNode, ctx) => {
   return ctx.next()
 }
 
+export const stopEffectHandler: LogicHandler<'stop-effect'> = (logicNode, ctx) => {
+  // Stops the raiser's effect before the next nodes run, so an action after this one takes over
+  // from the look the effect leaves.
+  if (ctx.stopRaisedEffect) {
+    ctx.stopRaisedEffect(logicNode.raiserId)
+  } else {
+    warnOncePerNode(
+      ctx.degenerateKey('no-raisers'),
+      `stop-effect node ${ctx.nodeId}: this graph raises no effects, so there is nothing to stop`,
+    )
+  }
+  return ctx.next()
+}
+
 export const debuggerHandler: LogicHandler<'debugger'> = (logicNode, ctx) => {
   const { context, variableDefinitions, getVarStore, debugOutput } = ctx
   // Log the message
-  const message = String(resolveValue('string', logicNode.message, context, variableDefinitions))
+  const message = resolveString(logicNode.message, context, variableDefinitions)
   log.info(`[DebuggerNode] ${message}`)
 
   // Log checked variables with their current values

@@ -4,37 +4,9 @@ import {
   type EventRaiserNode,
   type EventListenerNode,
   type LogicNode,
-  type MathLogicNode,
-  type ExpressionLogicNode,
-  type FrameGateLogicNode,
-  type TempoLogicNode,
-  type ClampLogicNode,
-  type SelectFromListLogicNode,
-  type PulseLogicNode,
   type NodeCueKind,
   type NodeCueMode,
   type NodeEffectType,
-  type VariableLogicNode,
-  type ConditionalLogicNode,
-  type CueDataLogicNode,
-  type ConfigDataLogicNode,
-  type LightsFromIndexLogicNode,
-  type ColorFromIndexLogicNode,
-  type ReverseColorsLogicNode,
-  type ConcatColorsLogicNode,
-  type ShuffleColorsLogicNode,
-  type ArrayLengthLogicNode,
-  type ReverseLightsLogicNode,
-  type CreatePairsLogicNode,
-  type ConcatLightsLogicNode,
-  type BuildRingLogicNode,
-  type DebuggerLogicNode,
-  type DelayLogicNode,
-  type RandomLogicNode,
-  type ShuffleLightsLogicNode,
-  type ForEachLightLogicNode,
-  type IndexedVariableLogicNode,
-  type LedChangedLogicNode,
   type NetEventNode,
   type NotesNode,
   type EffectRaiserNode,
@@ -52,308 +24,12 @@ type UseNodeCreationParams = {
   setIsDirty: (dirty: boolean) => void
 }
 
-/** Factory defaults for every logic node type, keyed by logicType. Pure in `id` (no hook state), so
- *  it lives at module scope and is reused by the palette hook and tests. */
-export const LOGIC_NODE_FACTORIES: Record<LogicNode['logicType'], (id: string) => LogicNode> = {
-  'variable': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'variable',
-      label: 'variable',
-      outputs: [],
-      mode: 'set',
-      varName: 'var1',
-      valueType: 'number',
-      value: { source: 'literal', value: 0 },
-    }) satisfies VariableLogicNode,
-  'math': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'math',
-      label: 'math',
-      outputs: [],
-      operator: 'add',
-      left: { source: 'literal', value: 0 },
-      right: { source: 'literal', value: 0 },
-      assignTo: 'result',
-    }) satisfies MathLogicNode,
-  'expression': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'expression',
-      label: 'expression',
-      outputs: [],
-      expression: '0',
-      assignTo: 'result',
-    }) satisfies ExpressionLogicNode,
-  'frame-gate': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'frame-gate',
-      label: 'frame-gate',
-      outputs: [],
-      divisor: { source: 'literal', value: 4 },
-    }) satisfies FrameGateLogicNode,
-  'tempo': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'tempo',
-      label: 'tempo',
-      outputs: [],
-      assignBeatMs: 'beat_ms',
-      assignBarMs: 'bar_ms',
-      assignPhraseMs: 'phrase_ms',
-    }) satisfies TempoLogicNode,
-  'clamp': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'clamp',
-      label: 'clamp',
-      outputs: [],
-      value: { source: 'literal', value: 0 },
-      min: { source: 'literal', value: 0 },
-      max: { source: 'literal', value: 1 },
-      assignTo: 'result',
-    }) satisfies ClampLogicNode,
-  'select-from-list': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'select-from-list',
-      label: 'select-from-list',
-      outputs: [],
-      list: [0, 1, 2],
-      index: { source: 'literal', value: 0 },
-      assignTo: 'result',
-    }) satisfies SelectFromListLogicNode,
-  'pulse': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'pulse',
-      label: 'pulse',
-      outputs: [],
-      interval: { source: 'literal', value: 500 },
-      anchorVar: 'pulseAnchor',
-      assignTo: 'pulseIndex',
-      assignPhase: 'pulsePhase',
-    }) satisfies PulseLogicNode,
-  'cue-data': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'cue-data',
-      label: 'cue-data',
-      outputs: [],
-      dataProperty: 'execution-count',
-      assignTo: undefined,
-    }) satisfies CueDataLogicNode as LogicNode,
-  'config-data': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'config-data',
-      label: 'config-data',
-      outputs: [],
-      dataProperty: 'total-lights',
-      assignTo: undefined,
-    }) satisfies ConfigDataLogicNode as LogicNode,
-  'lights-from-index': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'lights-from-index',
-      label: 'lights-from-index',
-      outputs: [],
-      sourceVariable: '',
-      index: { source: 'literal', value: 0 },
-      assignTo: '',
-    }) satisfies LightsFromIndexLogicNode as LogicNode,
-  'color-from-index': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'color-from-index',
-      label: 'color-from-index',
-      outputs: [],
-      colors: { source: 'literal', value: ['blue'] },
-      index: { source: 'literal', value: 0 },
-      assignTo: '',
-    }) satisfies ColorFromIndexLogicNode as LogicNode,
-  'reverse-colors': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'reverse-colors',
-      label: 'reverse-colors',
-      outputs: [],
-      sourceVariable: '',
-      assignTo: '',
-    }) satisfies ReverseColorsLogicNode as LogicNode,
-  'concat-colors': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'concat-colors',
-      label: 'concat-colors',
-      outputs: [],
-      sourceVariables: [],
-      assignTo: '',
-    }) satisfies ConcatColorsLogicNode as LogicNode,
-  'shuffle-colors': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'shuffle-colors',
-      label: 'shuffle-colors',
-      outputs: [],
-      sourceVariable: '',
-      assignTo: '',
-    }) satisfies ShuffleColorsLogicNode as LogicNode,
-  'array-length': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'array-length',
-      label: 'array-length',
-      outputs: [],
-      sourceVariable: '',
-      assignTo: '',
-    }) satisfies ArrayLengthLogicNode as LogicNode,
-  'reverse-lights': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'reverse-lights',
-      label: 'reverse-lights',
-      outputs: [],
-      sourceVariable: '',
-      assignTo: '',
-    }) satisfies ReverseLightsLogicNode as LogicNode,
-  'create-pairs': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'create-pairs',
-      label: 'create-pairs',
-      outputs: [],
-      pairType: 'opposite',
-      sourceVariable: '',
-      assignTo: '',
-    }) satisfies CreatePairsLogicNode as LogicNode,
-  'concat-lights': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'concat-lights',
-      label: 'concat-lights',
-      outputs: [],
-      sourceVariables: [],
-      assignTo: '',
-    }) satisfies ConcatLightsLogicNode as LogicNode,
-  'build-ring': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'build-ring',
-      label: 'build-ring',
-      outputs: [],
-      assignTo: '',
-      assignGroupSize: '',
-    }) satisfies BuildRingLogicNode as LogicNode,
-  'delay': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'delay',
-      label: 'delay',
-      outputs: [],
-      delayTime: { source: 'literal', value: 1000 },
-    }) satisfies DelayLogicNode as LogicNode,
-  'debugger': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'debugger',
-      label: 'debugger',
-      outputs: [],
-      message: { source: 'literal', value: 'Debug message' },
-      variablesToLog: [],
-    }) satisfies DebuggerLogicNode as LogicNode,
-  'conditional': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'conditional',
-      label: 'conditional',
-      outputs: [],
-      comparator: '>',
-      left: { source: 'literal', value: 0 },
-      right: { source: 'literal', value: 0 },
-    }) satisfies ConditionalLogicNode,
-  'random': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'random',
-      label: 'random',
-      outputs: [],
-      mode: 'random-integer',
-      min: { source: 'literal', value: 0 },
-      max: { source: 'literal', value: 1 },
-      assignTo: '',
-    }) satisfies RandomLogicNode as LogicNode,
-  'shuffle-lights': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'shuffle-lights',
-      label: 'shuffle-lights',
-      outputs: [],
-      sourceVariable: '',
-      assignTo: '',
-    }) satisfies ShuffleLightsLogicNode as LogicNode,
-  'for-each-light': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'for-each-light',
-      label: 'for-each-light',
-      outputs: [],
-      sourceVariable: '',
-      currentLightVariable: '',
-      currentIndexVariable: '',
-    }) satisfies ForEachLightLogicNode as LogicNode,
-  'indexed-variable': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'indexed-variable',
-      label: 'indexed-variable',
-      outputs: [],
-      mode: 'set',
-      varName: '',
-      index: { source: 'literal', value: 0 },
-      valueType: 'number',
-      value: { source: 'literal', value: 0 },
-    }) satisfies IndexedVariableLogicNode as LogicNode,
-  'led-changed': (id) =>
-    ({
-      id,
-      type: 'logic',
-      logicType: 'led-changed',
-      label: 'led-changed',
-      outputs: [],
-      assignIndex: 'ledIndex',
-      assignColor: 'ledColor',
-      assignEdge: 'ledEdge',
-    }) satisfies LedChangedLogicNode as LogicNode,
+import { LOGIC_NODE_FACTORIES } from '../lib/logicNodeFactories'
+
+const NOTES_LABELS: Record<NotesVariant, string> = {
+  notes: 'Notes',
+  info: 'Info',
+  important: 'Important',
 }
 
 const useNodeCreation = ({
@@ -457,7 +133,33 @@ const useNodeCreation = ({
     [nodes],
   )
 
-  const logicNodeFactories = LOGIC_NODE_FACTORIES
+  /**
+   * Adds a new node and marks the document dirty. A dropped node is centred on the drop point, and
+   * one added from a menu goes near its kind's default spot, either way clear of the nodes already
+   * there.
+   */
+  const placeNode = useCallback(
+    (
+      node: Omit<EditorNode, 'position'>,
+      dropAt: { x: number; y: number } | undefined,
+      defaultAt: { x: number; y: number },
+      nodeWidth = 150,
+    ) => {
+      const nodeHeight = 80
+      const position = dropAt
+        ? findAvailablePosition(
+            dropAt.x - nodeWidth / 2,
+            dropAt.y - nodeHeight / 2,
+            nodeWidth,
+            nodeHeight,
+            true,
+          )
+        : findAvailablePosition(defaultAt.x, defaultAt.y)
+      setNodes((nds) => [...nds, { ...node, position }])
+      setIsDirty(true)
+    },
+    [findAvailablePosition, setIsDirty, setNodes],
+  )
 
   const addEventNode = useCallback(
     (
@@ -465,106 +167,68 @@ const useNodeCreation = ({
       position?: { x: number; y: number },
     ) => {
       const nodeMode = activeMode
-      const newEventId = `event-${createId()}`
+      const id = `event-${createId()}`
       const defaultOption = option ?? getDefaultEventOption(nodeMode, cueKind)
-      const nodeWidth = 150
-      const nodeHeight = 80
-      const centeredPosition = position
-        ? { x: position.x - nodeWidth / 2, y: position.y - nodeHeight / 2 }
-        : undefined
-      const pos = centeredPosition
-        ? findAvailablePosition(centeredPosition.x, centeredPosition.y, nodeWidth, nodeHeight, true)
-        : findAvailablePosition(120, 80)
-      const newNode: EditorNode = {
-        id: newEventId,
-        type: 'event',
-        position: pos,
-        data: {
-          kind: 'event',
-          label:
-            nodeMode === 'audio' && defaultOption.value === 'audio-trigger'
-              ? 'Audio Trigger'
-              : defaultOption.label,
-          payload:
-            // RB3 nodes are YARG-shaped; only audio uses the threshold/triggerMode shape.
-            nodeMode !== 'audio'
-              ? {
-                  id: newEventId,
-                  type: 'event',
-                  eventType: defaultOption.value as NetEventNode['eventType'],
-                }
-              : defaultOption.value === 'audio-trigger'
-                ? buildDefaultAudioTrigger(newEventId)
-                : {
-                    id: newEventId,
-                    type: 'event',
-                    eventType: defaultOption.value as AudioEventNode['eventType'],
-                    threshold: 0.5,
-                    triggerMode: 'edge',
-                  },
+      const isAudioTrigger = nodeMode === 'audio' && defaultOption.value === 'audio-trigger'
+      placeNode(
+        {
+          id,
+          type: 'event',
+          data: {
+            kind: 'event',
+            label: isAudioTrigger ? 'Audio Trigger' : defaultOption.label,
+            payload:
+              // RB3 nodes are YARG-shaped. Only audio uses the threshold/triggerMode shape.
+              nodeMode !== 'audio'
+                ? { id, type: 'event', eventType: defaultOption.value as NetEventNode['eventType'] }
+                : isAudioTrigger
+                  ? buildDefaultAudioTrigger(id)
+                  : {
+                      id,
+                      type: 'event',
+                      eventType: defaultOption.value as AudioEventNode['eventType'],
+                      threshold: 0.5,
+                      triggerMode: 'edge',
+                    },
+          },
         },
-      }
-      setNodes((nds) => [...nds, newNode])
-      setIsDirty(true)
+        position,
+        { x: 120, y: 80 },
+      )
     },
-    [activeMode, cueKind, findAvailablePosition, setIsDirty, setNodes],
+    [activeMode, cueKind, placeNode],
   )
 
   const addActionNode = useCallback(
     (effectType: NodeEffectType, position?: { x: number; y: number }) => {
       const action = { ...buildDefaultAction(), id: `action-${createId()}`, effectType }
-      const nodeWidth = 150
-      const nodeHeight = 80
-      const centeredPosition = position
-        ? { x: position.x - nodeWidth / 2, y: position.y - nodeHeight / 2 }
-        : undefined
-      const pos = centeredPosition
-        ? findAvailablePosition(centeredPosition.x, centeredPosition.y, nodeWidth, nodeHeight, true)
-        : findAvailablePosition(480, 160)
-      const newNode: EditorNode = {
-        id: action.id,
-        type: 'action',
-        position: pos,
-        data: {
-          kind: 'action',
-          label: effectType,
-          payload: action,
+      placeNode(
+        {
+          id: action.id,
+          type: 'action',
+          data: { kind: 'action', label: effectType, payload: action },
         },
-      }
-      setNodes((nds) => [...nds, newNode])
-      setIsDirty(true)
+        position,
+        { x: 480, y: 160 },
+      )
     },
-    [findAvailablePosition, setIsDirty, setNodes],
+    [placeNode],
   )
 
   const addLogicNode = useCallback(
     (logicType: LogicNode['logicType'], position?: { x: number; y: number }) => {
       const id = `logic-${createId()}`
-      const payload = logicNodeFactories[logicType](id)
-
-      const nodeWidth = 150
-      const nodeHeight = 80
-      const centeredPosition = position
-        ? { x: position.x - nodeWidth / 2, y: position.y - nodeHeight / 2 }
-        : undefined
-      const pos = centeredPosition
-        ? findAvailablePosition(centeredPosition.x, centeredPosition.y, nodeWidth, nodeHeight, true)
-        : findAvailablePosition(320, 120)
-      const newNode: EditorNode = {
-        id,
-        type: 'logic',
-        position: pos,
-        data: {
-          kind: 'logic',
-          label: logicType,
-          payload,
+      placeNode(
+        {
+          id,
+          type: 'logic',
+          data: { kind: 'logic', label: logicType, payload: LOGIC_NODE_FACTORIES[logicType](id) },
         },
-      }
-
-      setNodes((nds) => [...nds, newNode])
-      setIsDirty(true)
+        position,
+        { x: 320, y: 120 },
+      )
     },
-    [findAvailablePosition, logicNodeFactories, setIsDirty, setNodes],
+    [placeNode],
   )
 
   const addEventRaiserNode = useCallback(
@@ -578,30 +242,13 @@ const useNodeCreation = ({
         inputs: [],
         outputs: [],
       }
-
-      const nodeWidth = 150
-      const nodeHeight = 80
-      const centeredPosition = position
-        ? { x: position.x - nodeWidth / 2, y: position.y - nodeHeight / 2 }
-        : undefined
-      const pos = centeredPosition
-        ? findAvailablePosition(centeredPosition.x, centeredPosition.y, nodeWidth, nodeHeight, true)
-        : findAvailablePosition(320, 200)
-      const newNode: EditorNode = {
-        id,
-        type: 'event-raiser',
-        position: pos,
-        data: {
-          kind: 'event-raiser',
-          label: 'Raise Event',
-          payload,
-        },
-      }
-
-      setNodes((nds) => [...nds, newNode])
-      setIsDirty(true)
+      placeNode(
+        { id, type: 'event-raiser', data: { kind: 'event-raiser', label: 'Raise Event', payload } },
+        position,
+        { x: 320, y: 200 },
+      )
     },
-    [findAvailablePosition, setIsDirty, setNodes],
+    [placeNode],
   )
 
   const addEventListenerNode = useCallback(
@@ -614,30 +261,17 @@ const useNodeCreation = ({
         label: 'Listen Event',
         outputs: [],
       }
-
-      const nodeWidth = 150
-      const nodeHeight = 80
-      const centeredPosition = position
-        ? { x: position.x - nodeWidth / 2, y: position.y - nodeHeight / 2 }
-        : undefined
-      const pos = centeredPosition
-        ? findAvailablePosition(centeredPosition.x, centeredPosition.y, nodeWidth, nodeHeight, true)
-        : findAvailablePosition(120, 280)
-      const newNode: EditorNode = {
-        id,
-        type: 'event-listener',
-        position: pos,
-        data: {
-          kind: 'event-listener',
-          label: 'Listen Event',
-          payload,
+      placeNode(
+        {
+          id,
+          type: 'event-listener',
+          data: { kind: 'event-listener', label: 'Listen Event', payload },
         },
-      }
-
-      setNodes((nds) => [...nds, newNode])
-      setIsDirty(true)
+        position,
+        { x: 120, y: 280 },
+      )
     },
-    [findAvailablePosition, setIsDirty, setNodes],
+    [placeNode],
   )
 
   const addEffectRaiserNode = useCallback(
@@ -650,30 +284,17 @@ const useNodeCreation = ({
         label: 'Raise Effect',
         outputs: [],
       }
-
-      const nodeWidth = 150
-      const nodeHeight = 80
-      const centeredPosition = position
-        ? { x: position.x - nodeWidth / 2, y: position.y - nodeHeight / 2 }
-        : undefined
-      const pos = centeredPosition
-        ? findAvailablePosition(centeredPosition.x, centeredPosition.y, nodeWidth, nodeHeight, true)
-        : findAvailablePosition(120, 280)
-      const newNode: EditorNode = {
-        id,
-        type: 'effect-raiser',
-        position: pos,
-        data: {
-          kind: 'effect-raiser',
-          label: 'Raise Effect',
-          payload,
+      placeNode(
+        {
+          id,
+          type: 'effect-raiser',
+          data: { kind: 'effect-raiser', label: 'Raise Effect', payload },
         },
-      }
-
-      setNodes((nds) => [...nds, newNode])
-      setIsDirty(true)
+        position,
+        { x: 120, y: 280 },
+      )
     },
-    [findAvailablePosition, setIsDirty, setNodes],
+    [placeNode],
   )
 
   const addEffectListenerNode = useCallback(
@@ -685,73 +306,33 @@ const useNodeCreation = ({
         label: 'Effect Entry',
         outputs: [],
       }
-
-      const nodeWidth = 150
-      const nodeHeight = 80
-      const centeredPosition = position
-        ? { x: position.x - nodeWidth / 2, y: position.y - nodeHeight / 2 }
-        : undefined
-      const pos = centeredPosition
-        ? findAvailablePosition(centeredPosition.x, centeredPosition.y, nodeWidth, nodeHeight, true)
-        : findAvailablePosition(120, 80)
-      const newNode: EditorNode = {
-        id,
-        type: 'effect-listener',
-        position: pos,
-        data: {
-          kind: 'effect-listener',
-          label: 'Effect Entry',
-          payload,
+      placeNode(
+        {
+          id,
+          type: 'effect-listener',
+          data: { kind: 'effect-listener', label: 'Effect Entry', payload },
         },
-      }
-
-      setNodes((nds) => [...nds, newNode])
-      setIsDirty(true)
+        position,
+        { x: 120, y: 80 },
+      )
     },
-    [findAvailablePosition, setIsDirty, setNodes],
+    [placeNode],
   )
 
   const addNotesNode = useCallback(
     (variant: NotesVariant = 'notes', position?: { x: number; y: number }) => {
-      const normalizedVariant = variant.toLowerCase() as NotesVariant
-      const label =
-        normalizedVariant === 'info'
-          ? 'Info'
-          : normalizedVariant === 'important'
-            ? 'Important'
-            : 'Notes'
+      const style = variant.toLowerCase() as NotesVariant
+      const label = NOTES_LABELS[style] ?? 'Notes'
       const id = `notes-${createId()}`
-      const payload: NotesNode = {
-        id,
-        type: 'notes',
-        label,
-        note: '',
-        style: normalizedVariant,
-      }
-
-      const nodeWidth = 240
-      const nodeHeight = 80
-      const centeredPosition = position
-        ? { x: position.x - nodeWidth / 2, y: position.y - nodeHeight / 2 }
-        : undefined
-      const pos = centeredPosition
-        ? findAvailablePosition(centeredPosition.x, centeredPosition.y, nodeWidth, nodeHeight, true)
-        : findAvailablePosition(320, 240)
-      const newNode: EditorNode = {
-        id,
-        type: 'notes',
-        position: pos,
-        data: {
-          kind: 'notes',
-          label,
-          payload,
-        },
-      }
-
-      setNodes((nds) => [...nds, newNode])
-      setIsDirty(true)
+      const payload: NotesNode = { id, type: 'notes', label, note: '', style }
+      placeNode(
+        { id, type: 'notes', data: { kind: 'notes', label, payload } },
+        position,
+        { x: 320, y: 240 },
+        240,
+      )
     },
-    [findAvailablePosition, setIsDirty, setNodes],
+    [placeNode],
   )
 
   return {

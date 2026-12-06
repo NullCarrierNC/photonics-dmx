@@ -5,17 +5,28 @@ import {
   DEFAULT_STROBE_CHANNEL_VALUES,
   FixtureTypes,
 } from '../types'
-import type { DmxFixture, DmxLight, DmxRig, DmxRigsConfig } from '../types'
+import type {
+  DmxFixture,
+  DmxLight,
+  DmxRig,
+  DmxRigsConfig,
+  ExtraChannel,
+  RgbFixture,
+  RgbLight,
+} from '../types'
 import {
-  deriveBaseChannelsForMaster,
+  channelsOutsideUniverse,
+  deriveChannelLayoutForMaster,
+  deriveExtraChannelsForMaster,
   maxMasterDimmerForTemplate,
+  resolveStrobeValues,
   syncDmxLightWithTemplate,
   syncLightingConfigurationWithUserLights,
   syncRigsConfigWithUserLights,
   templateChannelSpan,
 } from './rigTemplateSync'
 
-const baseRgbLight: DmxLight = {
+const baseRgbLight: RgbLight = {
   id: 'l-1',
   fixtureId: 'tpl-rgb',
   position: 1,
@@ -29,7 +40,7 @@ const baseRgbLight: DmxLight = {
   channels: { masterDimmer: 11, red: 12, green: 13, blue: 14 },
 }
 
-const baseRgbTemplate: DmxFixture = {
+const baseRgbTemplate: RgbFixture = {
   id: 'tpl-rgb',
   position: 0,
   fixture: FixtureTypes.RGB,
@@ -40,10 +51,22 @@ const baseRgbTemplate: DmxFixture = {
 }
 
 describe('syncDmxLightWithTemplate', () => {
-  it('returns the input unchanged when no template is found (orphaned light)', () => {
+  it('returns an orphaned light with a master unchanged', () => {
     const { light, changed } = syncDmxLightWithTemplate(baseRgbLight, undefined)
     expect(changed).toBe(false)
     expect(light).toBe(baseRgbLight)
+  })
+
+  it('leaves every channel of an orphaned light with no master at 0', () => {
+    const orphan: DmxLight = {
+      ...baseRgbLight,
+      channels: { masterDimmer: 0, red: 1, green: 2, blue: 3, strobeChannel: 4 },
+      extraChannels: [{ type: 'fixed', channel: 5, value: 200 }],
+    }
+    const { light, changed } = syncDmxLightWithTemplate(orphan, undefined)
+    expect(changed).toBe(true)
+    expect(light.channels).toEqual({ masterDimmer: 0, red: 0, green: 0, blue: 0, strobeChannel: 0 })
+    expect(light.extraChannels).toEqual([{ type: 'fixed', channel: 0, value: 200 }])
   })
 
   it('returns same reference when rig already matches template', () => {
@@ -61,12 +84,10 @@ describe('syncDmxLightWithTemplate', () => {
     const { light, changed } = syncDmxLightWithTemplate(baseRgbLight, template)
     expect(changed).toBe(true)
     // master dimmer was 11; template strobe offset = 5 − 1 = 4; expected = 11 + 4 = 15
-    expect((light.channels as unknown as Record<string, number>).strobeChannel).toBe(15)
-    // strobeValues materialized from template defaults
-    expect(light.strobeValues).toEqual({ slow: 10, medium: 100, fast: 200, fastest: 250 })
+    expect(light.channels).toHaveProperty('strobeChannel', 15)
+    expect(light).not.toHaveProperty('strobeValues')
     // per-light values preserved
-    expect((light.channels as unknown as Record<string, number>).masterDimmer).toBe(11)
-    expect((light.channels as unknown as Record<string, number>).red).toBe(12)
+    expect(light.channels).toMatchObject({ masterDimmer: 11, red: 12 })
   })
 
   it('propagates a template channel-offset re-layout to existing rig lights (Fix 4)', () => {
@@ -82,13 +103,9 @@ describe('syncDmxLightWithTemplate', () => {
     }
     const { light, changed } = syncDmxLightWithTemplate(rigLight, reLaidOutTemplate)
     expect(changed).toBe(true)
-    const ch = light.channels as unknown as Record<string, number>
     // masterDimmer is rig-owned (DMX start address), unchanged.
-    expect(ch.masterDimmer).toBe(11)
     // Every other channel re-derived from the template's new offsets: 11 + (templateCh - 1).
-    expect(ch.red).toBe(14) // 11 + (4 - 1)
-    expect(ch.green).toBe(15) // 11 + (5 - 1)
-    expect(ch.blue).toBe(16) // 11 + (6 - 1)
+    expect(light.channels).toMatchObject({ masterDimmer: 11, red: 14, green: 15, blue: 16 })
   })
 
   it('removes a strobe channel and clears strobeValues when the template drops the channel', () => {
@@ -100,12 +117,44 @@ describe('syncDmxLightWithTemplate', () => {
         green: 13,
         blue: 14,
         strobeChannel: 15,
-      } as DmxLight['channels'],
+      },
       strobeValues: { slow: 30, medium: 90, fast: 180, fastest: 240 },
     }
     const { light, changed } = syncDmxLightWithTemplate(lightWithStrobe, baseRgbTemplate)
     expect(changed).toBe(true)
-    expect((light.channels as unknown as Record<string, number>).strobeChannel).toBeUndefined()
+    expect(light.channels).not.toHaveProperty('strobeChannel')
+    expect(light.strobeValues).toBeUndefined()
+  })
+
+  it('drops strobe speed values when the template is a dedicated strobe', () => {
+    const rgbStrobeLight: DmxLight = {
+      ...baseRgbLight,
+      channels: { masterDimmer: 11, red: 12, green: 13, blue: 14, strobeChannel: 15 },
+      strobeValues: { slow: 30, medium: 90, fast: 180, fastest: 240 },
+    }
+    const strobeTemplate: DmxFixture = {
+      ...baseRgbTemplate,
+      fixture: FixtureTypes.STROBE,
+      channels: { masterDimmer: 1, strobeChannel: 2 },
+    }
+    const { light } = syncDmxLightWithTemplate(rgbStrobeLight, strobeTemplate)
+    expect(light.fixture).toBe(FixtureTypes.STROBE)
+    expect(light.strobeValues).toBeUndefined()
+  })
+
+  it('gives a dedicated strobe none of its template strobe speed values', () => {
+    const strobeLight: DmxLight = {
+      ...baseRgbLight,
+      fixture: FixtureTypes.STROBE,
+      channels: { masterDimmer: 11, strobeChannel: 12 },
+    }
+    const strobeTemplate: DmxFixture = {
+      ...baseRgbTemplate,
+      fixture: FixtureTypes.STROBE,
+      channels: { masterDimmer: 1, strobeChannel: 2 },
+      strobeValues: { slow: 10, medium: 100, fast: 200, fastest: 250 },
+    }
+    const { light } = syncDmxLightWithTemplate(strobeLight, strobeTemplate)
     expect(light.strobeValues).toBeUndefined()
   })
 
@@ -123,7 +172,7 @@ describe('syncDmxLightWithTemplate', () => {
         green: 13,
         blue: 14,
         strobeChannel: 15,
-      } as DmxLight['channels'],
+      },
       strobeValues: { slow: 1, medium: 2, fast: 3, fastest: 4 },
     }
     const { light } = syncDmxLightWithTemplate(lightWithOverride, template)
@@ -144,9 +193,23 @@ describe('syncDmxLightWithTemplate', () => {
     expect(light.fixture).toBe(FixtureTypes.RGBMH)
     expect(light.label).toBe('MH PAR')
     expect(light.name).toBe('MH PAR')
-    const channels = light.channels as unknown as Record<string, number>
-    expect(channels.pan).toBe(15) // 11 + (5 - 1)
-    expect(channels.tilt).toBe(16)
+    expect(light.channels).toMatchObject({ pan: 15, tilt: 16 }) // 11 + (5 - 1)
+  })
+
+  it('changes an RGB rig light to a single channel light with only its master dimmer', () => {
+    const singleTemplate: DmxFixture = {
+      ...baseRgbTemplate,
+      fixture: FixtureTypes.SINGLE,
+      label: 'Dimmer pack',
+      name: 'Dimmer pack',
+      channels: { masterDimmer: 1 },
+      extraChannels: [{ type: 'dimmer', channel: 2 }],
+    }
+    const { light, changed } = syncDmxLightWithTemplate(baseRgbLight, singleTemplate)
+    expect(changed).toBe(true)
+    expect(light.fixture).toBe(FixtureTypes.SINGLE)
+    expect(light.channels).toEqual({ masterDimmer: 11 })
+    expect(light.extraChannels).toEqual([{ type: 'dimmer', channel: 12 }])
   })
 
   it('preserves rig-owned fields: id, fixtureId, position, group, universe, mount, isStrobeEnabled, masterDimmer', () => {
@@ -168,7 +231,7 @@ describe('syncDmxLightWithTemplate', () => {
     expect(light.universe).toBe(rigLight.universe)
     expect(light.mount).toBe(rigLight.mount)
     expect(light.isStrobeEnabled).toBe(true) // rig-owned post-creation
-    expect((light.channels as unknown as Record<string, number>).masterDimmer).toBe(11)
+    expect(light.channels).toHaveProperty('masterDimmer', 11)
   })
 
   it('preserves rig-side moving-head calibration when both have a config', () => {
@@ -182,7 +245,7 @@ describe('syncDmxLightWithTemplate', () => {
         blue: 14,
         pan: 15,
         tilt: 16,
-      } as DmxLight['channels'],
+      },
       config: { ...DEFAULT_MOVING_HEAD_FIXTURE_CONFIG, panHome: 75, tiltHome: 25 },
     }
     const template: DmxFixture = {
@@ -219,25 +282,19 @@ describe('syncDmxLightWithTemplate', () => {
     expect(light.config).toBeUndefined()
   })
 
-  it('uses DEFAULT_STROBE_CHANNEL_VALUES via the template when materializing fallback values', () => {
-    // Template has strobeChannel but no explicit strobeValues — should not invent defaults on the
-    // rig (publisher uses runtime DEFAULT_STROBE_CHANNEL_VALUES fallback). This documents the
-    // boundary: sync materialises template strobeValues; it doesn't fabricate them.
+  it("keeps a light following its template's strobe values across a template edit", () => {
     const template: DmxFixture = {
       ...baseRgbTemplate,
       channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 5 },
-      // no strobeValues
+      strobeValues: { slow: 60, medium: 128, fast: 192, fastest: 255 },
     }
-    const { light, changed } = syncDmxLightWithTemplate(baseRgbLight, template)
-    expect(changed).toBe(true)
-    expect(light.strobeValues).toBeUndefined()
-    // Sanity: ensure the default constant is still the documented one
-    expect(DEFAULT_STROBE_CHANNEL_VALUES).toEqual({
-      slow: 64,
-      medium: 128,
-      fast: 192,
-      fastest: 255,
-    })
+    const placed = syncDmxLightWithTemplate(baseRgbLight, template).light
+    const edited = { ...template, strobeValues: { ...template.strobeValues!, slow: 30 } }
+
+    const { light } = syncDmxLightWithTemplate(placed, edited)
+
+    expect(light).not.toHaveProperty('strobeValues')
+    expect(resolveStrobeValues(light, edited).slow).toBe(30)
   })
 
   it('derives extraChannels onto the rig light by the master-dimmer offset model', () => {
@@ -255,6 +312,15 @@ describe('syncDmxLightWithTemplate', () => {
       { type: 'amber', channel: 15 },
       { type: 'fixed', channel: 16, value: 200 },
     ])
+  })
+
+  it('copies a dimmer extra channel type verbatim at the derived address', () => {
+    const template: DmxFixture = {
+      ...baseRgbTemplate,
+      extraChannels: [{ type: 'dimmer', channel: 5 }],
+    }
+    const { light } = syncDmxLightWithTemplate(baseRgbLight, template)
+    expect(light.extraChannels).toEqual([{ type: 'dimmer', channel: 15 }])
   })
 
   it('preserves duplicate extra-channel order and copies value verbatim', () => {
@@ -318,12 +384,63 @@ describe('syncDmxLightWithTemplate', () => {
       channels: { masterDimmer: 510, red: 511, green: 512, blue: 513 },
     }
     const { light } = syncDmxLightWithTemplate(highMasterLight, baseRgbTemplate)
-    const channels = light.channels as unknown as Record<string, number>
-    expect(channels.masterDimmer).toBe(510)
-    expect(channels.red).toBe(511)
-    expect(channels.green).toBe(512)
     // 510 + (4 - 1) = 513 → unassigned, so the fixture reads as invalid rather than doubling up
-    expect(channels.blue).toBe(0)
+    expect(light.channels).toMatchObject({ masterDimmer: 510, red: 511, green: 512, blue: 0 })
+  })
+
+  it('keeps an unassigned (0) base channel on the template at 0 on the rig light', () => {
+    const lightAtFive: DmxLight = {
+      ...baseRgbLight,
+      channels: { masterDimmer: 5, red: 6, green: 7, blue: 8 },
+    }
+    const template: DmxFixture = {
+      ...baseRgbTemplate,
+      channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 0 },
+    }
+    const { light } = syncDmxLightWithTemplate(lightAtFive, template)
+    expect(light.channels).toEqual({ masterDimmer: 5, red: 6, green: 7, blue: 8, strobeChannel: 0 })
+  })
+
+  it('leaves every channel of a rig light with no master address at 0', () => {
+    const unaddressed: DmxLight = {
+      ...baseRgbLight,
+      channels: { masterDimmer: 0, red: 12, green: 13, blue: 14 },
+    }
+    const template: DmxFixture = {
+      ...baseRgbTemplate,
+      extraChannels: [{ type: 'fixed', channel: 5, value: 200 }],
+    }
+    const { light } = syncDmxLightWithTemplate(unaddressed, template)
+    expect(light.channels).toEqual({ masterDimmer: 0, red: 0, green: 0, blue: 0 })
+    expect(light.extraChannels).toEqual([{ type: 'fixed', channel: 0, value: 200 }])
+  })
+
+  it('leaves a rig light unplaced at its own master while its template has no master', () => {
+    const shifted: DmxLight = {
+      ...baseRgbLight,
+      channels: { masterDimmer: 5, red: 7, green: 8, blue: 9 },
+    }
+    const noMaster: DmxFixture = {
+      ...baseRgbTemplate,
+      channels: { masterDimmer: 0, red: 2, green: 3, blue: 4 },
+      extraChannels: [{ type: 'fixed', channel: 6, value: 200 }],
+    }
+    const { light, changed } = syncDmxLightWithTemplate(shifted, noMaster)
+    expect(changed).toBe(true)
+    expect(light).toMatchObject({ unplaced: true })
+    expect(light.channels).toEqual({ masterDimmer: 5, red: 0, green: 0, blue: 0 })
+    expect(light.extraChannels).toEqual([{ type: 'fixed', channel: 0, value: 200 }])
+  })
+
+  it('places a rig light from its kept master once its template has a master again', () => {
+    const noMaster: DmxFixture = {
+      ...baseRgbTemplate,
+      channels: { masterDimmer: 0, red: 2, green: 3, blue: 4 },
+    }
+    const unplaced = syncDmxLightWithTemplate(baseRgbLight, noMaster).light
+    const { light } = syncDmxLightWithTemplate(unplaced, baseRgbTemplate)
+    expect(light).toEqual(baseRgbLight)
+    expect('unplaced' in light).toBe(false)
   })
 
   it('removes rig extraChannels when the template drops them', () => {
@@ -396,7 +513,7 @@ describe('syncLightingConfigurationWithUserLights', () => {
         green: 13,
         blue: 14,
         strobeChannel: 15,
-      } as DmxLight['channels'],
+      },
       strobeValues: { slow: 10, medium: 100, fast: 200, fastest: 250 },
     }
     const config = {
@@ -425,9 +542,27 @@ describe('syncLightingConfigurationWithUserLights', () => {
     const { config: next, changed } = syncLightingConfigurationWithUserLights(config, [template])
     expect(changed).toBe(true)
     for (const arr of [next.frontLights, next.backLights, next.strobeLights]) {
-      expect((arr[0]!.channels as unknown as Record<string, number>).strobeChannel).toBe(15)
-      expect(arr[0]!.strobeValues).toEqual({ slow: 10, medium: 100, fast: 200, fastest: 250 })
+      expect(arr[0]!.channels).toHaveProperty('strobeChannel', 15)
+      expect(arr[0]).not.toHaveProperty('strobeValues')
     }
+  })
+})
+
+describe('resolveStrobeValues', () => {
+  const own = { slow: 1, medium: 2, fast: 3, fastest: 4 }
+  const templates = { slow: 10, medium: 100, fast: 200, fastest: 250 }
+
+  it("takes the light's own values over its template's", () => {
+    expect(resolveStrobeValues({ strobeValues: own }, { strobeValues: templates })).toEqual(own)
+  })
+
+  it("takes the template's values for a light with none", () => {
+    expect(resolveStrobeValues({}, { strobeValues: templates })).toEqual(templates)
+  })
+
+  it('takes the defaults when neither the light nor its template has values', () => {
+    expect(resolveStrobeValues({}, {})).toEqual(DEFAULT_STROBE_CHANNEL_VALUES)
+    expect(resolveStrobeValues({}, undefined)).toEqual(DEFAULT_STROBE_CHANNEL_VALUES)
   })
 })
 
@@ -470,10 +605,7 @@ describe('syncRigsConfigWithUserLights', () => {
     expect(changed).toBe(true)
     expect(config.rigs[0]).toBe(cleanRig)
     expect(config.rigs[1]).not.toBe(dirtyRig)
-    expect(
-      (config.rigs[1]!.config.frontLights[0]!.channels as unknown as Record<string, number>)
-        .strobeChannel,
-    ).toBe(15)
+    expect(config.rigs[1]!.config.frontLights[0]!.channels).toHaveProperty('strobeChannel', 15)
   })
 
   it('returns same reference when no rigs needed syncing', () => {
@@ -508,6 +640,16 @@ describe('templateChannelSpan / maxMasterDimmerForTemplate', () => {
     expect(templateChannelSpan(template)).toBe(3)
   })
 
+  it('gives a template with no master no span, since it places nothing above the master', () => {
+    const template: DmxFixture = {
+      ...baseRgbTemplate,
+      channels: { masterDimmer: 0, red: 2, green: 3, blue: 4 },
+      extraChannels: [{ type: 'amber', channel: 9 }],
+    }
+    expect(templateChannelSpan(template)).toBe(0)
+    expect(maxMasterDimmerForTemplate(template)).toBe(512)
+  })
+
   it('never returns a max below 1, even for an absurdly wide template', () => {
     const template: DmxFixture = {
       ...baseRgbTemplate,
@@ -517,18 +659,222 @@ describe('templateChannelSpan / maxMasterDimmerForTemplate', () => {
   })
 })
 
-describe('deriveBaseChannelsForMaster', () => {
+describe('deriveChannelLayoutForMaster', () => {
   it('applies the template offsets to the given master dimmer', () => {
-    expect(deriveBaseChannelsForMaster(baseRgbTemplate, 11)).toEqual({
-      masterDimmer: 11,
-      red: 12,
-      green: 13,
-      blue: 14,
+    expect(deriveChannelLayoutForMaster(baseRgbTemplate, 11)).toEqual({
+      fixture: FixtureTypes.RGB,
+      channels: {
+        masterDimmer: 11,
+        red: 12,
+        green: 13,
+        blue: 14,
+      },
+    })
+  })
+
+  it('gives a single channel light only the given master dimmer', () => {
+    const single: DmxFixture = {
+      ...baseRgbTemplate,
+      fixture: FixtureTypes.SINGLE,
+      channels: { masterDimmer: 1 },
+    }
+    expect(deriveChannelLayoutForMaster(single, 40)).toEqual({
+      fixture: FixtureTypes.SINGLE,
+      channels: { masterDimmer: 40 },
     })
   })
 
   it('collapses channels past the universe to 0 rather than piling them onto 512', () => {
-    const derived = deriveBaseChannelsForMaster(baseRgbTemplate, 510)
-    expect(derived).toEqual({ masterDimmer: 510, red: 511, green: 512, blue: 0 })
+    const derived = deriveChannelLayoutForMaster(baseRgbTemplate, 510)
+    expect(derived).toEqual({
+      fixture: FixtureTypes.RGB,
+      channels: { masterDimmer: 510, red: 511, green: 512, blue: 0 },
+    })
+  })
+
+  it('keeps every unassigned template channel at 0', () => {
+    const movingHead: DmxFixture = {
+      ...baseRgbTemplate,
+      fixture: FixtureTypes.RGBMH,
+      channels: { masterDimmer: 1, red: 2, green: 0, blue: 4, pan: 0, tilt: 0, strobeChannel: 0 },
+    }
+    expect(deriveChannelLayoutForMaster(movingHead, 5)).toEqual({
+      fixture: FixtureTypes.RGBMH,
+      channels: { masterDimmer: 5, red: 6, green: 0, blue: 8, pan: 0, tilt: 0, strobeChannel: 0 },
+    })
+  })
+
+  it.each([0, -3, 513, 600, Number.NaN])('derives every channel as 0 for master %p', (master) => {
+    const withStrobe: DmxFixture = {
+      ...baseRgbTemplate,
+      channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 5 },
+    }
+    expect(deriveChannelLayoutForMaster(withStrobe, master)).toEqual({
+      fixture: FixtureTypes.RGB,
+      channels: { masterDimmer: 0, red: 0, green: 0, blue: 0, strobeChannel: 0 },
+    })
+  })
+  it.each([0, -1, 2.5, 513])(
+    'derives every channel but the master as 0 for template master %p',
+    (templateMaster) => {
+      const noMaster: DmxFixture = {
+        ...baseRgbTemplate,
+        channels: { masterDimmer: templateMaster, red: 2, green: 3, blue: 4, strobeChannel: 5 },
+      }
+      expect(deriveChannelLayoutForMaster(noMaster, 5)).toEqual({
+        fixture: FixtureTypes.RGB,
+        channels: { masterDimmer: 5, red: 0, green: 0, blue: 0, strobeChannel: 0 },
+      })
+    },
+  )
+})
+
+describe('syncDmxLightWithTemplate for a custom light', () => {
+  const template: DmxFixture = {
+    ...baseRgbTemplate,
+    id: 'tpl-custom',
+    fixture: FixtureTypes.CUSTOM,
+    channels: {},
+    extraChannels: [
+      { type: 'red', channel: 1 },
+      { type: 'green', channel: 2 },
+      { type: 'dimmer', channel: 4 },
+      { type: 'uv', channel: 0 },
+    ],
+  }
+  const lightAt = (address: number): DmxLight => ({
+    ...baseRgbLight,
+    fixtureId: 'tpl-custom',
+    fixture: FixtureTypes.CUSTOM,
+    channels: {},
+    extraChannels: [{ type: 'red', channel: address }],
+  })
+
+  it('places every channel from the address its first channel holds', () => {
+    const { light } = syncDmxLightWithTemplate(lightAt(17), template)
+
+    expect(light.extraChannels).toEqual([
+      { type: 'red', channel: 17 },
+      { type: 'green', channel: 18 },
+      { type: 'dimmer', channel: 20 },
+      { type: 'uv', channel: 0 },
+    ])
+    expect(light.unplaced).toBeUndefined()
+  })
+
+  it('is settled once placed', () => {
+    const { light } = syncDmxLightWithTemplate(lightAt(17), template)
+
+    expect(syncDmxLightWithTemplate(light, template)).toEqual({ light, changed: false })
+  })
+
+  it('takes the master dimmer of a light that was not custom as its address', () => {
+    const { light } = syncDmxLightWithTemplate(
+      { ...baseRgbLight, fixtureId: 'tpl-custom' },
+      template,
+    )
+
+    expect(light.fixture).toBe(FixtureTypes.CUSTOM)
+    expect(light.channels).toEqual({})
+    expect(light.extraChannels?.[0]).toEqual({ type: 'red', channel: 11 })
+  })
+
+  it('keeps the address of an unplaced light whose template has no first channel', () => {
+    const noFirst: DmxFixture = {
+      ...template,
+      extraChannels: [
+        { type: 'red', channel: 0 },
+        { type: 'green', channel: 2 },
+      ],
+    }
+
+    const { light } = syncDmxLightWithTemplate(lightAt(17), noFirst)
+
+    expect(light.unplaced).toBe(true)
+    expect(light.extraChannels).toEqual([
+      { type: 'red', channel: 17 },
+      { type: 'green', channel: 0 },
+    ])
+  })
+
+  it('keeps the address of an unplaced light whose template has no channels', () => {
+    const { extraChannels: _extraChannels, ...empty } = template
+
+    const { light } = syncDmxLightWithTemplate(lightAt(17), empty)
+
+    expect(light.unplaced).toBe(true)
+    expect(light.extraChannels).toEqual([{ type: 'dimmer', channel: 17 }])
+  })
+
+  it('hands its address to the master dimmer once its template is not custom', () => {
+    const { light } = syncDmxLightWithTemplate(lightAt(17), {
+      ...baseRgbTemplate,
+      id: 'tpl-custom',
+    })
+
+    expect(light.channels).toEqual({ masterDimmer: 17, red: 18, green: 19, blue: 20 })
+    expect(light.extraChannels).toBeUndefined()
+  })
+})
+
+describe('channelsOutsideUniverse', () => {
+  const template: RgbFixture = {
+    ...baseRgbTemplate,
+    extraChannels: [
+      { type: 'white', channel: 5 },
+      { type: 'amber', channel: 0 },
+    ],
+  }
+  const lightAt = (master: number): DmxLight =>
+    syncDmxLightWithTemplate(
+      { ...baseRgbLight, channels: { ...baseRgbLight.channels, masterDimmer: master } },
+      template,
+    ).light
+
+  it('is empty for a light whose channels all fit', () => {
+    expect(channelsOutsideUniverse(lightAt(508), template)).toEqual([])
+  })
+
+  it('names the base and added channels the address leaves no room for', () => {
+    expect(channelsOutsideUniverse(lightAt(510), template)).toEqual([
+      'blue',
+      'extra channel 1 (white)',
+    ])
+  })
+
+  it('leaves out a channel the template has at 0', () => {
+    const noGreen: RgbFixture = {
+      ...template,
+      channels: { ...template.channels, green: 0 },
+    }
+    const light = syncDmxLightWithTemplate(lightAt(11), noGreen).light
+    expect(channelsOutsideUniverse(light, noGreen)).toEqual([])
+  })
+
+  it('is empty when the light or the template has no master', () => {
+    const noMaster: RgbFixture = {
+      ...template,
+      channels: { ...template.channels, masterDimmer: 0 },
+    }
+    expect(channelsOutsideUniverse(lightAt(0), template)).toEqual([])
+    expect(channelsOutsideUniverse(lightAt(11), noMaster)).toEqual([])
+  })
+})
+
+describe('deriveExtraChannelsForMaster', () => {
+  it('derives every added channel as 0 for a master that is not an address', () => {
+    const extras: ExtraChannel[] = [
+      { type: 'white', channel: 5 },
+      { type: 'fixed', channel: 6, value: 40 },
+    ]
+    expect(deriveExtraChannelsForMaster(extras, 1, 0)).toEqual([
+      { type: 'white', channel: 0 },
+      { type: 'fixed', channel: 0, value: 40 },
+    ])
+  })
+
+  it('derives every added channel as 0 when the template has no master', () => {
+    const extras: ExtraChannel[] = [{ type: 'white', channel: 5 }]
+    expect(deriveExtraChannelsForMaster(extras, 0, 11)).toEqual([{ type: 'white', channel: 0 }])
   })
 })

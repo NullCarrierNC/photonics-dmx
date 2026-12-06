@@ -12,12 +12,13 @@ import type { NodeRuntimeCallbacks } from '../../../../cues/node/runtime/executi
 import { DmxLightManager } from '../../../../controllers/DmxLightManager'
 import { createMockLightingConfig } from '../../../helpers/testFixtures'
 import type { ILightingController } from '../../../../controllers/sequencer/interfaces'
+import { fakeLightingController } from '../../../helpers/fakeLightingController'
 
 type RecordedCall = { method: 'addEffect' | 'setEffect'; name: string }
 
 function createRecordingSequencer(): { sequencer: ILightingController; recorded: RecordedCall[] } {
   const recorded: RecordedCall[] = []
-  const sequencer = {
+  const sequencer = fakeLightingController({
     addEffect: (name: string) => {
       recorded.push({ method: 'addEffect', name })
     },
@@ -32,31 +33,26 @@ function createRecordingSequencer(): { sequencer: ILightingController; recorded:
       recorded.push({ method: 'setEffect', name })
       return true
     },
-    removeEffect: () => {},
-    addEffectWithCallback: (name: string, _effect: unknown, callback: () => void) => {
+    addEffectUnblockedNameWithCallback: (
+      name: string,
+      _effect: unknown,
+      callback: (cancelled: boolean) => void,
+    ) => {
       recorded.push({ method: 'addEffect', name })
-      callback()
+      callback(false)
+      return true
     },
-    setEffectWithCallback: (name: string, _effect: unknown, callback: () => void) => {
+    setEffectUnblockedNameWithCallback: (
+      name: string,
+      _effect: unknown,
+      callback: (cancelled: boolean) => void,
+    ) => {
       recorded.push({ method: 'setEffect', name })
-      callback()
+      callback(false)
+      return true
     },
-    addEffectUnblockedNameWithCallback: (name: string, _effect: unknown, callback: () => void) => {
-      recorded.push({ method: 'addEffect', name })
-      callback()
-    },
-    setEffectUnblockedNameWithCallback: (name: string, _effect: unknown, callback: () => void) => {
-      recorded.push({ method: 'setEffect', name })
-      callback()
-    },
-    removeEffectCallback: () => {},
-    blackout: () => Promise.resolve(),
-    onBeat: () => {},
-    onMeasure: () => {},
-    onKeyframe: () => {},
-    removeEffectByLayer: () => {},
-  }
-  return { sequencer: sequencer as unknown as ILightingController, recorded }
+  })
+  return { sequencer: sequencer, recorded }
 }
 
 function createSetColorAction(duration: number): ActionNode {
@@ -111,7 +107,7 @@ const baseCueData: CueData = {
 } as CueData
 
 describe('LightingNodeCue execution lifecycle', () => {
-  it('runs cue-started once and cue-called on every execute', async () => {
+  it('runs cue-started once and cue-called on every execute', () => {
     const { sequencer, recorded } = createRecordingSequencer()
     const def = createCueDefinition(
       [
@@ -128,14 +124,14 @@ describe('LightingNodeCue execution lifecycle', () => {
     )
     const lightManager = new DmxLightManager(createMockLightingConfig())
 
-    await nodeCue.execute(baseCueData, sequencer, lightManager)
-    await nodeCue.execute(baseCueData, sequencer, lightManager)
+    nodeCue.execute(baseCueData, sequencer, lightManager)
+    nodeCue.execute(baseCueData, sequencer, lightManager)
 
     expect(recorded.filter((call) => call.method === 'setEffect')).toHaveLength(1)
     expect(recorded.filter((call) => call.method === 'addEffect')).toHaveLength(2)
   })
 
-  it('re-enters cue-called-only cues on every execute', async () => {
+  it('re-enters cue-called-only cues on every execute', () => {
     const { sequencer, recorded } = createRecordingSequencer()
     const def = createCueDefinition(
       [{ id: 'ev-called', type: 'event', eventType: 'cue-called' }],
@@ -149,8 +145,8 @@ describe('LightingNodeCue execution lifecycle', () => {
     )
     const lightManager = new DmxLightManager(createMockLightingConfig())
 
-    await nodeCue.execute(baseCueData, sequencer, lightManager)
-    await nodeCue.execute(baseCueData, sequencer, lightManager)
+    nodeCue.execute(baseCueData, sequencer, lightManager)
+    nodeCue.execute(baseCueData, sequencer, lightManager)
 
     expect(recorded.filter((call) => call.method === 'setEffect')).toHaveLength(1)
     expect(recorded.filter((call) => call.method === 'addEffect')).toHaveLength(1)

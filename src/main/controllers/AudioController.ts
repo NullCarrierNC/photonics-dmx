@@ -1,4 +1,5 @@
-import { ipcMain } from 'electron'
+import { ipcMain, type IpcMainEvent } from 'electron'
+import type { LiveInput } from '../../shared/liveInput'
 import { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
 import { DmxLightManager } from '../../photonics-dmx/controllers/DmxLightManager'
 import { ILightingController } from '../../photonics-dmx/controllers/sequencer/interfaces'
@@ -10,12 +11,20 @@ import {
   AudioLightingData,
 } from '../../photonics-dmx/listeners/Audio/AudioTypes'
 import { AudioCueRegistry } from '../../photonics-dmx/cues/registries/AudioCueRegistry'
+import { firstAudioLook, isStrobeStyleCue } from '../../photonics-dmx/processors/audioStrobeHelpers'
+import { isStrobeStyle } from '../../photonics-dmx/cues/interfaces/IAudioCue'
 import { AudioCueType, AudioMotionCueRef } from '../../photonics-dmx/cues/types/audioCueTypes'
 import { RENDERER_RECEIVE, RENDERER_SEND } from '../../shared/ipcChannels'
+import type { IpcErrorResult, IpcSuccessResult } from '../../shared/ipcTypes'
 import { createLogger } from '../../shared/logger'
+import { TeardownSteps } from '../../photonics-dmx/helpers/teardownSteps'
 import { validateAudioLightingData } from '../ipc/audioLightingValidation'
+import { isFromRenderer } from '../ipc/senderOrigin'
 import type { RigChain } from './RigChain'
+import { clearAndBlackOutChains } from './chainBlackout'
+import { drivesNoRig, NO_ACTIVE_RIG_REFUSAL } from './noRigChain'
 import type { ChainFanout } from './ChainFanout'
+import { readMotionDomainPrefs } from './cueRuntimeDomains'
 const log = createLogger('AudioController')
 
 export interface AudioControllerDeps {
@@ -26,57 +35,104 @@ export interface AudioControllerDeps {
   config: ConfigurationManager
   sendToAllWindows: (channel: string, ...args: unknown[]) => void
   runtimeBroadcaster: RuntimeBroadcaster
+  /** The input that owns the rig, which each start and stop announcement carries. */
+  getLiveInput: () => LiveInput | null
 }
 
-type AudioDataHandler = (event: unknown, data: unknown) => void
+type AudioDataHandler = (event: Pick<IpcMainEvent, 'sender' | 'senderFrame'>, data: unknown) => void
+
+const FROM_ANOTHER_PAGE = {
+  ok: false,
+  error: 'sent by a page other than the one capturing audio',
+} as const
 
 export class AudioController {
   private audioProcessor: AudioCueProcessor | null = null
   private isAudioEnabled = false
   private audioDataHandler: AudioDataHandler | null = null
   private broadcastAudioMirror: ((data: AudioLightingData) => void) | null = null
+  /** Opens the main window, where capture runs, when there is none. Set by the window layer. */
+  private openCaptureWindow: (() => void) | null = null
+  /** The web contents id of the window capturing audio, the only one whose frames are taken. */
+  private captureContentsId: (() => number | null) | null = null
   /** Throttle logs for invalid renderer audio frames (can arrive at high rate). */
   private invalidAudioFrameCount = 0
   private invalidAudioFrameLastLogMs = 0
 
+  /** Enable and disable run one at a time, so a disable that arrives mid-enable tears it down. */
+  private opChain: Promise<unknown> = Promise.resolve()
+
   constructor(private readonly deps: AudioControllerDeps) {}
+
+  private serialize<T>(op: () => Promise<T>): Promise<T> {
+    const run = this.opChain.then(op, op)
+    this.opChain = run.then(
+      () => undefined,
+      () => undefined,
+    )
+    return run
+  }
 
   public setBroadcastAudioMirror(fn: ((data: AudioLightingData) => void) | null): void {
     this.broadcastAudioMirror = fn
   }
 
-  public async enableAudio(isInitialized: boolean, initAsync: () => Promise<void>): Promise<void> {
+  public setOpenCaptureWindow(fn: (() => void) | null): void {
+    this.openCaptureWindow = fn
+  }
+
+  public setCaptureContentsId(fn: (() => number | null) | null): void {
+    this.captureContentsId = fn
+  }
+
+  /** Starts audio. A start refused for want of an active rig answers as a failure. */
+  public async enableAudio(
+    isInitialized: boolean,
+    initAsync: () => Promise<void>,
+  ): Promise<IpcSuccessResult | IpcErrorResult> {
     if (!isInitialized) {
       log.info('Initializing system before enabling Audio')
       await initAsync()
     }
-    await this.enableAudioInternal()
+    return this.enableAudioInternal()
   }
 
-  public async enableAudioInternal(): Promise<void> {
-    const chains = this.deps.getRigChains()
-    if (this.isAudioEnabled || chains.length === 0) {
-      log.info('Cannot enable Audio: already enabled or no rig chains')
-      return
+  public enableAudioInternal(): Promise<IpcSuccessResult | IpcErrorResult> {
+    return this.serialize(() => this.startAudio())
+  }
+
+  private async startAudio(): Promise<IpcSuccessResult | IpcErrorResult> {
+    if (this.isAudioEnabled) {
+      log.info('Audio is already enabled')
+      return { success: true }
+    }
+    if (drivesNoRig(this.deps.getRigChains())) {
+      log.warn('Refusing to start audio: no rig is active')
+      return { success: false, error: NO_ACTIVE_RIG_REFUSAL }
     }
     const audioConfig = this.deps.config.getAudioConfig()
     try {
       log.info('Enabling audio with Web Audio API...')
-      const preferredCueType = this.deps.config.getPreference('activeAudioCueType')
       this.audioProcessor = new AudioCueProcessor(
         this.deps.getChainFanout(),
         this.deps.runtimeBroadcaster,
         audioConfig,
-        preferredCueType,
-        null,
-        () => this.deps.config.getPreference('cueDomains').yargMotion.minimumHoldMs ?? 5000,
-        () => this.deps.config.getPreference('cueDomains').audioMotion.probabilityPercent ?? 100,
+        {
+          preferredCueType: this.deps.config.getPreference('activeAudioCueType'),
+          getMotionCueMinimumHoldMs: () =>
+            readMotionDomainPrefs(this.deps.config, 'audioMotion').minimumHoldMs,
+          getMotionCueProbabilityPercent: () =>
+            readMotionDomainPrefs(this.deps.config, 'audioMotion').probabilityPercent,
+        },
       )
       this.audioProcessor.setOnStrobeStateChange((active) => {
         const strobeCueType = this.audioProcessor?.getEffectiveStrobeCueType() ?? null
+        const strobeCue = strobeCueType
+          ? AudioCueRegistry.getInstance().getCueImplementation(strobeCueType)
+          : null
         this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_STROBE_STATE, {
           active,
-          strobeCueType,
+          strobeCueLabel: strobeCueType ? strobeCue?.name ?? strobeCueType : null,
         })
       })
       this.audioProcessor.setOnGameModeCueChange((activeCueType) => {
@@ -96,17 +152,20 @@ export class AudioController {
       if (gameMode.enabled) {
         this.audioProcessor.enableGameMode(gameMode)
       } else {
-        await this.deps.config.setPreference(
-          'activeAudioCueType',
-          this.audioProcessor.getManualPrimaryCueType(),
-        )
+        // Remembered for the next start only, so failing to store it leaves audio running.
+        await this.deps.config
+          .setPreference('activeAudioCueType', this.audioProcessor.getManualPrimaryCueType(), {
+            automatic: true,
+          })
+          .catch((error: unknown) => log.error('Could not store the active audio cue type:', error))
       }
       if (this.audioDataHandler) {
         ipcMain.removeListener(RENDERER_SEND.AUDIO_DATA, this.audioDataHandler)
         this.audioDataHandler = null
       }
-      this.audioDataHandler = (_: unknown, data: unknown) => {
-        const validated = validateAudioLightingData(data)
+      this.audioDataHandler = (event, data) => {
+        const fromCapture = event.sender.id === this.captureContentsId?.() && isFromRenderer(event)
+        const validated = fromCapture ? validateAudioLightingData(data) : FROM_ANOTHER_PAGE
         if (!validated.ok) {
           this.invalidAudioFrameCount++
           const now = Date.now()
@@ -126,68 +185,93 @@ export class AudioController {
         this.broadcastAudioMirror?.(lightingData)
       }
       ipcMain.on(RENDERER_SEND.AUDIO_DATA, this.audioDataHandler)
-      this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_ENABLE, audioConfig)
+      // The Audio Preview window can switch audio on with the main window closed. A main window
+      // opened here misses the announcement below and picks the running audio up once it loads.
+      this.openCaptureWindow?.()
+      // Read again, since a save can land while the enable awaits.
+      this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_ENABLE, this.deps.config.getAudioConfig())
       log.info('Sent audio:enable to renderer')
       this.isAudioEnabled = true
+      this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_ENABLED_CHANGED, {
+        enabled: true,
+        liveInput: this.deps.getLiveInput(),
+      })
       log.info('Audio enabled successfully')
+      return { success: true }
     } catch (error) {
       log.error('Failed to enable audio:', error)
+      this.releaseProcessor()
+      this.isAudioEnabled = false
       throw error
     }
   }
 
-  public async disableAudio(): Promise<void> {
-    if (!this.isAudioEnabled) {
-      return
-    }
-    log.info('Disabling audio...')
-    // Blackout via every chain's sequencer so multi-rig setups don't leave secondary rigs
-    // lit when the audio listener is turned off.
-    for (const chain of this.deps.getRigChains()) {
-      try {
-        chain.sequencer.removeAllEffects()
-        await chain.sequencer.blackout(0)
-      } catch (error) {
-        log.error(`Error clearing effects on rig ${chain.rigId} when disabling Audio:`, error)
-      }
-    }
-    log.info('AudioController: Cleared running effects and blacked out every rig (disable Audio)')
-    this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_DISABLE, undefined)
-    log.info('Sent audio:disable to renderer')
+  public disableAudio(): Promise<void> {
+    return this.serialize(() => this.stopAudio())
+  }
+
+  /** Detach the frame listener and shut the processor down. */
+  private releaseProcessor(): void {
     if (this.audioDataHandler) {
       ipcMain.removeListener(RENDERER_SEND.AUDIO_DATA, this.audioDataHandler)
       this.audioDataHandler = null
     }
-    if (this.audioProcessor) {
-      this.audioProcessor.setOnStrobeStateChange(null)
-      this.audioProcessor.setOnGameModeCueChange(null)
-      this.audioProcessor.setOnGameModeScheduleChange(null)
-      this.audioProcessor.shutdown()
-      this.audioProcessor = null
+    const processor = this.audioProcessor
+    this.audioProcessor = null
+    if (processor) {
+      processor.setOnStrobeStateChange(null)
+      processor.setOnGameModeCueChange(null)
+      processor.setOnGameModeScheduleChange(null)
+      processor.shutdown()
     }
+  }
+
+  private async stopAudio(): Promise<void> {
+    if (!this.isAudioEnabled) {
+      return
+    }
+    log.info('Disabling audio...')
+    // Input, then cues, then output: the processor is stopped before the rig is cleared, so the
+    // blackout is the last word on the lights. A cue that fails to stop still leaves the rig dark
+    // and audio off, and its failure is thrown once the rest has run.
+    const steps = new TeardownSteps(log)
+    steps.run('shutting down the audio processor', () => this.releaseProcessor())
+    await clearAndBlackOutChains(this.deps.getRigChains(), 'disabling Audio')
+    this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_DISABLE, undefined)
+    log.info('Sent audio:disable to renderer')
     this.isAudioEnabled = false
+    this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_ENABLED_CHANGED, {
+      enabled: false,
+      liveInput: this.deps.getLiveInput(),
+    })
+    steps.rethrowFirst()
     log.info('Audio disabled successfully')
   }
 
   /**
-   * Applies an already-persisted config to the running processor. Persistence belongs to the
-   * caller: a write here races the caller's write and puts the runtime-only `enabled` flag on
-   * disk, which setAudioConfig does not strip.
+   * Applies an already-persisted config to the running processor, after any enable or disable
+   * under way. Persistence belongs to the caller: a write here races the caller's write and puts
+   * the runtime-only `enabled` flag on disk.
    */
-  public updateAudioConfig(config: AudioConfig): void {
-    if (!this.isAudioEnabled || !this.audioProcessor) {
-      return
-    }
-    this.audioProcessor.updateConfig(config)
-    log.info('AudioCueProcessor configuration updated')
+  public updateAudioConfig(config: AudioConfig): Promise<void> {
+    return this.serialize(async () => {
+      if (!this.isAudioEnabled || !this.audioProcessor) {
+        return
+      }
+      this.audioProcessor.updateConfig(config)
+      log.info('AudioCueProcessor configuration updated')
+    })
   }
 
   public refreshAudioCueSelection(): void {
     if (this.audioProcessor) {
       this.audioProcessor.refreshCueSelection()
-      if (!this.deps.config.getAudioGameModeConfig().enabled) {
-        void this.deps.config
-          .setPreference('activeAudioCueType', this.audioProcessor.getManualPrimaryCueType())
+      const { config } = this.deps
+      if (!config.getAudioGameModeConfig().enabled) {
+        config
+          .setPreference('activeAudioCueType', this.audioProcessor.getManualPrimaryCueType(), {
+            automatic: true,
+          })
           .catch((err) => {
             log.error('Failed to persist active audio cue type:', err)
           })
@@ -201,18 +285,22 @@ export class AudioController {
 
   public async setAudioGameModeConfig(config: AudioGameModeConfig): Promise<void> {
     await this.deps.config.setAudioGameModeConfig(config)
-    if (!this.audioProcessor || !this.isAudioEnabled) {
-      return
-    }
-    if (config.enabled) {
-      if (this.audioProcessor.isGameModeEnabled()) {
-        this.audioProcessor.updateGameModeConfig(config)
-      } else {
-        this.audioProcessor.enableGameMode(config)
+    // Applied after any enable or disable under way, which may have read the config before this.
+    await this.serialize(async () => {
+      const processor = this.audioProcessor
+      if (!processor || !this.isAudioEnabled) {
+        return
       }
-    } else if (this.audioProcessor.isGameModeEnabled()) {
-      this.audioProcessor.disableGameMode()
-    }
+      if (config.enabled) {
+        if (processor.isGameModeEnabled()) {
+          processor.updateGameModeConfig(config)
+        } else {
+          processor.enableGameMode(config)
+        }
+      } else if (processor.isGameModeEnabled()) {
+        processor.disableGameMode()
+      }
+    })
   }
 
   public getActiveSecondaryCueType(): AudioCueType | null {
@@ -233,20 +321,12 @@ export class AudioController {
     if (this.audioProcessor) {
       return this.audioProcessor.getCurrentCueType()
     }
+    const registry = AudioCueRegistry.getInstance()
     const saved = this.deps.config.getPreference('activeAudioCueType')
-    if (saved) {
+    if (saved && !isStrobeStyleCue(registry, saved)) {
       return saved
     }
-    const registry = AudioCueRegistry.getInstance()
-    const enabled = registry.getAvailableCueTypes()
-    if (enabled.length > 0) {
-      return enabled[0]
-    }
-    const fallback = registry.getAvailableCueTypes(true)
-    if (fallback.length > 0) {
-      return fallback[0]
-    }
-    return ''
+    return firstAudioLook(registry)
   }
 
   public setActiveAudioCueType(cueType: AudioCueType): { success: boolean; error?: string } {
@@ -258,7 +338,13 @@ export class AudioController {
         error: `Cue ${cueType} is not available in enabled groups`,
       }
     }
-    void this.deps.config.setPreference('activeAudioCueType', cueType).catch((err) => {
+    if (isStrobeStyleCue(registry, cueType)) {
+      return {
+        success: false,
+        error: `Cue ${cueType} is a strobe cue, which plays only as the audio strobe`,
+      }
+    }
+    this.deps.config.setPreference('activeAudioCueType', cueType).catch((err) => {
       log.error('Failed to persist active audio cue type:', err)
     })
     if (this.audioProcessor) {
@@ -273,6 +359,7 @@ export class AudioController {
     return { success: true }
   }
 
+  /** The looks the audio cue picker offers, from the enabled groups or every group when none is. */
   public getAudioCueOptions(): Array<{
     id: AudioCueType
     label: string
@@ -283,8 +370,7 @@ export class AudioController {
   }> {
     const registry = AudioCueRegistry.getInstance()
     const enabledGroupIds = registry.getEnabledGroups()
-    const targetGroups =
-      enabledGroupIds.length > 0 ? enabledGroupIds : registry.getRegisteredGroups()
+    const targetGroups = enabledGroupIds.length > 0 ? enabledGroupIds : registry.getAllGroups()
     const cueMap = new Map<
       AudioCueType,
       {
@@ -300,7 +386,7 @@ export class AudioController {
       const group = registry.getGroup(groupId)
       if (!group) continue
       group.cues.forEach((cue) => {
-        if (registry.isCueDisabled(groupId, cue.cueType)) {
+        if (registry.isCueDisabled(groupId, cue.cueType) || isStrobeStyle(cue)) {
           return
         }
         cueMap.set(cue.cueType, {

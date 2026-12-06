@@ -1,0 +1,388 @@
+{
+  "name": "A pattern-driven head holds its aim through a cue blackout that fades",
+  "rig": {
+    "templates": [
+      {
+        "id": "head",
+        "fixture": "rgb/mh",
+        "label": "Head",
+        "config": {
+          "panHome": 50,
+          "panMin": 0,
+          "panMax": 255,
+          "panRangeDeg": 540,
+          "panDirectionCW": true,
+          "panStageDeg": 270,
+          "tiltHome": 50,
+          "tiltMin": 0,
+          "tiltMax": 255,
+          "tiltRangeDeg": 180,
+          "tiltStageDeg": 90,
+          "invertPan": false,
+          "invertTilt": false
+        },
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4,
+          "pan": 5,
+          "tilt": 6
+        }
+      }
+    ],
+    "lights": [
+      {
+        "id": "H1",
+        "template": "head",
+        "group": "front",
+        "address": 1
+      },
+      {
+        "id": "H2",
+        "template": "head",
+        "group": "front",
+        "address": 7
+      }
+    ]
+  },
+  "cueFiles": {
+    "cues/yarg/pattern-blackout.json": {
+      "version": 1,
+      "cueVersion": 1,
+      "mode": "yarg",
+      "group": {
+        "id": "pattern-blackout",
+        "name": "Pattern blackout",
+        "description": "A cue that moves the heads and blacks out on a red drum hit"
+      },
+      "cues": [
+        {
+          "id": "blackout-fade",
+          "name": "blackout-fade",
+          "description": "Blue with a moving pattern, blacked out on a red drum hit.",
+          "cueType": "Verse",
+          "style": "primary",
+          "kind": "lighting",
+          "nodes": {
+            "events": [
+              {
+                "id": "blackout-fade-start",
+                "type": "event",
+                "eventType": "cue-started"
+              },
+              {
+                "id": "blackout-fade-drum",
+                "type": "event",
+                "eventType": "drum-red"
+              }
+            ],
+            "actions": [
+              {
+                "id": "blackout-fade-blue",
+                "type": "action",
+                "effectType": "set-color",
+                "target": {
+                  "groups": {
+                    "source": "literal",
+                    "value": "front,back"
+                  },
+                  "filter": {
+                    "source": "literal",
+                    "value": "all"
+                  }
+                },
+                "color": {
+                  "name": {
+                    "source": "literal",
+                    "value": "blue"
+                  },
+                  "brightness": {
+                    "source": "literal",
+                    "value": "medium"
+                  },
+                  "blendMode": {
+                    "source": "literal",
+                    "value": "replace"
+                  },
+                  "opacity": {
+                    "source": "literal",
+                    "value": 1
+                  }
+                },
+                "timing": {
+                  "waitForCondition": {
+                    "source": "literal",
+                    "value": "none"
+                  },
+                  "waitForTime": {
+                    "source": "literal",
+                    "value": 0
+                  },
+                  "duration": {
+                    "source": "literal",
+                    "value": 0
+                  },
+                  "waitUntilCondition": {
+                    "source": "literal",
+                    "value": "none"
+                  },
+                  "waitUntilTime": {
+                    "source": "literal",
+                    "value": 0
+                  },
+                  "easing": {
+                    "source": "literal",
+                    "value": "linear"
+                  },
+                  "level": {
+                    "source": "literal",
+                    "value": 1
+                  }
+                },
+                "layer": {
+                  "source": "literal",
+                  "value": 0
+                }
+              },
+              {
+                "id": "blackout-fade-motion",
+                "type": "action",
+                "effectType": "motion-pattern",
+                "target": {
+                  "groups": {
+                    "source": "literal",
+                    "value": "front,back"
+                  },
+                  "filter": {
+                    "source": "literal",
+                    "value": "all"
+                  }
+                },
+                "timing": {
+                  "waitForCondition": {
+                    "source": "literal",
+                    "value": "none"
+                  },
+                  "waitForTime": {
+                    "source": "literal",
+                    "value": 0
+                  },
+                  "duration": {
+                    "source": "literal",
+                    "value": 0
+                  },
+                  "waitUntilCondition": {
+                    "source": "literal",
+                    "value": "none"
+                  },
+                  "waitUntilTime": {
+                    "source": "literal",
+                    "value": 0
+                  },
+                  "easing": {
+                    "source": "literal",
+                    "value": "linear"
+                  },
+                  "level": {
+                    "source": "literal",
+                    "value": 1
+                  }
+                },
+                "layer": {
+                  "source": "literal",
+                  "value": 120
+                },
+                "motionPattern": {
+                  "pattern": {
+                    "source": "literal",
+                    "value": "custom"
+                  },
+                  "speed": {
+                    "source": "literal",
+                    "value": 0.25
+                  },
+                  "size": {
+                    "source": "literal",
+                    "value": 40
+                  },
+                  "panWaveform": {
+                    "source": "literal",
+                    "value": "sine"
+                  },
+                  "panAmplitude": {
+                    "source": "literal",
+                    "value": 40
+                  },
+                  "tiltWaveform": {
+                    "source": "literal",
+                    "value": "cosine"
+                  },
+                  "tiltAmplitude": {
+                    "source": "literal",
+                    "value": 40
+                  },
+                  "fanSpread": {
+                    "source": "literal",
+                    "value": 0
+                  },
+                  "reverse": {
+                    "source": "literal",
+                    "value": false
+                  }
+                }
+              },
+              {
+                "id": "blackout-fade-blackout",
+                "type": "action",
+                "effectType": "blackout",
+                "target": {
+                  "groups": {
+                    "source": "literal",
+                    "value": "front,back"
+                  },
+                  "filter": {
+                    "source": "literal",
+                    "value": "all"
+                  }
+                },
+                "color": {
+                  "name": {
+                    "source": "literal",
+                    "value": "black"
+                  },
+                  "brightness": {
+                    "source": "literal",
+                    "value": "medium"
+                  },
+                  "blendMode": {
+                    "source": "literal",
+                    "value": "replace"
+                  },
+                  "opacity": {
+                    "source": "literal",
+                    "value": 1
+                  }
+                },
+                "timing": {
+                  "waitForCondition": {
+                    "source": "literal",
+                    "value": "none"
+                  },
+                  "waitForTime": {
+                    "source": "literal",
+                    "value": 0
+                  },
+                  "duration": {
+                    "source": "literal",
+                    "value": 400
+                  },
+                  "waitUntilCondition": {
+                    "source": "literal",
+                    "value": "none"
+                  },
+                  "waitUntilTime": {
+                    "source": "literal",
+                    "value": 0
+                  },
+                  "easing": {
+                    "source": "literal",
+                    "value": "linear"
+                  },
+                  "level": {
+                    "source": "literal",
+                    "value": 1
+                  }
+                },
+                "layer": {
+                  "source": "literal",
+                  "value": 0
+                }
+              }
+            ],
+            "logic": [],
+            "eventRaisers": [],
+            "eventListeners": [],
+            "effectRaisers": [],
+            "notes": []
+          },
+          "connections": [
+            {
+              "from": "blackout-fade-start",
+              "to": "blackout-fade-blue"
+            },
+            {
+              "from": "blackout-fade-start",
+              "to": "blackout-fade-motion"
+            },
+            {
+              "from": "blackout-fade-drum",
+              "to": "blackout-fade-blackout"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "yargLibrary": "pattern-blackout",
+  "steps": [
+    {
+      "type": "yarg",
+      "cue": "Verse",
+      "bpm": 120,
+      "durationMs": 2000,
+      "mark": "look"
+    },
+    {
+      "type": "yarg",
+      "cue": "Verse",
+      "bpm": 120,
+      "durationMs": 2500,
+      "mark": "blackout",
+      "events": [
+        {
+          "atMs": 0,
+          "event": "drum-red"
+        }
+      ]
+    }
+  ],
+  "channels": "1-12",
+  "t0": "mark:blackout",
+  "valueTol": 3,
+  "expect": {
+    "states": [
+      {
+        "label": "dark, with both heads held where the pattern left them",
+        "ch": {
+          "1": 0,
+          "5": 116,
+          "6": 82,
+          "11": 116,
+          "12": 82
+        },
+        "atMs": 406,
+        "holdMs": 2000
+      },
+      {
+        "label": "H1's tilt never returns home",
+        "never": {
+          "6": 128
+        },
+        "fromMs": 0
+      },
+      {
+        "label": "H2's tilt never returns home",
+        "never": {
+          "12": 128
+        },
+        "fromMs": 0
+      }
+    ]
+  },
+  "wire": {
+    "rateHz": {
+      "min": 30
+    }
+  }
+}

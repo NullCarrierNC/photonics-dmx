@@ -8,6 +8,7 @@
  */
 
 import { getCueVocabulary } from '../../domains/vocabulary'
+import { parseStarPowerEvent } from '../../types/starPower'
 import type { NodeCueMode } from '../../types/nodeCueTypes'
 
 /**
@@ -25,13 +26,23 @@ const CATEGORIES: { category: string; claims: (value: string) => boolean }[] = [
   { category: 'Keys', claims: (v) => v.startsWith('keys-') },
   { category: 'Drums', claims: (v) => v.startsWith('drum-') },
   { category: 'Vocals', claims: (v) => v.startsWith('vocal-') },
+  { category: 'Star Power', claims: (v) => v.startsWith('star-power-') },
   { category: 'RB3 StageKit', claims: (v) => /^(led-|fog-)/.test(v) },
   // Everything left is the cue lifecycle and the tempo/keyframe grid.
   { category: 'Timing', claims: () => true },
 ]
 
 /** Order the categories are shown in, which is not the order they claim values in. */
-const CATEGORY_ORDER = ['Timing', 'Guitar', 'Bass', 'Keys', 'Drums', 'Vocals', 'RB3 StageKit']
+const CATEGORY_ORDER = [
+  'Timing',
+  'Guitar',
+  'Bass',
+  'Keys',
+  'Drums',
+  'Vocals',
+  'Star Power',
+  'RB3 StageKit',
+]
 
 /** Values whose label is not the default rendering of the value itself. */
 const EVENT_LABELS: Record<string, string> = {
@@ -49,8 +60,8 @@ const titleCase = (words: string[]): string =>
 
 /**
  * The display label for one event value: an explicit override, then the LED positions, then the
- * instrument notes (shown without their instrument prefix, which the category already says), then
- * the plain title-cased value.
+ * star power players, then the instrument notes (shown without their instrument prefix, which the
+ * category already says), then the plain title-cased value.
  */
 function labelFor(value: string): string {
   const override = EVENT_LABELS[value]
@@ -60,6 +71,10 @@ function labelFor(value: string): string {
   const led = /^led-([1-8])(-off)?$/.exec(value)
   if (led) {
     return `LED ${led[1]} ${led[2] ? 'Off' : 'On'}`
+  }
+  const starPower = parseStarPowerEvent(value)
+  if (starPower) {
+    return `Player ${starPower.player} Star Power ${starPower.on ? 'On' : 'Off'}`
   }
   const instrument = /^(?:guitar|bass|keys|drum)-(.+)$/.exec(value)
   if (instrument) {
@@ -84,9 +99,9 @@ function eventCategoriesFor(mode: NodeCueMode): EventCategory[] {
 }
 
 /**
- * Categorized event options for YARG cues: the cue lifecycle, the tempo and keyframe grid, and the
- * notes played on each instrument. The RB3 StageKit LED and fog edges are absent because a YARG
- * datagram never carries them.
+ * Categorized event options for YARG cues: the cue lifecycle, the tempo and keyframe grid, the
+ * notes played on each instrument, and each player's star power edges. The RB3 StageKit LED and
+ * fog edges are absent because a YARG datagram never carries them.
  */
 export function getYargEventCategories(): EventCategory[] {
   return eventCategoriesFor('yarg')

@@ -28,81 +28,70 @@ import {
   EffectRaiserNode,
   LogicNode,
   VariableDefinition,
-  ValueSource,
-  VariableType,
   NodeCueMode,
 } from '../../types/nodeCueTypes'
-import { TrackedLight, Color } from '../../../types'
 import { ExecutionContext } from './ExecutionContext'
-import { ExecutionState, VariableValue, NodeRuntimeCallbacks } from './executionTypes'
+import {
+  ExecutionState,
+  VariableValue,
+  NodeRuntimeCallbacks,
+  type NodeCueDebugSwitch,
+} from './executionTypes'
 import { EffectRegistry } from './EffectRegistry'
 import { EffectExecutionEngine } from './EffectExecutionEngine'
+import { releaseHeldBy, type RaisedEffect } from './raisedEffects'
 import { BaseNodeExecutionEngine, CompiledGraph } from './BaseNodeExecutionEngine'
 import { RevisitPolicy } from './GraphExecutionPolicy'
 import { ContextLifecycleEvent } from './executionStateMachineLifecycle'
-import { resolveValue } from './valueResolver'
-import { resolveActionTiming, resolveActionLayer, resolveMotionPattern } from './actionResolver'
+import { resolveVariableValue, UnknownValueWarnings } from './valueResolver'
+import { debugPreview } from './nodeDebugPreview'
+import {
+  motionPatternProblem,
+  resolveActionTiming,
+  resolveActionLayer,
+  resolveMotionPattern,
+} from './actionResolver'
 import { RENDERER_RECEIVE } from '../../../../shared/ipcChannels'
 import type { RuntimeBroadcaster } from '../../../runtime/broadcaster'
 import { createLogger } from '../../../../shared/logger'
 const log = createLogger('NodeExecutionEngine')
-
-/**
- * Infer variable type from a value source when the effect parameter definition is missing.
- * Used so unknown parameters are not coerced through a numeric fallback (which would turn
- * e.g. "delay" or "yellow" into 0).
- */
-function inferEffectParameterType(source: ValueSource | undefined): VariableType {
-  if (!source || source.source !== 'literal') return 'string'
-  const v = source.value
-  if (typeof v === 'number') return 'number'
-  if (typeof v === 'boolean') return 'boolean'
-  if (Array.isArray(v)) return 'light-array'
-  return 'string'
-}
 
 /** Optional collaborators for a {@link NodeExecutionEngine}; omitted fields fall back to defaults. */
 export interface NodeExecutionEngineOptions {
   firstSubmissionUsesSetEffectRef?: { use: boolean }
   runtimeCallbacks?: NodeRuntimeCallbacks
   consumeInitialClearPolicy?: () => boolean
+  /** Marks every effect this cue submits, its raised effects' included, as drawn over the look. */
+  overlay?: boolean
   /** Invoked on each context start/complete/cancel/blocked/running so the owner can drive its ExecutionStateMachine. */
   onContextLifecycle?: (contextId: string, event: ContextLifecycleEvent) => void
   /** Re-entry policy; defaults to 'strict'. */
   revisitPolicy?: RevisitPolicy
+  /** The store every cue group on the sequencer shares. Without one the engine keeps its own. */
+  crossGroupVarStore?: Map<string, VariableValue>
+  /** Turns debug logging on at runtime. */
+  debug?: NodeCueDebugSwitch
+  /** The loaded cue's warnings. An engine given none keeps its own, with the strobe group empty. */
+  unknownValues?: UnknownValueWarnings
 }
 
 export class NodeExecutionEngine extends BaseNodeExecutionEngine {
-  /**
-   * Global runtime toggle for node-cue debug logging.
-   * This is useful in packaged builds where env vars are inconvenient.
-   */
-  private static globalDebugEnabled = false
-
-  public static setDebugEnabled(enabled: boolean): void {
-    NodeExecutionEngine.globalDebugEnabled = enabled
-  }
-
-  public static getDebugEnabled(): boolean {
-    return NodeExecutionEngine.globalDebugEnabled
-  }
-
   private compiledCue: CompiledNetCue | CompiledAudioCue
   private cueId: string
   private cueLevelVarStore: Map<string, VariableValue>
   private groupLevelVarStore: Map<string, VariableValue>
+  private crossGroupVarStore: Map<string, VariableValue>
   private effectRegistry: EffectRegistry
-  private activeEffectEngines: Map<string, EffectExecutionEngine> = new Map()
+  private activeEffectEngines: Map<string, RaisedEffect> = new Map()
   /** Node IDs that have emitted 'activated' but not yet 'deactivated', so cancelAll can flush them. */
   private pendingActivations: Set<string> = new Set()
   private readonly revisitPolicyValue: RevisitPolicy
-  /**
-   * Instance snapshot of env-based debug setting. Note that runtime toggles are handled via
-   * the static global flag so existing engines can start logging immediately.
-   */
-  private debugEnabled: boolean
+  /** The env-based debug setting, read once. The injected switch covers runtime toggles. */
+  private readonly envDebugEnabled: boolean
+  private readonly debug?: NodeCueDebugSwitch
   /** When set (GraphExecutionEngine supplies it), invoked on each context start/complete/cancel/blocked/running so the owner can drive its ExecutionStateMachine. */
   private readonly onContextLifecycle?: (contextId: string, event: ContextLifecycleEvent) => void
+  private readonly unknownValues: UnknownValueWarnings
 
   constructor(
     compiledCue: CompiledNetCue | CompiledAudioCue,
@@ -124,21 +113,26 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
       firstSubmissionUsesSetEffectRef: options.firstSubmissionUsesSetEffectRef,
       runtimeCallbacks: options.runtimeCallbacks,
       consumeInitialClearPolicy: options.consumeInitialClearPolicy,
+      overlay: options.overlay,
+      source: cueId,
     })
     this.compiledCue = compiledCue
     this.cueId = cueId
     this.cueLevelVarStore = cueLevelVarStore
     this.groupLevelVarStore = groupLevelVarStore
+    this.crossGroupVarStore = options.crossGroupVarStore ?? new Map()
     this.effectRegistry = effectRegistry
     this.onContextLifecycle = options.onContextLifecycle
     this.revisitPolicyValue = options.revisitPolicy ?? 'strict'
+    this.unknownValues = options.unknownValues ?? new UnknownValueWarnings(cueId, false)
 
     // Debug logging is opt-in to avoid noisy logs in normal operation.
     // Enable with either env var:
     // - PHOTONICS_NODE_CUE_DEBUG=1
     // - NODE_CUE_DEBUG=1
-    this.debugEnabled =
+    this.envDebugEnabled =
       process?.env?.PHOTONICS_NODE_CUE_DEBUG === '1' || process?.env?.NODE_CUE_DEBUG === '1'
+    this.debug = options.debug
 
     // Register all event listeners during initialization
     this.registerEventListeners()
@@ -161,17 +155,17 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
     return this.cueId
   }
 
-  /** Cue effect naming: `${cueId}:${nodeId}` (+ `:${iterIdx}` inside a for-each-light loop). */
-  protected buildEffectName(actionNodeId: string, iterationIndex = -1): string {
-    return iterationIndex >= 0
-      ? `${this.cueId}:${actionNodeId}:${iterationIndex}`
+  /** Cue effect naming: `${cueId}:${nodeId}` (+ `:${iterKey}` inside a for-each body). */
+  protected buildEffectName(actionNodeId: string, iterKey?: string): string {
+    return iterKey !== undefined
+      ? `${this.cueId}:${actionNodeId}:${iterKey}`
       : `${this.cueId}:${actionNodeId}`
   }
 
   /** Cue chain naming inserts a `:chain:` infix off the first node id. */
-  protected override buildChainEffectName(firstActionNodeId: string, iterationIndex = -1): string {
-    return iterationIndex >= 0
-      ? `${this.cueId}:chain:${firstActionNodeId}:${iterationIndex}`
+  protected override buildChainEffectName(firstActionNodeId: string, iterKey?: string): string {
+    return iterKey !== undefined
+      ? `${this.cueId}:chain:${firstActionNodeId}:${iterKey}`
       : `${this.cueId}:chain:${firstActionNodeId}`
   }
 
@@ -195,8 +189,8 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
     this.sequencer
       .blackout(resolvedTiming.duration)
       .then(() => {
-        // Blackout completed
-        if (context.hasVisited(actionNode.id)) {
+        // Guard on isActionActive: another blocking node can advance the phase while this fades.
+        if (context.isActionActive(actionNode.id)) {
           this.emitNodeExecution('deactivated', actionNode.id)
           context.completeAction(actionNode.id)
         }
@@ -204,7 +198,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
       .catch((error) => {
         log.error(`Error during blackout for action node ${actionNode.id}:`, error)
         // Continue execution despite error
-        if (context.hasVisited(actionNode.id)) {
+        if (context.isActionActive(actionNode.id)) {
           this.emitNodeExecution('deactivated', actionNode.id)
           context.completeAction(actionNode.id)
         }
@@ -227,15 +221,9 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
     const resolvedTiming = resolveActionTiming(actionNode.timing, context)
     const resolvedLayer = resolveActionLayer(actionNode.layer, context)
 
-    if (
-      !Number.isFinite(resolvedMotion.speedHz) ||
-      resolvedMotion.speedHz <= 0 ||
-      !Number.isFinite(resolvedMotion.sizeDeg) ||
-      resolvedMotion.sizeDeg <= 0
-    ) {
-      log.warn(
-        `motion-pattern action ${actionNode.id}: speed (Hz) and size (deg) must be finite and positive`,
-      )
+    const problem = motionPatternProblem(resolvedMotion)
+    if (problem) {
+      log.warn(`motion-pattern action ${actionNode.id}: ${problem}`)
       this.continueToNextNodes(actionNode.id, context)
       return true
     }
@@ -243,6 +231,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
     const lights = ActionEffectFactory.resolveLights(
       this.lightManager,
       actionNode.target,
+      context.unknownValues,
       (varName: string) => this.lookupVar(varName, context),
     )
 
@@ -251,8 +240,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
       return true
     }
 
-    const iterIdx = context.getForEachIterationIndex()
-    const effectName = this.buildEffectName(actionNode.id, iterIdx)
+    const effectName = this.buildEffectName(actionNode.id, context.getForEachIterationKey())
 
     const rampUpMs = resolvedTiming.duration > 0 ? resolvedTiming.duration : 0
 
@@ -301,69 +289,30 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
     return { onBlocked: () => this.onContextLifecycle?.(context.id, 'blocked') }
   }
 
+  private get debugging(): boolean {
+    return this.envDebugEnabled || this.debug?.enabled === true
+  }
+
   protected override debugLog(message: string, data?: unknown): void {
-    // Allow enabling debug at runtime via NodeExecutionEngine.setDebugEnabled(...)
-    if (!this.debugEnabled && !NodeExecutionEngine.globalDebugEnabled) return
+    if (!this.debugging) return
     // Use console.log (not debug) so it shows up consistently in packaged builds.
     if (data === undefined) {
       log.info(`[NodeCue] ${this.cueId} ${message}`)
       return
     }
 
-    log.info(`[NodeCue] ${this.cueId} ${message}`, this.debugPreview(data))
-  }
-
-  private debugPreview(value: unknown): unknown {
-    // Keep logs readable and avoid dumping huge arrays/objects.
-    const maxArray = 12
-    const maxString = 300
-
-    const previewAny = (v: unknown): unknown => {
-      if (v === null || v === undefined) return v
-      if (typeof v === 'string') {
-        return v.length > maxString ? `${v.slice(0, maxString)}…` : v
-      }
-      if (typeof v === 'number' || typeof v === 'boolean') return v
-      if (Array.isArray(v)) {
-        const head = v.slice(0, maxArray).map(previewAny)
-        return v.length > maxArray ? { items: head, truncated: v.length - maxArray } : head
-      }
-      if (v && typeof v === 'object') {
-        const obj = v as Record<string, unknown>
-        // Special-case TrackedLight-ish objects
-        if ('id' in obj && typeof obj.id === 'string') {
-          const out: Record<string, unknown> = { id: obj.id }
-          if ('position' in obj && typeof obj.position === 'number') out.position = obj.position
-          return out
-        }
-
-        // VariableValue preview
-        if ('type' in obj && 'value' in obj) {
-          return { type: obj.type, value: previewAny(obj.value) }
-        }
-
-        // Generic object: shallow preview keys
-        const result: Record<string, unknown> = {}
-        for (const [k, val] of Object.entries(obj)) {
-          result[k] = previewAny(val)
-        }
-        return result
-      }
-      return v
-    }
-
-    return previewAny(value)
+    log.info(`[NodeCue] ${this.cueId} ${message}`, debugPreview(data))
   }
 
   private getVariableValue(name: string, context: ExecutionContext): VariableValue | undefined {
-    return context.cueLevelVarStore.get(name) ?? context.groupLevelVarStore.get(name)
+    return context.readVariable(name)
   }
 
   /**
    * Start executing a node graph from an event node.
    * Creates a new ExecutionContext and begins execution.
    */
-  public startExecution(eventNode: BaseEventNode, parameters: CueData): void {
+  public startExecution(eventNode: BaseEventNode, parameters: CueData | AudioCueData): void {
     this.startExecutionWithCallback(eventNode, parameters)
   }
 
@@ -373,13 +322,14 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
    * @param eventNode The event node to start execution from
    * @param parameters The cue data parameters
    * @param onComplete Optional callback fired when this execution context completes
-   * @param options Optional: fromPort filters outgoing edges to only the given port (e.g. 'enter', 'during', 'exit' for AudioTriggerNode)
+   * @param options Optional: fromPort filters outgoing edges to only the given port (e.g. 'enter', 'during', 'exit' for AudioTriggerNode),
+   *   and frameHoldMs holds the run's looks until the next audio frame replaces them
    */
   public startExecutionWithCallback(
     eventNode: BaseEventNode,
-    parameters: CueData,
+    parameters: CueData | AudioCueData,
     onComplete?: () => void,
-    options?: { fromPort?: string },
+    options?: { fromPort?: string; frameHoldMs?: number },
   ): void {
     try {
       const context = new ExecutionContext(
@@ -387,7 +337,10 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
         parameters,
         this.cueLevelVarStore,
         this.groupLevelVarStore,
+        this.unknownValues,
+        this.crossGroupVarStore,
       )
+      context.frameHoldMs = options?.frameHoldMs
 
       const eventType =
         'eventType' in eventNode && typeof eventNode.eventType === 'string'
@@ -445,7 +398,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
 
   /** Rich debug logging for a logic node before it executes (cue-only). */
   protected override logLogicNode(logicNode: LogicNode, context: ExecutionContext): void {
-    if (!this.debugEnabled && !NodeExecutionEngine.globalDebugEnabled) return
+    if (!this.debugging) return
     const logicLog: Record<string, unknown> = {
       logicType: logicNode.logicType,
       nodeId: logicNode.id,
@@ -493,8 +446,16 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
 
   /**
    * Execute an effect raiser node: trigger effect and block re-triggering until it completes.
+   *
+   * A raiser with nodes after it holds its context open until the effect goes idle, so those nodes
+   * run once per effect run rather than on the frame that raised it. A raiser with nothing after it
+   * registers no hold, leaving the rest of the cue free to run while its effect plays.
    */
   private executeEffectRaiserNode(raiserNode: EffectRaiserNode, context: ExecutionContext): void {
+    /** Release for this call's own hold, and for the hold of a run this call interrupted. */
+    let releaseWaiter: (() => void) | undefined
+    let releaseInterrupted: (() => void) | undefined
+    let takeOver: Map<string, number> | undefined
     try {
       const { effectId } = raiserNode
 
@@ -505,29 +466,31 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
         return
       }
 
-      // Inside a for-each-light loop each iteration must get its own engine instance.
-      // Outside loops the iteration index is -1, so the key reduces to raiserNode.id.
-      const iterIdx = context.getForEachIterationIndex()
-      const engineKey = iterIdx >= 0 ? `${raiserNode.id}:${iterIdx}` : raiserNode.id
+      // Inside a for-each body each pass, of every enclosing loop, gets its own engine instance.
+      // Outside loops there is no iteration key, so the key reduces to raiserNode.id.
+      const iterKey = context.getForEachIterationKey()
+      const engineKey = iterKey !== undefined ? `${raiserNode.id}:${iterKey}` : raiserNode.id
 
       // Check if this effect raiser already has an active execution (contexts or callback-backed effects)
-      const existingEngine = this.activeEffectEngines.get(engineKey)
-      if (existingEngine) {
-        if (existingEngine.isBusy()) {
+      const existing = this.activeEffectEngines.get(engineKey)
+      if (existing) {
+        if (existing.engine.isBusy()) {
           if (!raiserNode.interruptible) {
             this.debugLog(`Effect raiser ${raiserNode.id} blocked: effect still running`)
             this.emitNodeExecution('deactivated', raiserNode.id)
             this.continueToNextNodes(raiserNode.id, context)
             return
           }
-          // Interruptible: cancel the in-flight effect so a fresh one restarts from the top.
-          // Removes its submitted effects from the sequencer and clears its idle callback.
-          this.debugLog(
-            `Effect raiser ${raiserNode.id} interruptible: cancelling running effect to restart`,
-          )
-          existingEngine.cancelAll()
+          // Interruptible: restart the in-flight effect from the top, drawing over the look it
+          // leaves. The cancelled run cannot report idle, so its context is released only once the
+          // replacement is tracked: releasing before that can complete a cue-called context, which
+          // dispatches the frame queued behind it and re-enters this method on the same key.
+          this.debugLog(`Effect raiser ${raiserNode.id} interruptible: restarting its effect`)
+          releaseInterrupted = existing.releaseWaiter
+          takeOver = existing.engine.cancelLeavingEffects()
         } else {
-          // Engine is idle - clean it up and allow new trigger
+          // Engine is idle - clean it up and allow new trigger. Its queued idle still runs and
+          // carries the context that raised it forward, so no release here.
           this.debugLog(`Effect raiser ${raiserNode.id} cleaning up idle engine`)
         }
         this.activeEffectEngines.delete(engineKey)
@@ -546,14 +509,12 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
         return
       }
 
-      // Resolve parameter values using the effect's declared parameter types so string/color/event
-      // params are not coerced through a numeric fallback.
-      const paramValues: Record<string, string | number | boolean | TrackedLight[] | Color[]> = {}
+      // Each parameter the effect declares, resolved as its declared type.
+      const paramValues = new Map<string, VariableValue>()
       for (const [paramName, valueSource] of Object.entries(raiserNode.parameterValues ?? {})) {
         const paramDef = compiledEffect.parameters.get(paramName)
-        const expectedType: VariableType =
-          paramDef != null ? paramDef.type : inferEffectParameterType(valueSource)
-        paramValues[paramName] = resolveValue(expectedType, valueSource, context)
+        if (paramDef)
+          paramValues.set(paramName, resolveVariableValue(paramDef.type, valueSource, context))
       }
 
       // Create effect execution engine (share initial-clear policy so first submission in cue or effect uses setEffect)
@@ -568,36 +529,86 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
           firstSubmissionUsesSetEffectRef: this.firstSubmissionUsesSetEffectRef,
           runtimeCallbacks: this.runtimeCallbacks,
           consumeInitialClearPolicy: this.consumeInitialClearPolicy,
+          overlay: this.overlay,
+          source: this.source,
           // The raising cue's mode, so cue-data inside the effect reads the frame that raised it.
           callerMode: this.mode,
+          unknownValues: this.unknownValues,
+          takeOver,
         },
       )
 
-      // Set up completion callback: when effect is idle, do cleanup/persistent logic then continue
-      // to the next node. Continuing only on idle ensures delay-based stepping (e.g. Score 500ms
-      // yellow, 200ms blue) is observed: the next raiser (e.g. blue) runs after this effect
-      // completes instead of in the same tick (which would replace this effect via addEffect).
-      effectEngine.setOnIdle(() => {
-        if (raiserNode.isPersistent && this.activeEffectEngines.has(engineKey)) {
-          this.debugLog(`Effect raiser ${raiserNode.id} persistent: re-triggering`)
-          effectEngine.triggerEffect(context.cueData)
-        } else {
-          this.debugLog(`Effect raiser ${raiserNode.id} completed, removing from tracking`)
-          this.activeEffectEngines.delete(engineKey)
+      // Hold the context open only when there is something after this raiser to hold it for. A
+      // for-each-light iteration takes no hold: engines are keyed per iteration while a context
+      // tracks a single node id, so its downstream nodes run on idle and lose per-light names.
+      const holdsContext =
+        iterKey === undefined && (this.compiledCue.adjacency.get(raiserNode.id)?.length ?? 0) > 0
+
+      // Frees the hold without stepping the graph forward, for a run being replaced rather than
+      // finished. Mirrors the cancelled branch of onBlockingActionComplete.
+      const release = (): void => {
+        if (!holdsContext) return
+        context.completeActionSilent(raiserNode.id)
+        if (context.tryComplete()) {
+          context.dispose()
         }
-        this.emitNodeExecution('deactivated', raiserNode.id)
-        this.continueToNextNodes(raiserNode.id, context)
+      }
+      releaseWaiter = release
+
+      // On idle: cleanup/persistent logic, then carry the raising context forward. Continuing only
+      // on idle ensures delay-based stepping (e.g. Score 500ms yellow, 200ms blue) is observed.
+      // Idle lands on a microtask, by which time a re-call arriving in the same pass as the beat
+      // that finished the run can have retired this engine and tracked a replacement. Only the
+      // tracked engine owns the slot and may darken the node, but a retired one still carries its
+      // own context forward: that run did finish, and the replacement drives a different context.
+      // A persistent raiser re-runs its effect at once after a run that ended on its own. After a
+      // run that lost an action to another effect or a clear, it re-runs once the slots it lost
+      // are free, so of two loops on one slot the one holding it runs on, and a look comes back
+      // once a one-shot over it ends.
+      effectEngine.setOnIdle(() => {
+        const tracked = this.activeEffectEngines.get(engineKey)?.engine === effectEngine
+        if (tracked) {
+          if (raiserNode.isPersistent && effectEngine.wasRunCancelled()) {
+            this.debugLog(`Effect raiser ${raiserNode.id} persistent: waiting for its slots`)
+            effectEngine.rerunWhenSlotsFree(context.cueData)
+          } else if (raiserNode.isPersistent) {
+            this.debugLog(`Effect raiser ${raiserNode.id} persistent: re-triggering`)
+            effectEngine.triggerEffect(context.cueData)
+          } else {
+            this.debugLog(`Effect raiser ${raiserNode.id} completed, removing from tracking`)
+            this.activeEffectEngines.delete(engineKey)
+          }
+          this.emitNodeExecution('deactivated', raiserNode.id)
+        }
+        if (holdsContext) {
+          // Routes through onNodeComplete -> onActionComplete: advance the phase, continue
+          // downstream, complete the context. A later idle finds nothing registered.
+          context.completeAction(raiserNode.id)
+        } else if (tracked) {
+          // A loop iteration holds nothing, so it continues on its own rather than through the
+          // context. Nothing to continue for a raiser with no nodes after it.
+          this.continueToNextNodes(raiserNode.id, context)
+        }
       })
 
-      // Store the engine in active tracking
-      this.activeEffectEngines.set(engineKey, effectEngine)
+      if (holdsContext) {
+        context.registerActiveAction(raiserNode.id, raiserNode)
+      }
+      this.activeEffectEngines.set(engineKey, {
+        raiserId: raiserNode.id,
+        engine: effectEngine,
+        releaseWaiter: release,
+        heldBy: holdsContext ? context.id : undefined,
+      })
 
-      // Trigger effect; continue to next node only when effect goes idle (in setOnIdle above)
       effectEngine.triggerEffect(context.cueData)
+      releaseInterrupted?.()
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
       this.emitRuntimeError(raiserNode.id, msg)
       log.error(`Error executing effect raiser node ${raiserNode.id}:`, error)
+      releaseWaiter?.()
+      releaseInterrupted?.()
       this.emitNodeExecution('deactivated', raiserNode.id)
     }
   }
@@ -611,12 +622,13 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
     cueData: CueData | AudioCueData,
   ): void {
     try {
-      // Create new context for listener chain (listener has id; ExecutionContext only needs event-like shape)
       const context = new ExecutionContext(
-        listenerNode as unknown as BaseEventNode,
+        listenerNode,
         cueData,
         this.cueLevelVarStore,
         this.groupLevelVarStore,
+        this.unknownValues,
+        this.crossGroupVarStore,
       )
 
       // Set up callbacks
@@ -679,6 +691,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
 
   /** Flush any node activations that never deactivated so the UI doesn't leave nodes lit. */
   protected override onCancelStart(): void {
+    if (!this.sendsNodeExecution()) this.pendingActivations.clear()
     for (const nodeId of this.pendingActivations) {
       this.runtimeEmit(RENDERER_RECEIVE.NODE_EXECUTION, {
         type: 'deactivated',
@@ -694,10 +707,56 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
     this.onContextLifecycle?.(contextId, 'cancelled')
   }
 
+  protected override releaseRaisedEffects(contextIds: ReadonlySet<string>): Map<string, number> {
+    return releaseHeldBy(this.activeEffectEngines, contextIds)
+  }
+
+  protected override get raisedEffectStopper(): (raiserId: string) => void {
+    return (raiserId) => this.stopRaisedEffect(raiserId)
+  }
+
+  /**
+   * Stops the effect a raiser has running, in every for-each pass of it. Each run is cancelled
+   * where it is and the raiser forgets it. What the run already submitted plays out on the
+   * sequencer as one of this cue's own effects, and the nodes after the raiser do not run for the
+   * stopped run.
+   */
+  private stopRaisedEffect(raiserId: string): void {
+    const stopping = [...this.activeEffectEngines].filter(
+      ([, raised]) => raised.raiserId === raiserId,
+    )
+    if (stopping.length === 0) return
+    this.debugLog(`Effect raiser ${raiserId} stopped`, { runs: stopping.length })
+    for (const [key, raised] of stopping) {
+      this.activeEffectEngines.delete(key)
+      for (const [name, layer] of raised.engine.cancelLeavingEffects()) {
+        this.submittedEffects.set(name, layer)
+      }
+    }
+    this.emitNodeExecution('deactivated', raiserId)
+    // Released once every run is stopped and forgotten: completing a context can dispatch the
+    // frame queued behind it, which may raise this raiser again under the same key.
+    for (const [, raised] of stopping) raised.releaseWaiter()
+  }
+
+  /**
+   * Cancel every run as {@link cancelAll} with `skipEffectRemoval` does, and return what it leaves
+   * showing: effects by name and layer, the raised effects' among them, and motion patterns.
+   */
+  public cancelLeavingLook(): { effects: Map<string, number>; motionPatterns: string[] } {
+    const effects = new Map([...this.awaitedEffects.held(), ...this.submittedEffects])
+    for (const raised of this.activeEffectEngines.values()) {
+      for (const [name, layer] of raised.engine.cancelLeavingEffects()) effects.set(name, layer)
+    }
+    const motionPatterns = [...this.submittedMotionPatterns]
+    this.cancelAll(true)
+    return { effects, motionPatterns }
+  }
+
   /** Cancel nested effect engines spawned by effect-raiser nodes. */
   protected override onCancelFinish(skipEffectRemoval: boolean): void {
-    for (const effectEngine of this.activeEffectEngines.values()) {
-      effectEngine.cancelAll(skipEffectRemoval)
+    for (const raised of this.activeEffectEngines.values()) {
+      raised.engine.cancelAll(skipEffectRemoval)
     }
     this.activeEffectEngines.clear()
   }

@@ -10,8 +10,6 @@ type Prefs = Parameters<typeof validateAppPreferencesData>[0]
 
 function validPrefs(): Prefs {
   return {
-    effectDebounce: 0,
-    complex: false,
     cueDomains: createDefaultCueDomains(),
     cueConsistencyWindow: 2000,
     clockRate: 10,
@@ -23,8 +21,8 @@ describe('validateAppPreferencesData selectionMode enum', () => {
     expect(validateAppPreferencesData(validPrefs()).valid).toBe(true)
   })
 
-  // ConfigFile.update validates before writing, so the shipped defaults must satisfy their own
-  // schema or the first save of an untouched install would be refused. Cheap to check, and it
+  // ConfigFile validates a change before writing it, so the shipped defaults must satisfy their
+  // own schema or the first save of an untouched install would be refused. Cheap to check, and it
   // pins the precondition the write-time gate depends on.
   it('accepts DEFAULT_PREFERENCES as shipped', () => {
     const outcome = validateAppPreferencesData(DEFAULT_PREFERENCES as unknown as Prefs)
@@ -42,6 +40,35 @@ describe('validateAppPreferencesData selectionMode enum', () => {
   it('rejects a corrupt selectionMode so it routes to corruption-recovery instead of a silent default', () => {
     const p = validPrefs()
     ;(p.cueDomains.yarg as { selectionMode: string }).selectionMode = 'garbage'
+    expect(validateAppPreferencesData(p).valid).toBe(false)
+  })
+})
+
+describe('validateAppPreferencesData preferredCueList', () => {
+  it('accepts a domain with and without a Preferred Cue List', () => {
+    const p = validPrefs()
+    p.cueDomains.yarg.preferredCueList = [{ cueType: 'Chorus', groupId: 'a', percent: 40 }]
+    expect(validateAppPreferencesData(p).valid).toBe(true)
+    expect(validateAppPreferencesData(validPrefs()).valid).toBe(true)
+  })
+
+  it('rejects an entry with a percent outside 0-100', () => {
+    const p = validPrefs()
+    p.cueDomains.yarg.preferredCueList = [{ cueType: 'Chorus', groupId: 'a', percent: 101 }]
+    expect(validateAppPreferencesData(p).valid).toBe(false)
+  })
+})
+
+describe('validateAppPreferencesData groupWeights', () => {
+  it('accepts a domain with and without group weights', () => {
+    const p = validPrefs()
+    p.cueDomains.rb3Motion.groupWeights = { a: 0, b: 100 }
+    expect(validateAppPreferencesData(p).valid).toBe(true)
+  })
+
+  it('rejects a weight outside 0-100', () => {
+    const p = validPrefs()
+    p.cueDomains.yarg.groupWeights = { a: 101 }
     expect(validateAppPreferencesData(p).valid).toBe(false)
   })
 })

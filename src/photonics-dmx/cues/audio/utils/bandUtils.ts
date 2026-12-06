@@ -1,14 +1,10 @@
 import type { Brightness } from '../../../types'
 import { getGlobalBrightnessConfig } from '../../../helpers'
+import { DEFAULT_BRIGHTNESS_LEVELS } from '../../../../shared/brightnessLevels'
 
 export const clamp01 = (value: number): number => Math.max(0, Math.min(1, value))
 
-const DEFAULT_BRIGHTNESS_MAP = {
-  low: 40,
-  medium: 100,
-  high: 180,
-  max: 255,
-}
+const DEFAULT_BRIGHTNESS_MAP = DEFAULT_BRIGHTNESS_LEVELS
 
 /** The brightness levels the map holds a value for. 'linear' is the unquantized response, so it has
  *  no step and cannot index the map. */

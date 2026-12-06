@@ -34,7 +34,7 @@ const TempoLogicEditor: React.FC<TempoLogicEditorProps> = ({
       {label}
       <input
         type="text"
-        className="mt-1 rounded border px-2 py-1 font-mono bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+        className="mt-1 rounded-sm border px-2 py-1 font-mono bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
         value={node[key] ?? ''}
         spellCheck={false}
         placeholder={placeholder}
@@ -92,7 +92,7 @@ const TempoLogicEditor: React.FC<TempoLogicEditorProps> = ({
             Cycle BPM bands (ascending, default {TEMPO_DEFAULTS.cycleBands.join(', ')})
             <input
               type="text"
-              className="mt-1 rounded border px-2 py-1 font-mono bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+              className="mt-1 rounded-sm border px-2 py-1 font-mono bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
               value={(node.cycleBands ?? TEMPO_DEFAULTS.cycleBands).join(', ')}
               spellCheck={false}
               onChange={(event) => updateNode({ cycleBands: parseNumberList(event.target.value) })}
@@ -102,7 +102,7 @@ const TempoLogicEditor: React.FC<TempoLogicEditorProps> = ({
             Cycle values (one more than bands, default {TEMPO_DEFAULTS.cycleValues.join(', ')})
             <input
               type="text"
-              className="mt-1 rounded border px-2 py-1 font-mono bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+              className="mt-1 rounded-sm border px-2 py-1 font-mono bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
               value={(node.cycleValues ?? TEMPO_DEFAULTS.cycleValues).join(', ')}
               spellCheck={false}
               onChange={(event) => updateNode({ cycleValues: parseNumberList(event.target.value) })}

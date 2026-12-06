@@ -1,5 +1,6 @@
 import { ConfigurationManager } from '../ConfigurationManager'
-import { ConfigStrobeType, FixtureTypes } from '../../../photonics-dmx/types'
+import { CLOCK_RATE_MS_MAX } from '../../../shared/clockRate'
+import { ConfigStrobeType, FixtureTypes, type RgbFixture } from '../../../photonics-dmx/types'
 
 // Mock electron app
 jest.mock('electron', () => ({
@@ -14,16 +15,31 @@ jest.mock('fs', () => ({
   writeFileSync: jest.fn(),
   mkdirSync: jest.fn(),
   renameSync: jest.fn(),
+  lstatSync: jest.fn(() => ({ isSymbolicLink: () => false })),
+  constants: jest.requireActual('fs').constants,
 }))
 
 jest.mock('fs/promises', () => ({
   writeFile: jest.fn().mockResolvedValue(undefined),
   rename: jest.fn().mockResolvedValue(undefined),
   unlink: jest.fn().mockResolvedValue(undefined),
+  copyFile: jest.fn().mockResolvedValue(undefined),
+  access: jest.fn().mockResolvedValue(undefined),
+  open: jest.fn(() =>
+    Promise.resolve({ sync: () => Promise.resolve(), close: () => Promise.resolve() }),
+  ),
 }))
 
 import * as fs from 'fs'
 import * as fsPromises from 'fs/promises'
+
+/** The data each write to `name` since the last clear stored, in order. */
+function writtenData(name: string): Record<string, unknown>[] {
+  return jest
+    .mocked(fsPromises.writeFile)
+    .mock.calls.filter(([target]) => String(target).includes(`.${name}.tmp.`))
+    .map(([, contents]) => JSON.parse(String(contents)).data)
+}
 
 describe('ConfigurationManager', () => {
   let configManager: ConfigurationManager
@@ -36,18 +52,9 @@ describe('ConfigurationManager', () => {
     ;(fs.existsSync as jest.Mock).mockReturnValue(true)
     ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
       if (path.includes('prefs.json')) {
-        return JSON.stringify({ effectDebounce: 0, complex: true })
+        return JSON.stringify({ yargFallbackCueTimeMs: 0, motionEnabled: true })
       } else if (path.includes('lights.json')) {
         return JSON.stringify({ lights: [] })
-      } else if (path.includes('lightsLayout.json')) {
-        return JSON.stringify({
-          numLights: 0,
-          lightLayout: { id: 'default-layout', label: 'Default Layout' },
-          strobeType: ConfigStrobeType.None,
-          frontLights: [],
-          backLights: [],
-          strobeLights: [],
-        })
       }
       return '{}'
     })
@@ -55,22 +62,33 @@ describe('ConfigurationManager', () => {
     configManager = new ConfigurationManager()
   })
 
+  /** Lets the load's own writes land, then forgets them. */
+  async function clearLoadWrites(): Promise<void> {
+    await configManager.settled()
+    jest.mocked(fsPromises.writeFile).mockClear()
+  }
+
   describe('Preferences', () => {
     test('should get preference value', () => {
-      const value = configManager.getPreference('effectDebounce')
+      const value = configManager.getPreference('yargFallbackCueTimeMs')
       expect(value).toBe(0)
     })
 
-    test('should set preference value', async () => {
-      await configManager.setPreference('effectDebounce', 100)
-      expect(fsPromises.writeFile).toHaveBeenCalled()
+    test('writes a set preference to prefs.json', async () => {
+      await clearLoadWrites()
+
+      await configManager.setPreference('yargFallbackCueTimeMs', 100)
+
+      expect(writtenData('prefs.json')).toEqual([
+        expect.objectContaining({ yargFallbackCueTimeMs: 100 }),
+      ])
     })
 
     test('should get all preferences', () => {
       const prefs = configManager.getAllPreferences()
       expect(prefs).toMatchObject({
-        effectDebounce: 0,
-        complex: true,
+        yargFallbackCueTimeMs: 0,
+        motionEnabled: true,
         enttecProConfig: { port: '' },
         cueDomains: expect.objectContaining({
           yarg: expect.objectContaining({ enabledGroups: expect.any(Array) }),
@@ -78,9 +96,62 @@ describe('ConfigurationManager', () => {
       })
     })
 
-    test('should update multiple preferences', async () => {
-      await configManager.updatePreferences({ effectDebounce: 50, complex: false })
-      expect(fsPromises.writeFile).toHaveBeenCalled()
+    test('writes several updated preferences to prefs.json in one save', async () => {
+      await clearLoadWrites()
+
+      await configManager.updatePreferences({ yargFallbackCueTimeMs: 50, motionEnabled: false })
+
+      expect(writtenData('prefs.json')).toEqual([
+        expect.objectContaining({ yargFallbackCueTimeMs: 50, motionEnabled: false }),
+      ])
+    })
+
+    test('merges a partial nested setting into the stored one', async () => {
+      const sacnConfig = {
+        universe: 7,
+        networkInterface: '10.0.0.5',
+        useUnicast: true,
+        unicastDestination: '10.0.0.9',
+        refreshRateHz: 30,
+      }
+      await configManager.updatePreferences({ sacnConfig })
+
+      await configManager.updatePreferences({ sacnConfig: { universe: 3 } } as never)
+
+      expect(configManager.getPreference('sacnConfig')).toEqual({ ...sacnConfig, universe: 3 })
+    })
+
+    test('never stores whether audio is running', async () => {
+      await configManager.updatePreferences({
+        audioConfig: { enabled: true, sensitivity: 3 },
+      } as never)
+
+      const stored = configManager.getPreference('audioConfig')
+      expect(stored).not.toHaveProperty('enabled')
+      expect(stored?.sensitivity).toBe(3)
+      expect(stored?.fftSize).toBeDefined()
+    })
+
+    test('holds a motion selection mode to the three a motion domain can take', async () => {
+      // withinSong is legal in the schema but only means something for lighting, so reading a
+      // motion domain straight through would answer outside the union its channel declares.
+      await configManager.updateCueDomain('rb3Motion', { selectionMode: 'withinSong' })
+      expect(configManager.getRb3MotionGroupSelectionMode()).toBe('perCueChange')
+
+      await configManager.updateCueDomain('yargMotion', { selectionMode: 'withinSong' })
+      expect(configManager.getMotionGroupSelectionMode()).toBe('perCueChange')
+    })
+
+    test('holds a clock rate to the clock rate window, rounded', async () => {
+      await configManager.setClockRate(100)
+      expect(configManager.getPreference('clockRate')).toBe(CLOCK_RATE_MS_MAX)
+      await configManager.setClockRate(10.4)
+      expect(configManager.getPreference('clockRate')).toBe(10)
+    })
+
+    test('keeps a motion selection mode the domain does take', async () => {
+      await configManager.updateCueDomain('rb3Motion', { selectionMode: 'oncePerSong' })
+      expect(configManager.getRb3MotionGroupSelectionMode()).toBe('oncePerSong')
     })
   })
 
@@ -90,8 +161,8 @@ describe('ConfigurationManager', () => {
       expect(lights).toEqual([])
     })
 
-    test('should update user lights', async () => {
-      const mockLights = [
+    test('writes saved user lights to lights.json', async () => {
+      const mockLights: RgbFixture[] = [
         {
           id: '1',
           fixture: FixtureTypes.RGB,
@@ -102,8 +173,44 @@ describe('ConfigurationManager', () => {
           channels: { red: 1, green: 2, blue: 3, masterDimmer: 4 },
         },
       ]
-      await configManager.updateUserLights(mockLights)
-      expect(fsPromises.writeFile).toHaveBeenCalled()
+      await clearLoadWrites()
+
+      await configManager.saveUserLights(mockLights)
+
+      expect(writtenData('lights.json')).toEqual([
+        expect.objectContaining({ lights: [expect.objectContaining({ name: 'Test Light' })] }),
+      ])
+    })
+
+    test('changes one template from the stored list, keeping a save that landed meanwhile', async () => {
+      const light = (id: string, name: string): RgbFixture => ({
+        id,
+        fixture: FixtureTypes.RGB,
+        name,
+        position: -1,
+        label: name,
+        isStrobeEnabled: false,
+        channels: { red: 1, green: 2, blue: 3, masterDimmer: 4 },
+      })
+      await configManager.saveUserLights([light('1', 'One')])
+
+      await Promise.all([
+        configManager.saveUserLights([light('1', 'One'), light('2', 'Two')]),
+        configManager.updateUserLight('1', (stored) => ({ ...stored, name: 'Renamed' })),
+      ])
+
+      expect(configManager.getUserLights().map((l) => [l.id, l.name])).toEqual([
+        ['1', 'Renamed'],
+        ['2', 'Two'],
+      ])
+    })
+
+    test('writes nothing for a template that is gone', async () => {
+      jest.mocked(fsPromises.writeFile).mockClear()
+
+      await configManager.updateUserLight('missing', (stored) => ({ ...stored, name: 'x' }))
+
+      expect(fsPromises.writeFile).not.toHaveBeenCalled()
     })
 
     test('should get light library (default templates)', () => {
@@ -118,7 +225,7 @@ describe('ConfigurationManager', () => {
     const bootWithLegacyRgbw = (): ConfigurationManager => {
       ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
         if (path.includes('prefs.json')) {
-          return JSON.stringify({ effectDebounce: 0, complex: true })
+          return JSON.stringify({ yargFallbackCueTimeMs: 0, motionEnabled: true })
         }
         if (path.includes('lights.json')) {
           return JSON.stringify({
@@ -135,29 +242,6 @@ describe('ConfigurationManager', () => {
             ],
           })
         }
-        if (path.includes('lightsLayout.json')) {
-          return JSON.stringify({
-            numLights: 1,
-            lightLayout: { id: 'front', label: 'Front only' },
-            strobeType: ConfigStrobeType.None,
-            frontLights: [
-              {
-                id: 'l1',
-                fixtureId: 'tpl-rgbw',
-                position: 1,
-                fixture: 'rgbw',
-                label: 'RGBW',
-                name: 'RGBW',
-                isStrobeEnabled: false,
-                group: 'front',
-                mount: 'floor',
-                channels: { masterDimmer: 11, red: 12, green: 13, blue: 14, white: 15 },
-              },
-            ],
-            backLights: [],
-            strobeLights: [],
-          })
-        }
         return '{}'
       })
       return new ConfigurationManager()
@@ -167,40 +251,7 @@ describe('ConfigurationManager', () => {
       const lights = bootWithLegacyRgbw().getUserLights()
       expect(lights[0].fixture).toBe(FixtureTypes.RGB)
       expect(lights[0].extraChannels).toEqual([{ type: 'white', channel: 5 }])
-      expect((lights[0].channels as unknown as Record<string, number>).white).toBeUndefined()
-    })
-
-    test('collapses rgbw lights in the stored lighting layout too', () => {
-      const layout = bootWithLegacyRgbw().getLightingLayout()
-      expect(layout.frontLights[0].fixture).toBe(FixtureTypes.RGB)
-      expect(layout.frontLights[0].extraChannels).toEqual([{ type: 'white', channel: 15 }])
-    })
-  })
-
-  describe('Lighting Layout', () => {
-    test('should get lighting layout', () => {
-      const layout = configManager.getLightingLayout()
-      expect(layout).toEqual({
-        numLights: 0,
-        lightLayout: { id: 'default-layout', label: 'Default Layout' },
-        strobeType: ConfigStrobeType.None,
-        frontLights: [],
-        backLights: [],
-        strobeLights: [],
-      })
-    })
-
-    test('should update lighting layout', async () => {
-      const newLayout = {
-        numLights: 4,
-        lightLayout: { id: 'front', label: 'Front only' },
-        strobeType: ConfigStrobeType.None,
-        frontLights: [],
-        backLights: [],
-        strobeLights: [],
-      }
-      await configManager.updateLightingLayout(newLayout)
-      expect(fsPromises.writeFile).toHaveBeenCalled()
+      expect(lights[0].channels).not.toHaveProperty('white')
     })
   })
 
@@ -209,13 +260,13 @@ describe('ConfigurationManager', () => {
       // Mock legacy format (no version info)
       ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
         if (path.includes('prefs.json')) {
-          return JSON.stringify({ effectDebounce: 50, complex: false })
+          return JSON.stringify({ yargFallbackCueTimeMs: 50, motionEnabled: false })
         }
         return '{}'
       })
 
       const configManager = new ConfigurationManager()
-      const value = configManager.getPreference('effectDebounce')
+      const value = configManager.getPreference('yargFallbackCueTimeMs')
       expect(value).toBe(50)
     })
 
@@ -225,14 +276,14 @@ describe('ConfigurationManager', () => {
         if (path.includes('prefs.json')) {
           return JSON.stringify({
             version: 1,
-            data: { effectDebounce: 75, complex: true },
+            data: { yargFallbackCueTimeMs: 75, motionEnabled: true },
           })
         }
         return '{}'
       })
 
       const configManager = new ConfigurationManager()
-      const value = configManager.getPreference('effectDebounce')
+      const value = configManager.getPreference('yargFallbackCueTimeMs')
       expect(value).toBe(75)
     })
 
@@ -246,34 +297,27 @@ describe('ConfigurationManager', () => {
       ;(fs.existsSync as jest.Mock).mockReturnValue(true)
       ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
         if (path.includes('prefs.json')) {
-          return JSON.stringify({ effectDebounce: 0, complex: true })
+          return JSON.stringify({ yargFallbackCueTimeMs: 0, motionEnabled: true })
         } else if (path.includes('lights.json')) {
           return JSON.stringify({ lights: [] })
-        } else if (path.includes('lightsLayout.json')) {
-          return JSON.stringify({
-            numLights: 0,
-            lightLayout: { id: 'default-layout', label: 'Default Layout' },
-            strobeType: ConfigStrobeType.None,
-            frontLights: [],
-            backLights: [],
-            strobeLights: [],
-          })
         }
         return '{}'
       })
 
       const testConfigManager = new ConfigurationManager()
-      await testConfigManager.setPreference('effectDebounce', 100)
+      await testConfigManager.setPreference('yargFallbackCueTimeMs', 100)
 
       // Verify the saved data includes version information (writeFile is called with temp path and content)
-      const writeCalls = (fsPromises.writeFile as jest.Mock).mock.calls
+      const writeCalls = (fsPromises.writeFile as jest.Mock).mock.calls.filter((c) =>
+        String(c[0]).includes('prefs.json'),
+      )
       expect(writeCalls.length).toBeGreaterThanOrEqual(1)
       const lastWriteCall = writeCalls[writeCalls.length - 1]
       const content = lastWriteCall[1]
       const savedData = JSON.parse(content)
-      expect(savedData).toHaveProperty('version', 6)
+      expect(savedData).toHaveProperty('version', 14)
       expect(savedData).toHaveProperty('data')
-      expect(savedData.data).toHaveProperty('effectDebounce', 100)
+      expect(savedData.data).toHaveProperty('yargFallbackCueTimeMs', 100)
     })
   })
 
@@ -285,16 +329,6 @@ describe('ConfigurationManager', () => {
         }
         if (path.includes('lights.json')) {
           return JSON.stringify({ lights: [] })
-        }
-        if (path.includes('lightsLayout.json')) {
-          return JSON.stringify({
-            numLights: 0,
-            lightLayout: { id: 'default-layout', label: 'Default Layout' },
-            strobeType: ConfigStrobeType.None,
-            frontLights: [],
-            backLights: [],
-            strobeLights: [],
-          })
         }
         if (path.includes('dmxRigs.json')) {
           return JSON.stringify({ version: 1, data: { rigs: [] } })
@@ -317,20 +351,10 @@ describe('ConfigurationManager', () => {
     it('renames an unreadable prefs file, uses defaults, and reports recovery', () => {
       ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
         if (path.includes('prefs.json')) {
-          throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
+          throw Object.assign(new Error('EIO: i/o error'), { code: 'EIO' })
         }
         if (path.includes('lights.json')) {
           return JSON.stringify({ lights: [] })
-        }
-        if (path.includes('lightsLayout.json')) {
-          return JSON.stringify({
-            numLights: 0,
-            lightLayout: { id: 'default-layout', label: 'Default Layout' },
-            strobeType: ConfigStrobeType.None,
-            frontLights: [],
-            backLights: [],
-            strobeLights: [],
-          })
         }
         if (path.includes('dmxRigs.json')) {
           return JSON.stringify({ version: 1, data: { rigs: [] } })
@@ -350,23 +374,13 @@ describe('ConfigurationManager', () => {
       expect(reported.some((r) => r.fileName === 'prefs.json' && r.reason === 'read')).toBe(true)
     })
 
-    it('does not write default prefs to disk if preserving the corrupt file by rename fails', () => {
+    it('keeps the corrupt prefs file and writes no defaults when the move aside fails', async () => {
       ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
         if (path.includes('prefs.json')) {
           return '{ "broken": true'
         }
         if (path.includes('lights.json')) {
           return JSON.stringify({ lights: [] })
-        }
-        if (path.includes('lightsLayout.json')) {
-          return JSON.stringify({
-            numLights: 0,
-            lightLayout: { id: 'default-layout', label: 'Default Layout' },
-            strobeType: ConfigStrobeType.None,
-            frontLights: [],
-            backLights: [],
-            strobeLights: [],
-          })
         }
         if (path.includes('dmxRigs.json')) {
           return JSON.stringify({ version: 1, data: { rigs: [] } })
@@ -380,10 +394,15 @@ describe('ConfigurationManager', () => {
       })
       ;(fsPromises.writeFile as jest.Mock).mockClear()
       new ConfigurationManager()
-      const prefsWrites = (fsPromises.writeFile as jest.Mock).mock.calls.filter((c) =>
-        String(c[0]).toLowerCase().includes('prefs'),
-      )
-      expect(prefsWrites).toHaveLength(0)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const writesTo = (name: string): unknown[][] =>
+        (fsPromises.writeFile as jest.Mock).mock.calls.filter((c) =>
+          String(c[0]).includes(`.${name}.tmp.`),
+        )
+      // The unversioned lights file's upgrade save queues at load too, so its write shows the queue
+      // has run.
+      expect(writesTo('lights.json')).toHaveLength(1)
+      expect(writesTo('prefs.json')).toHaveLength(0)
     })
 
     it('renames a valid JSON file that fails schema validation, uses defaults, and reports recovery', () => {
@@ -392,20 +411,10 @@ describe('ConfigurationManager', () => {
           return JSON.stringify({ version: 1, data: { rigs: 1 } })
         }
         if (path.includes('prefs.json')) {
-          return JSON.stringify({ effectDebounce: 0, complex: true })
+          return JSON.stringify({ yargFallbackCueTimeMs: 0, motionEnabled: true })
         }
         if (path.includes('lights.json')) {
           return JSON.stringify({ lights: [] })
-        }
-        if (path.includes('lightsLayout.json')) {
-          return JSON.stringify({
-            numLights: 0,
-            lightLayout: { id: 'default-layout', label: 'Default Layout' },
-            strobeType: ConfigStrobeType.None,
-            frontLights: [],
-            backLights: [],
-            strobeLights: [],
-          })
         }
         return '{}'
       })
@@ -424,13 +433,13 @@ describe('ConfigurationManager', () => {
   })
 
   describe('Rig sync against fixture templates', () => {
-    it('aligns stale rig snapshots to current templates on getDmxRigs() and persists the result', async () => {
+    it('aligns stale rig snapshots to current templates at load and persists the result', async () => {
       // The user's saved rig was created before Strobe Channel? was enabled on the template, so
       // its frontLights[0].channels record is missing strobeChannel and there is no strobeValues.
-      // The current template (lights.json) has both — getDmxRigs() should reconcile.
+      // The current template (lights.json) has both, and the load derives the channel.
       ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
         if (path.includes('prefs.json')) {
-          return JSON.stringify({ effectDebounce: 0 })
+          return JSON.stringify({ yargFallbackCueTimeMs: 0 })
         }
         if (path.includes('lights.json')) {
           return JSON.stringify({
@@ -451,19 +460,9 @@ describe('ConfigurationManager', () => {
             },
           })
         }
-        if (path.includes('lightsLayout.json')) {
-          return JSON.stringify({
-            numLights: 0,
-            lightLayout: { id: 'default-layout', label: 'Default Layout' },
-            strobeType: ConfigStrobeType.None,
-            frontLights: [],
-            backLights: [],
-            strobeLights: [],
-          })
-        }
         if (path.includes('dmxRigs.json')) {
           return JSON.stringify({
-            version: 3,
+            version: 1,
             data: {
               schemaVersion: 3,
               rigs: [
@@ -509,27 +508,26 @@ describe('ConfigurationManager', () => {
       const rigs = cm.getDmxRigs()
       const synced = rigs[0]!.config.frontLights[0]!
       // strobe channel filled from template offset (5 - 1 = 4, applied to master 11 → 15)
-      expect((synced.channels as unknown as Record<string, number>).strobeChannel).toBe(15)
-      // strobeValues materialised from the template
-      expect(synced.strobeValues).toEqual({ slow: 10, medium: 100, fast: 200, fastest: 250 })
+      expect(synced.channels).toHaveProperty('strobeChannel', 15)
+      expect(synced).not.toHaveProperty('strobeValues')
       // rig-owned fields preserved
       expect(synced.id).toBe('l-1')
       expect(synced.isStrobeEnabled).toBe(true)
       expect(synced.mount).toBe('floor')
       // change was persisted back to disk
+      await new Promise((resolve) => setImmediate(resolve))
       const rigsWrites = (fsPromises.writeFile as jest.Mock).mock.calls.filter((c) =>
         String(c[0]).includes('dmxRigs.json'),
       )
       expect(rigsWrites.length).toBeGreaterThan(0)
     })
 
-    it('coalesces identical heal-writes across a getDmxRigs() read storm', async () => {
-      // Same stale-rig setup: the saved rig is missing strobeChannel/strobeValues, so getDmxRigs()
-      // heals it. getActiveRigs/getDmxRig call getDmxRigs() in bursts, so a single read storm must
-      // persist the heal only once, not once per call.
+    it('writes nothing when the rigs are read', async () => {
+      // Same stale-rig setup: the saved rig is missing strobeChannel, which the load
+      // heals. getActiveRigs/getDmxRig call getDmxRigs() in bursts, and none of them writes.
       ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
         if (path.includes('prefs.json')) {
-          return JSON.stringify({ effectDebounce: 0 })
+          return JSON.stringify({ yargFallbackCueTimeMs: 0 })
         }
         if (path.includes('lights.json')) {
           return JSON.stringify({
@@ -552,7 +550,7 @@ describe('ConfigurationManager', () => {
         }
         if (path.includes('dmxRigs.json')) {
           return JSON.stringify({
-            version: 3,
+            version: 1,
             data: {
               schemaVersion: 3,
               rigs: [
@@ -591,6 +589,7 @@ describe('ConfigurationManager', () => {
       })
 
       const cm = new ConfigurationManager()
+      await new Promise((resolve) => setImmediate(resolve))
       ;(fsPromises.writeFile as jest.Mock).mockClear()
 
       cm.getDmxRigs()
@@ -598,13 +597,17 @@ describe('ConfigurationManager', () => {
       cm.getActiveRigs()
       cm.getDmxRig('rig-1')
 
-      // Saves are serialized onto a promise chain, so the heal-write lands a microtask later.
+      // Saves are serialized onto a promise chain, so any write lands a macrotask later.
       await new Promise((resolve) => setImmediate(resolve))
 
       const rigsWrites = (fsPromises.writeFile as jest.Mock).mock.calls.filter((c) =>
         String(c[0]).includes('dmxRigs.json'),
       )
-      expect(rigsWrites.length).toBe(1)
+      expect(rigsWrites).toEqual([])
+      expect(cm.getDmxRigs()[0]!.config.frontLights[0]!.channels).toHaveProperty(
+        'strobeChannel',
+        15,
+      )
     })
 
     it('syncRigsWithUserLights returns false when nothing changed', async () => {
@@ -629,22 +632,12 @@ describe('ConfigurationManager', () => {
         }
         if (path.includes('dmxRigs.json')) {
           return JSON.stringify({
-            version: 3,
+            version: 1,
             data: { schemaVersion: 3, rigs: [] },
           })
         }
-        if (path.includes('lightsLayout.json')) {
-          return JSON.stringify({
-            numLights: 0,
-            lightLayout: { id: 'default-layout', label: 'Default Layout' },
-            strobeType: ConfigStrobeType.None,
-            frontLights: [],
-            backLights: [],
-            strobeLights: [],
-          })
-        }
         if (path.includes('prefs.json')) {
-          return JSON.stringify({ effectDebounce: 0 })
+          return JSON.stringify({ yargFallbackCueTimeMs: 0 })
         }
         return '{}'
       })
@@ -652,5 +645,57 @@ describe('ConfigurationManager', () => {
       const changed = await cm.syncRigsWithUserLights()
       expect(changed).toBe(false)
     })
+  })
+
+  describe('overlapping preference writers', () => {
+    test('two audio writers both survive', async () => {
+      await Promise.all([
+        configManager.updateAudioConfig({ sensitivity: 3 }),
+        configManager.updateAudioConfig({ noiseFloor: 40 }),
+      ])
+
+      const stored = configManager.getPreference('audioConfig')
+      expect(stored?.sensitivity).toBe(3)
+      expect(stored?.noiseFloor).toBe(40)
+    })
+
+    test('two game mode writers both survive', async () => {
+      await Promise.all([
+        configManager.updateAudioGameModeConfig({ enabled: true }),
+        configManager.updateAudioGameModeConfig({ cueDurationMax: 42 }),
+      ])
+
+      const stored = configManager.getAudioGameModeConfig()
+      expect(stored.enabled).toBe(true)
+      expect(stored.cueDurationMax).toBe(42)
+    })
+
+    test('a hold time written beside a domain change keeps both', async () => {
+      await Promise.all([
+        configManager.setMotionCueMinimumHoldMs('yargMotion', 7000),
+        configManager.updateCueDomain('yargMotion', { probabilityPercent: 25 }),
+      ])
+
+      const domains = configManager.getAllPreferences().cueDomains
+      expect(domains.yargMotion.minimumHoldMs).toBe(7000)
+      expect(domains.yargMotion.probabilityPercent).toBe(25)
+    })
+
+    test.each(['yargMotion', 'audioMotion', 'rb3Motion'] as const)(
+      'a %s hold time is stored on that domain alone',
+      async (domain) => {
+        const before = configManager.getAllPreferences().cueDomains
+
+        await configManager.setMotionCueMinimumHoldMs(domain, 7200.4)
+
+        const after = configManager.getAllPreferences().cueDomains
+        expect(after[domain].minimumHoldMs).toBe(7200)
+        for (const other of ['yargMotion', 'audioMotion', 'rb3Motion'] as const) {
+          if (other !== domain) {
+            expect(after[other].minimumHoldMs).toBe(before[other].minimumHoldMs)
+          }
+        }
+      },
+    )
   })
 })

@@ -1,11 +1,17 @@
 import { useEffect, useState, useRef } from 'react'
+import { useAtomValue } from 'jotai'
 import { CueData } from 'src/photonics-dmx/cues/types/cueTypes'
-import DmxSettingsAccordion from '@renderer/components/PhotonicsInputOutputToggles'
 import { registerIpcListener } from '@renderer/utils/ipcHelpers'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
-import { setListenCueData, getYargEnabled, getRb3Enabled } from '../ipcApi'
+import { setListenCueData } from '../ipcApi'
+import { rb3eListenerEnabledAtom, yargListenerEnabledAtom } from '../atoms'
 import { createLogger } from '../../../shared/logger'
 const log = createLogger('NetworkDebug')
+
+/** One entry of a cue data array as text, an object entry such as a player's star power as JSON. */
+function debugValue(entry: unknown): string {
+  return typeof entry === 'object' && entry !== null ? JSON.stringify(entry) : String(entry)
+}
 
 const NetworkDebug = () => {
   // Local state for latest cue data from IPC events.
@@ -24,9 +30,9 @@ const NetworkDebug = () => {
   // Counter for the events.
   const [handledCount, setHandledCount] = useState(0)
 
-  // Track enabled listeners for re-registration
-  const [yargEnabled, setYargEnabled] = useState(false)
-  const [rb3Enabled, setRb3Enabled] = useState(false)
+  // Which listeners run, kept current for the window by useListenerEnabledSync
+  const yargEnabled = useAtomValue(yargListenerEnabledAtom)
+  const rb3Enabled = useAtomValue(rb3eListenerEnabledAtom)
 
   useEffect(() => {
     // Reset counter on mount.
@@ -73,36 +79,12 @@ const NetworkDebug = () => {
     }
   }, [])
 
-  // Monitor enabled listeners and re-register when they change
+  // A listener that starts while the page is open asks main for the cue data again
   useEffect(() => {
-    const checkEnabledState = async () => {
-      try {
-        const yargState = await getYargEnabled()
-        const rb3State = await getRb3Enabled()
-
-        const yargWasEnabled = yargEnabled
-        const rb3WasEnabled = rb3Enabled
-
-        setYargEnabled(yargState)
-        setRb3Enabled(rb3State)
-
-        // If listeners were enabled while we were already mounted, re-register
-        if ((yargState && !yargWasEnabled) || (rb3State && !rb3WasEnabled)) {
-          log.info('Listener state changed, re-registering cue data listeners')
-          setListenCueData(true)
-        }
-      } catch (error) {
-        log.error('Error checking listener state:', error)
-      }
+    if (yargEnabled || rb3Enabled) {
+      log.info('Listener state changed, re-registering cue data listeners')
+      setListenCueData(true)
     }
-
-    // Check initial state
-    checkEnabledState()
-
-    // Set up interval to check for changes
-    const interval = setInterval(checkEnabledState, 1000)
-
-    return () => clearInterval(interval)
   }, [yargEnabled, rb3Enabled])
 
   const renderCueData = (data: CueData) => {
@@ -119,7 +101,9 @@ const NetworkDebug = () => {
           // Handle different value types for better display
           let displayValue: string
           if (Array.isArray(value)) {
-            displayValue = value.join(', ')
+            displayValue = value.map(debugValue).join(', ')
+          } else if (typeof value === 'object' && value !== null) {
+            displayValue = JSON.stringify(value)
           } else if (typeof value === 'boolean') {
             // Format boolean values with better styling
             displayValue = value ? 'true' : 'false'
@@ -182,19 +166,15 @@ const NetworkDebug = () => {
     <div className="p-6">
       <h1 className="text-2xl font-bold mb-4 text-gray-800 dark:text-gray-200">Network Status</h1>
 
-      <DmxSettingsAccordion startOpen={false} />
-
-      <hr className="mt-8 mb-8 border-gray-200 dark:border-gray-600" />
-
       <h2 className="text-lg font-bold mb-4 text-gray-800 dark:text-gray-200">
         Network Lighting Cue Data
       </h2>
       <p className="mb-8 text-sm text-gray-600 dark:text-gray-400">
         This window will display the raw light data sent over the network by YARG/RB3E. Enable
-        either YARG or RB3E above and start a song in the game. You should see the network data
-        appear below. If nothing happens, verify your network connections, and ensure that all
-        elements are on the same network / subnet. Payloads are different between YARG and RB3E,
-        some fields only apply to one or the other.
+        either YARG or RB3E in the bar along the bottom of the window and start a song in the game.
+        You should see the network data appear below. If nothing happens, verify your network
+        connections, and ensure that all elements are on the same network / subnet. Payloads are
+        different between YARG and RB3E, some fields only apply to one or the other.
       </p>
       <div
         style={{

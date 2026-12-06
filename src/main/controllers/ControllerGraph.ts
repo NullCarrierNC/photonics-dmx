@@ -1,13 +1,19 @@
+import { resolveLagCompensationMs } from './lagCompensation'
 import { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
 import {
   normalizeWhiteChannelMixMode,
   normalizeVenuePostProcessingEnabled,
+  normalizeMasterDimmerPercent,
+  normalizeStrobeOutputEnabled,
+  normalizeAccessoriesOutputEnabled,
 } from '../../services/configuration/configurationDefaults'
 import { DmxLightManager } from '../../photonics-dmx/controllers/DmxLightManager'
 import { DmxPublisher } from '../../photonics-dmx/controllers/DmxPublisher'
 import { VenueFrameProcessor } from '../../photonics-dmx/controllers/VenueFrameProcessor'
+import { MasterOutputState } from '../../photonics-dmx/controllers/MasterOutputState'
+import type { AccessoryOutputState } from '../../photonics-dmx/controllers/AccessoryOutputState'
+import type { OutputFaultHold } from '../../photonics-dmx/controllers/OutputFaultHold'
 import { SenderManager } from '../../photonics-dmx/controllers/SenderManager'
-import { LightingConfiguration, ConfigStrobeType } from '../../photonics-dmx/types'
 import { CueHandler } from '../../photonics-dmx/cueHandlers/CueHandler'
 import { Clock } from '../../photonics-dmx/controllers/sequencer/Clock'
 import { ILightingController } from '../../photonics-dmx/controllers/sequencer/interfaces'
@@ -19,7 +25,9 @@ import { mainRuntimeBroadcaster } from '../utils/windowUtils'
 import { RigChain } from './RigChain'
 import { ChainFanout } from './ChainFanout'
 import { buildDomainChainHandlers, readMotionPrefs } from './cueRuntimeDomains'
+import { buildNoRigChain } from './noRigChain'
 import { createLogger } from '../../shared/logger'
+import { TeardownSteps } from '../../photonics-dmx/helpers/teardownSteps'
 import { DMX_OUTPUT_REFRESH_RATE_HZ_MAX } from '../../shared/dmxOutputRefresh'
 
 const log = createLogger('ControllerGraph')
@@ -27,9 +35,17 @@ const log = createLogger('ControllerGraph')
 /** What the graph needs from its owner to build and tear down its objects. */
 export interface ControllerGraphDeps {
   getConfig(): ConfigurationManager
+  /** Which input owns the rig, so the publisher can pick the matching output delay. */
+  isRb3Enabled(): boolean
+  isYargEnabled(): boolean
+  isAudioEnabled(): boolean
   getSenderManager(): SenderManager
   chainFanout: ChainFanout
   venueFrameProcessor: VenueFrameProcessor
+  masterOutput: MasterOutputState
+  accessoryOutput?: AccessoryOutputState
+  /** Holds every output dark after a fault, read by each publisher the graph builds. */
+  faultHold: OutputFaultHold
 }
 
 /**
@@ -65,6 +81,8 @@ export class ControllerGraph {
   private rb3CueHandler: CueHandler | null = null
   private nodeCueLoader: NodeCueLoader | null = null
   private effectLoader: EffectLoader | null = null
+  /** Whether a build has seeded the master output from preferences. */
+  private masterOutputSeeded = false
 
   constructor(private readonly deps: ControllerGraphDeps) {}
 
@@ -129,6 +147,7 @@ export class ControllerGraph {
    * never drives a fresh sequencer.
    */
   public buildChains(): void {
+    this.disposePreviousBuild()
     const config = this.deps.getConfig()
     const activeRigs = config.getActiveRigs()
 
@@ -137,22 +156,7 @@ export class ControllerGraph {
 
     if (activeRigs.length === 0) {
       log.warn('No active DMX rigs found. DMX output will be disabled.')
-      const emptyConfig: LightingConfiguration = {
-        numLights: 0,
-        lightLayout: { id: 'default-layout', label: 'Default Layout' },
-        strobeType: ConfigStrobeType.None,
-        frontLights: [],
-        backLights: [],
-        strobeLights: [],
-      }
-      this.rigChains = [
-        new RigChain({
-          rigId: 'empty',
-          config: emptyConfig,
-          clock: this.clock,
-          isPrimary: true,
-        }),
-      ]
+      this.rigChains = [buildNoRigChain(this.clock, this.deps.chainFanout.outputPacing)]
     } else {
       log.info(`Initializing ${activeRigs.length} active DMX rig(s)`)
       // One chain per active rig. The first chain is marked primary so its handlers own
@@ -166,6 +170,7 @@ export class ControllerGraph {
             clock: this.clock!,
             isPrimary: index === 0,
             mirror: { horiz: rig.mirrorHoriz, vert: rig.mirrorVert },
+            outputPacing: this.deps.chainFanout.outputPacing,
           }),
       )
     }
@@ -186,16 +191,52 @@ export class ControllerGraph {
     // pref is absent so the governor never throttles a sender below what it could output.
     const globalDmxRateHz =
       config.getPreference('globalDmxPublishingRateHz') ?? DMX_OUTPUT_REFRESH_RATE_HZ_MAX
-    this.dmxPublisher = new DmxPublisher(this.deps.getSenderManager(), null, undefined, {
+    const { strobeState, outputPacing } = this.deps.chainFanout
+    this.dmxPublisher = new DmxPublisher(this.deps.getSenderManager(), null, strobeState, {
       outputRateHz: globalDmxRateHz,
       whiteChannelMixMode: normalizeWhiteChannelMixMode(
         config.getPreference('whiteChannelMixMode'),
       ),
       frameProcessor: this.deps.venueFrameProcessor,
+      masterOutput: this.deps.masterOutput,
+      accessoryOutput: this.deps.accessoryOutput,
+      faultHold: this.deps.faultHold,
+      // Read per frame, so both values and a change of input apply without a restart.
+      getLagCompensationMs: () =>
+        resolveLagCompensationMs(
+          {
+            isRb3Enabled: () => this.deps.isRb3Enabled(),
+            isYargEnabled: () => this.deps.isYargEnabled(),
+            isAudioEnabled: () => this.deps.isAudioEnabled(),
+          },
+          {
+            getVideoLagCompensationMs: () => config.getPreference('videoLagCompensationMs'),
+            getAudioLagCompensationMs: () => config.getPreference('audioLagCompensationMs'),
+          },
+        ),
+      getFixtureTemplate: (fixtureId) =>
+        config.getUserLights().find((template) => template.id === fixtureId),
+      outputPacing,
     })
     this.deps.venueFrameProcessor.setVenuePostProcessingEnabled(
       normalizeVenuePostProcessingEnabled(config.getPreference('venuePostProcessingEnabled')),
     )
+    // The first build seeds the persisted half of the master output controls and the accessory
+    // list. Later builds keep the live state, which can hold a change whose save failed, and
+    // blackout is session-only.
+    if (!this.masterOutputSeeded) {
+      this.deps.accessoryOutput?.setAccessories(config.getAccessories())
+      this.deps.masterOutput.setDimmerPercent(
+        normalizeMasterDimmerPercent(config.getPreference('masterDimmerPercent')),
+      )
+      this.deps.masterOutput.setStrobeOutputEnabled(
+        normalizeStrobeOutputEnabled(config.getPreference('strobeOutputEnabled')),
+      )
+      this.deps.masterOutput.setAccessoriesOutputEnabled(
+        normalizeAccessoriesOutputEnabled(config.getPreference('accessoriesOutputEnabled')),
+      )
+      this.masterOutputSeeded = true
+    }
     // Subscribe the publisher to every chain's LightStateManager. Each chain's emission
     // writes its rig's lights into the publisher's aggregated map; a coalesced flush calls
     // publishNow once per tick.
@@ -206,21 +247,6 @@ export class ControllerGraph {
     if (activeRigs.length > 0) {
       this.dmxPublisher.updateActiveRigs(activeRigs)
     }
-  }
-
-  /** Create the primary YARG cue handler bound to the primary chain's managers. */
-  public buildPrimaryYargHandler(): void {
-    if (!this.dmxLightManager || !this.effectsController) return
-
-    const config = this.deps.getConfig()
-    const yargHandler = new CueHandler(this.dmxLightManager, this.effectsController, {
-      getMotionCueMinimumHoldMs: () => readMotionPrefs(config, 'yarg').minimumHoldMs,
-      getMotionCueProbabilityPercent: () => readMotionPrefs(config, 'yarg').probabilityPercent,
-      runtimeBroadcaster: mainRuntimeBroadcaster,
-    })
-    yargHandler.setMotionEnabled(config.getPreference('motionEnabled') ?? true)
-    yargHandler.setManualMotionRef(readMotionPrefs(config, 'yarg').activeCueRef)
-    this.cueHandler = yargHandler
   }
 
   /**
@@ -241,21 +267,11 @@ export class ControllerGraph {
       getMotionCueProbabilityPercent: () => readMotionPrefs(config, domain).probabilityPercent,
       getActiveMotionCueRef: () => readMotionPrefs(config, domain).activeCueRef,
       runtimeBroadcaster: mainRuntimeBroadcaster,
+      strobeState: this.deps.chainFanout.strobeState,
+      starPowerShows: this.deps.chainFanout.starPowerShows,
+      lookHeld: this.deps.chainFanout.lookHeld,
       replaceExisting: false,
     })
-  }
-
-  /**
-   * Refresh which rigs are active for DMX output without restarting controllers.
-   * Use this when only the active-rig set changes so senders stay running.
-   */
-  public refreshActiveRigs(): void {
-    if (!this.dmxPublisher) {
-      return
-    }
-    const activeRigs = this.deps.getConfig().getActiveRigs()
-    this.dmxPublisher.updateActiveRigs(activeRigs)
-    log.info('Refreshed active rigs for DMX output:', activeRigs.length, 'rig(s)')
   }
 
   /** Apply the motion master toggle to every chain's YARG and RB3 handlers. */
@@ -325,14 +341,19 @@ export class ControllerGraph {
     }
   }
 
+  /** Clear the strobe state every chain shares, which outlives a restart along with the fanout. */
+  public resetStrobeState(): void {
+    this.deps.chainFanout.strobeState.reset()
+  }
+
   /**
    * Dispose every rig chain, tolerating per-chain failures. The shared clock is destroyed
    * separately so a chain tearing down can't take ticks away from any sibling chain.
    */
-  public async disposeChainsForShutdown(): Promise<void> {
+  public disposeChainsForShutdown(): void {
     for (const chain of this.rigChains) {
       try {
-        await chain.dispose()
+        chain.dispose()
       } catch (err) {
         log.error(`Error disposing rig chain ${chain.rigId}:`, err)
       }
@@ -344,21 +365,23 @@ export class ControllerGraph {
   }
 
   /**
-   * Dispose every rig chain for a restart. Unlike the shutdown flavour this propagates the first
-   * failure, so the restart can refuse to rebuild on top of a partially torn-down graph.
+   * Dispose every rig chain for a restart, each one even when an earlier one fails, then throw the
+   * first failure so the restart can refuse to rebuild on top of a partially torn-down graph.
    */
-  public async disposeChainsForRestart(): Promise<void> {
+  public disposeChainsForRestart(): void {
+    const steps = new TeardownSteps(log)
     for (const chain of this.rigChains) {
-      await chain.dispose()
+      steps.run(`disposing rig chain ${chain.rigId} for a restart`, () => chain.dispose())
     }
     this.rigChains = []
+    steps.rethrowFirst()
   }
 
   /** Shut down the publisher, tolerating failure. Used by the shutdown path. */
-  public async shutdownPublisherSafe(): Promise<void> {
+  public shutdownPublisherSafe(): void {
     if (this.dmxPublisher) {
       try {
-        await this.dmxPublisher.shutdown()
+        this.dmxPublisher.shutdown()
         log.info('ControllerManager shutdown: DMX publisher stopped')
       } catch (err) {
         log.error('Error shutting down DMX publisher:', err)
@@ -367,9 +390,9 @@ export class ControllerGraph {
   }
 
   /** Shut down the publisher, propagating failure. Used by the restart path. */
-  public async shutdownPublisher(): Promise<void> {
+  public shutdownPublisher(): void {
     if (this.dmxPublisher) {
-      await this.dmxPublisher.shutdown()
+      this.dmxPublisher.shutdown()
     }
   }
 
@@ -383,6 +406,19 @@ export class ControllerGraph {
       }
       this.clock = null
     }
+  }
+
+  /**
+   * Tear down whatever an earlier build left standing, so a retry after a failed start drives one
+   * clock, one set of chains and one publisher. A restart has already torn these down, so for it
+   * and for a first build this does nothing.
+   */
+  private disposePreviousBuild(): void {
+    if (!this.clock && this.rigChains.length === 0 && !this.dmxPublisher) return
+    this.disposeChainsForShutdown()
+    this.shutdownPublisherSafe()
+    this.destroyClock()
+    this.clearBuildRefs()
   }
 
   /** Null the per-build shorthand refs after the chains they point into are gone. */

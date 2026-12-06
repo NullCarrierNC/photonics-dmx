@@ -1,13 +1,16 @@
 import { describe, expect, it } from '@jest/globals'
 import { ConfigStrobeType, FixtureTypes } from '../types'
-import type { DmxLight, LightingConfiguration } from '../types'
+import type { DmxLight, LightingConfiguration, RgbLight, StrobeLight } from '../types'
 import {
-  configHasStrobeChannelLights,
   getStrobeChannelLightsInConfig,
+  hasHardwareStrobeChannel,
   isRgbFamilyWithStrobeChannel,
 } from './strobeChannelRigInspection'
+import { strobeChannelChops } from '../controllers/fixtureChannelWriter'
+import { DmxLightManager } from '../controllers/DmxLightManager'
+import { customLight } from '../tests/helpers/testFixtures'
 
-function makeRgbLight(overrides: Partial<DmxLight> = {}): DmxLight {
+function makeRgbLight(overrides: Partial<RgbLight> = {}): RgbLight {
   return {
     id: 'l-1',
     fixtureId: 't-1',
@@ -18,23 +21,24 @@ function makeRgbLight(overrides: Partial<DmxLight> = {}): DmxLight {
     isStrobeEnabled: false,
     channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 },
     ...overrides,
-  } as DmxLight
+  }
 }
 
-function makeRgbWithStrobeChannel(overrides: Partial<DmxLight> = {}): DmxLight {
+function makeRgbWithStrobeChannel(overrides: Partial<RgbLight> = {}): DmxLight {
   return makeRgbLight({
+    isStrobeEnabled: true,
     channels: {
       masterDimmer: 1,
       red: 2,
       green: 3,
       blue: 4,
       strobeChannel: 5,
-    } as DmxLight['channels'],
+    },
     ...overrides,
   })
 }
 
-function makeDedicatedStrobe(overrides: Partial<DmxLight> = {}): DmxLight {
+function makeDedicatedStrobe(overrides: Partial<StrobeLight> = {}): StrobeLight {
   return {
     id: 's-1',
     fixtureId: 't-strobe',
@@ -43,16 +47,16 @@ function makeDedicatedStrobe(overrides: Partial<DmxLight> = {}): DmxLight {
     label: 'Strobe',
     name: 'Strobe',
     isStrobeEnabled: true,
-    channels: { masterDimmer: 10, strobeChannel: 11 } as DmxLight['channels'],
+    channels: { masterDimmer: 10, strobeChannel: 11 },
     ...overrides,
-  } as DmxLight
+  }
 }
 
 function makeConfig(overrides: Partial<LightingConfiguration> = {}): LightingConfiguration {
   return {
     numLights: 0,
     lightLayout: { id: 'two-rows', label: 'Two Rows (one in front of the other)' },
-    strobeType: ConfigStrobeType.None,
+    strobeType: ConfigStrobeType.AllCapable,
     frontLights: [],
     backLights: [],
     strobeLights: [],
@@ -74,7 +78,45 @@ describe('isRgbFamilyWithStrobeChannel', () => {
   })
 })
 
+describe('hasHardwareStrobeChannel', () => {
+  it('is true for an RGB light whose strobe channel has an address', () => {
+    expect(hasHardwareStrobeChannel(makeRgbWithStrobeChannel())).toBe(true)
+  })
+
+  it.each([
+    ['unassigned', 0],
+    ['past the universe', 513],
+    ['fractional', 5.5],
+  ])('is false for an RGB light whose strobe channel is %s', (_label, strobeChannel) => {
+    const light = makeRgbLight({
+      channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel },
+    })
+
+    expect(isRgbFamilyWithStrobeChannel(light)).toBe(true)
+    expect(hasHardwareStrobeChannel(light)).toBe(false)
+  })
+
+  it('is false for a plain RGB light and for a dedicated STROBE fixture', () => {
+    expect(hasHardwareStrobeChannel(makeRgbLight())).toBe(false)
+    expect(hasHardwareStrobeChannel(makeDedicatedStrobe())).toBe(false)
+  })
+})
+
 describe('getStrobeChannelLightsInConfig', () => {
+  it('leaves out a light whose strobe channel has no address', () => {
+    const config = makeConfig({
+      frontLights: [
+        makeRgbWithStrobeChannel({ id: 'f1' }),
+        makeRgbLight({
+          id: 'f2',
+          channels: { masterDimmer: 6, red: 7, green: 8, blue: 9, strobeChannel: 0 },
+        }),
+      ],
+    })
+
+    expect(getStrobeChannelLightsInConfig(config).map((l) => l.id)).toEqual(['f1'])
+  })
+
   it('returns matching lights from frontLights and backLights', () => {
     const config = makeConfig({
       frontLights: [makeRgbWithStrobeChannel({ id: 'f1' })],
@@ -92,44 +134,57 @@ describe('getStrobeChannelLightsInConfig', () => {
     expect(getStrobeChannelLightsInConfig(config)).toEqual([])
   })
 
-  it('includes Dedicated-mode strobeLights when they happen to be RGB+S (rare but valid)', () => {
-    const config = makeConfig({
-      strobeType: ConfigStrobeType.Dedicated,
-      strobeLights: [makeRgbWithStrobeChannel({ id: 's1' })],
-    })
-    expect(getStrobeChannelLightsInConfig(config).map((l) => l.id)).toEqual(['s1'])
+  it('counts a light Strobe Enabled Lights lists in two groups once', () => {
+    const front = makeRgbWithStrobeChannel({ id: 'f1' })
+    const config = makeConfig({ frontLights: [front], strobeLights: [front] })
+    expect(getStrobeChannelLightsInConfig(config).map((l) => l.id)).toEqual(['f1'])
   })
 
-  it('does not include strobeLights when strobeType is AllCapable (those rows are snapshots)', () => {
-    const config = makeConfig({
-      strobeType: ConfigStrobeType.AllCapable,
-      frontLights: [makeRgbWithStrobeChannel({ id: 'f1' })],
-      strobeLights: [makeRgbWithStrobeChannel({ id: 'f1-snapshot' })],
-    })
-    // Only the canonical front-row entry is counted; the strobeLights snapshot is ignored.
-    expect(getStrobeChannelLightsInConfig(config).map((l) => l.id)).toEqual(['f1'])
+  it('names exactly the lights whose strobe channel the writer chops, by strobe mode', () => {
+    const lights = [
+      makeRgbWithStrobeChannel({ id: 'marked' }),
+      makeRgbWithStrobeChannel({ id: 'unmarked', isStrobeEnabled: false }),
+      makeRgbLight({ id: 'no-channel', isStrobeEnabled: true }),
+    ]
+    const strobeRow = [
+      makeRgbWithStrobeChannel({ id: 'row-marked' }),
+      makeRgbWithStrobeChannel({ id: 'row-unmarked', isStrobeEnabled: false }),
+      makeDedicatedStrobe(),
+    ]
+    const named: Record<ConfigStrobeType, string[]> = {
+      [ConfigStrobeType.None]: [],
+      [ConfigStrobeType.Dedicated]: ['row-marked', 'row-unmarked'],
+      [ConfigStrobeType.AllCapable]: ['marked', 'row-marked'],
+    }
+    for (const strobeType of Object.values(ConfigStrobeType)) {
+      const config = makeConfig({ strobeType, frontLights: lights, strobeLights: strobeRow })
+      const group = new DmxLightManager(config).getStrobeLightIds()
+      const chopping = [...config.frontLights, ...config.strobeLights]
+        .filter((light) => strobeChannelChops(light, group.has(light.id), 'fast'))
+        .map((light) => light.id)
+      expect(getStrobeChannelLightsInConfig(config).map((l) => l.id)).toEqual(chopping)
+      expect(chopping).toEqual(named[strobeType])
+    }
   })
 })
 
-describe('configHasStrobeChannelLights', () => {
-  it('is false for an empty rig', () => {
-    expect(configHasStrobeChannelLights(makeConfig())).toBe(false)
+describe('a custom light with a strobe speed channel', () => {
+  const withStrobe = (channel: number): DmxLight =>
+    customLight({
+      extraChannels: [
+        { type: 'red', channel: 1 },
+        { type: 'strobe', channel },
+      ],
+    })
+
+  it('owns strobe speeds, with or without a channel number', () => {
+    expect(isRgbFamilyWithStrobeChannel(withStrobe(2))).toBe(true)
+    expect(isRgbFamilyWithStrobeChannel(withStrobe(0))).toBe(true)
+    expect(isRgbFamilyWithStrobeChannel(customLight())).toBe(false)
   })
 
-  it('is true when at least one RGB+S light is present', () => {
-    expect(
-      configHasStrobeChannelLights(makeConfig({ frontLights: [makeRgbWithStrobeChannel()] })),
-    ).toBe(true)
-  })
-
-  it('is false when only dedicated STROBE fixtures exist', () => {
-    expect(
-      configHasStrobeChannelLights(
-        makeConfig({
-          strobeType: ConfigStrobeType.Dedicated,
-          strobeLights: [makeDedicatedStrobe()],
-        }),
-      ),
-    ).toBe(false)
+  it('has a hardware strobe once the channel has an address', () => {
+    expect(hasHardwareStrobeChannel(withStrobe(2))).toBe(true)
+    expect(hasHardwareStrobeChannel(withStrobe(0))).toBe(false)
   })
 })

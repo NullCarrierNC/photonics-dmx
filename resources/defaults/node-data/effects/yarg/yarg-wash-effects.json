@@ -1,0 +1,908 @@
+{
+  "version": 2,
+  "cueVersion": 6,
+  "mode": "yarg",
+  "group": {
+    "id": "yarg-wash-effects",
+    "name": "Wash Effects",
+    "description": "Three helpers for the Wash cues. A colour pop for hits, a dip for the kick pedal, beat and measure swells, and a hold for the singer."
+  },
+  "effects": [
+    {
+      "id": "effect-wash-pop",
+      "mode": "yarg",
+      "name": "Wash Pop",
+      "description": "Fades a colour in over the lights at a set strength, holds it, then fades it out.",
+      "parameters": [],
+      "variables": [
+        {
+          "name": "lights",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "description": "Target lights",
+          "isParameter": true
+        },
+        {
+          "name": "layer",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 21,
+          "description": "DMX layer",
+          "isParameter": true
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "scope": "cue",
+          "initialValue": "white",
+          "description": "Colour name",
+          "isParameter": true
+        },
+        {
+          "name": "brightness",
+          "type": "string",
+          "scope": "cue",
+          "initialValue": "high",
+          "description": "Brightness level",
+          "isParameter": true
+        },
+        {
+          "name": "blendMode",
+          "type": "string",
+          "scope": "cue",
+          "initialValue": "mix",
+          "description": "Blend mode",
+          "isParameter": true
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 1,
+          "description": "Opacity at the peak, 0 to 1",
+          "isParameter": true
+        },
+        {
+          "name": "durationIn",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 40,
+          "description": "Fade-in duration (ms)",
+          "isParameter": true
+        },
+        {
+          "name": "holdTime",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 80,
+          "description": "Hold at the peak (ms)",
+          "isParameter": true
+        },
+        {
+          "name": "durationOut",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 120,
+          "description": "Fade-out duration (ms)",
+          "isParameter": true
+        },
+        {
+          "name": "endWait",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "description": "Rest after the fade-out before the pop can fire again (ms)",
+          "isParameter": true
+        }
+      ],
+      "nodes": {
+        "events": [],
+        "actions": [
+          {
+            "id": "pop-in",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "variable",
+                "name": "color"
+              },
+              "brightness": {
+                "source": "variable",
+                "name": "brightness"
+              },
+              "blendMode": {
+                "source": "variable",
+                "name": "blendMode"
+              },
+              "opacity": {
+                "source": "variable",
+                "name": "opacity"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "variable",
+                "name": "durationIn"
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "holdTime"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          },
+          {
+            "id": "pop-out",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "variable",
+                "name": "color"
+              },
+              "brightness": {
+                "source": "variable",
+                "name": "brightness"
+              },
+              "blendMode": {
+                "source": "variable",
+                "name": "blendMode"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "variable",
+                "name": "durationOut"
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "endWait"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          }
+        ],
+        "logic": [],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectListeners": [
+          {
+            "id": "pop-listener",
+            "type": "effect-listener",
+            "label": "Wash Pop Entry",
+            "outputs": []
+          }
+        ],
+        "notes": [
+          {
+            "id": "pop-note-1",
+            "type": "notes",
+            "label": "Notes",
+            "title": "Rest",
+            "style": "notes",
+            "note": "The rest after the fade-out keeps the pop busy. A hit during it is skipped unless the cue lets it interrupt."
+          }
+        ]
+      },
+      "connections": [
+        {
+          "from": "pop-listener",
+          "to": "pop-in"
+        },
+        {
+          "from": "pop-in",
+          "to": "pop-out"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "pop-listener": {
+            "x": 20.606286220252514,
+            "y": 2.308782601263374
+          },
+          "pop-in": {
+            "x": 2.3071422055363655,
+            "y": 83.46841645706445
+          },
+          "pop-out": {
+            "x": 0.05860859155654907,
+            "y": 222.4902668390423
+          },
+          "pop-note-1": {
+            "x": 20.606286220252514,
+            "y": -157.69121739873663
+          }
+        },
+        "viewport": {
+          "x": 592.2506644455716,
+          "y": 175.70035645988537,
+          "zoom": 0.75
+        }
+      }
+    },
+    {
+      "id": "effect-wash-dip",
+      "mode": "yarg",
+      "name": "Wash Dip",
+      "description": "Keeps the lights a little dim, and each hit clears it so they pop in their own colour before settling back.",
+      "parameters": [],
+      "variables": [
+        {
+          "name": "lights",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "description": "Target lights",
+          "isParameter": true
+        },
+        {
+          "name": "layer",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 5,
+          "description": "DMX layer",
+          "isParameter": true
+        },
+        {
+          "name": "depth",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0.2,
+          "description": "Opacity of the black the layer settles to, 0 to 1",
+          "isParameter": true
+        },
+        {
+          "name": "lift",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "description": "Opacity of the black at the moment of the hit, 0 to 1",
+          "isParameter": true
+        },
+        {
+          "name": "snapMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 10,
+          "description": "Time to reach the lift (ms)",
+          "isParameter": true
+        },
+        {
+          "name": "holdMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 40,
+          "description": "Time held at the lift (ms)",
+          "isParameter": true
+        },
+        {
+          "name": "fallMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 100,
+          "description": "Time to settle back to the depth (ms)",
+          "isParameter": true
+        }
+      ],
+      "nodes": {
+        "events": [],
+        "actions": [
+          {
+            "id": "dip-lift",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "black"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "mix"
+              },
+              "opacity": {
+                "source": "variable",
+                "name": "lift"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "variable",
+                "name": "snapMs"
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "holdMs"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          },
+          {
+            "id": "dip-settle",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "black"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "mix"
+              },
+              "opacity": {
+                "source": "variable",
+                "name": "depth"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "variable",
+                "name": "fallMs"
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 3600000
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          }
+        ],
+        "logic": [],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectListeners": [
+          {
+            "id": "dip-listener",
+            "type": "effect-listener",
+            "label": "Wash Dip Entry",
+            "outputs": []
+          }
+        ],
+        "notes": [
+          {
+            "id": "dip-note-1",
+            "type": "notes",
+            "label": "Notes",
+            "title": "Resting level",
+            "style": "notes",
+            "note": "The black stays at depth until the effect is raised again. Raise it with lift equal to depth to just set how dim the lights rest."
+          }
+        ]
+      },
+      "connections": [
+        {
+          "from": "dip-listener",
+          "to": "dip-lift"
+        },
+        {
+          "from": "dip-lift",
+          "to": "dip-settle"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "dip-listener": {
+            "x": 6.456929469481111,
+            "y": -2.8968935259617865
+          },
+          "dip-lift": {
+            "x": 6.060876790434122,
+            "y": 86.23757775546983
+          },
+          "dip-settle": {
+            "x": 10.738699927926064,
+            "y": 223.56988922832534
+          },
+          "dip-note-1": {
+            "x": 6.456929469481111,
+            "y": -162.8968935259618
+          }
+        },
+        "viewport": {
+          "x": 593.7001587306149,
+          "y": 177.24762661161367,
+          "zoom": 0.75
+        }
+      }
+    },
+    {
+      "id": "effect-wash-hold",
+      "mode": "yarg",
+      "name": "Wash Vocal Hold",
+      "description": "Holds a colour while the singer sings and a little past each note, then fades it out.",
+      "parameters": [],
+      "variables": [
+        {
+          "name": "lights",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "description": "Target lights",
+          "isParameter": true
+        },
+        {
+          "name": "layer",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 23,
+          "description": "DMX layer",
+          "isParameter": true
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "scope": "cue",
+          "initialValue": "white",
+          "description": "Colour name",
+          "isParameter": true
+        },
+        {
+          "name": "brightness",
+          "type": "string",
+          "scope": "cue",
+          "initialValue": "high",
+          "description": "Brightness level",
+          "isParameter": true
+        },
+        {
+          "name": "blendMode",
+          "type": "string",
+          "scope": "cue",
+          "initialValue": "mix",
+          "description": "Blend mode",
+          "isParameter": true
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 1,
+          "description": "Opacity while held, 0 to 1",
+          "isParameter": true
+        },
+        {
+          "name": "durationIn",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 100,
+          "description": "Fade-in duration (ms)",
+          "isParameter": true
+        },
+        {
+          "name": "bridgeMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 500,
+          "description": "Time the colour stays after the note ends (ms)",
+          "isParameter": true
+        },
+        {
+          "name": "durationOut",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 200,
+          "description": "Fade-out duration (ms)",
+          "isParameter": true
+        }
+      ],
+      "nodes": {
+        "events": [],
+        "actions": [
+          {
+            "id": "hold-in",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "variable",
+                "name": "color"
+              },
+              "brightness": {
+                "source": "variable",
+                "name": "brightness"
+              },
+              "blendMode": {
+                "source": "variable",
+                "name": "blendMode"
+              },
+              "opacity": {
+                "source": "variable",
+                "name": "opacity"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "variable",
+                "name": "durationIn"
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "vocal-note-off"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          },
+          {
+            "id": "hold-bridge",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "variable",
+                "name": "color"
+              },
+              "brightness": {
+                "source": "variable",
+                "name": "brightness"
+              },
+              "blendMode": {
+                "source": "variable",
+                "name": "blendMode"
+              },
+              "opacity": {
+                "source": "variable",
+                "name": "opacity"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 0
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "bridgeMs"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          },
+          {
+            "id": "hold-out",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "variable",
+                "name": "color"
+              },
+              "brightness": {
+                "source": "variable",
+                "name": "brightness"
+              },
+              "blendMode": {
+                "source": "variable",
+                "name": "blendMode"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "variable",
+                "name": "durationOut"
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          }
+        ],
+        "logic": [],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectListeners": [
+          {
+            "id": "hold-listener",
+            "type": "effect-listener",
+            "label": "Wash Vocal Hold Entry",
+            "outputs": []
+          }
+        ],
+        "notes": [
+          {
+            "id": "hold-note-1",
+            "type": "notes",
+            "label": "Notes",
+            "title": "Bridge",
+            "style": "notes",
+            "note": "Every sung note restarts the hold, so a note that starts during the bridge or the fade-out keeps the colour up through the singer's short breaths."
+          }
+        ]
+      },
+      "connections": [
+        {
+          "from": "hold-listener",
+          "to": "hold-in"
+        },
+        {
+          "from": "hold-in",
+          "to": "hold-bridge"
+        },
+        {
+          "from": "hold-bridge",
+          "to": "hold-out"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "hold-listener": {
+            "x": 21.27076745033264,
+            "y": -1.833277408964932
+          },
+          "hold-in": {
+            "x": 5.830938281491399,
+            "y": 86.16031983168796
+          },
+          "hold-bridge": {
+            "x": 8.512504566460848,
+            "y": 223.3921385090798
+          },
+          "hold-out": {
+            "x": -5.507285267114639,
+            "y": 363.7017284599133
+          },
+          "hold-note-1": {
+            "x": 21.27076745033264,
+            "y": -161.83327740896493
+          }
+        },
+        "viewport": {
+          "x": 594.0886941812932,
+          "y": 124.29933085589437,
+          "zoom": 0.75
+        }
+      }
+    }
+  ],
+  "bundled": true
+}

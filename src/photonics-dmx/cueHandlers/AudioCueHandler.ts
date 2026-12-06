@@ -1,20 +1,29 @@
 import { EventEmitter } from 'events'
 import { AudioLightingData, AudioConfig } from '../listeners/Audio/AudioTypes'
-import { AudioCueData, AudioCueType, AudioMotionCueRef } from '../cues/types/audioCueTypes'
-import { IAudioCue } from '../cues/interfaces/IAudioCue'
+import {
+  AudioCueData,
+  AudioCueType,
+  AudioMotionCueRef,
+  audioCueTypeToStrobeSlot,
+} from '../cues/types/audioCueTypes'
+import { IAudioCue, isStrobeStyle } from '../cues/interfaces/IAudioCue'
 import { AudioCueRegistry } from '../cues/registries/AudioCueRegistry'
 import { ILightingController } from '../controllers/sequencer/interfaces'
 import { DmxLightManager } from '../controllers/DmxLightManager'
-import { getStrobeStateManager } from '../controllers/StrobeStateManager'
-import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
-import type { RuntimeBroadcaster } from '../runtime/broadcaster'
-import { noopRuntimeBroadcaster } from '../runtime/broadcaster'
-import { createLogger } from '../../shared/logger'
+import { StrobeStateManager } from '../controllers/StrobeStateManager'
+import { firstFlashMs } from '../controllers/outputPacing'
+import { RetiringStrobes, StrobeFlashStart, StrobeStopHold } from '../controllers/strobeStopHold'
+import { StrobeRefusal, stopHoldUntil, type StrobeFlash } from '../controllers/strobeStopPolicy'
 import { monotonicNowMs } from '../../shared/time'
+import type { MotionCueChangePayload } from '../../shared/ipc/common'
+import type { MotionSelectionCoordinator } from './MotionSelectionCoordinator'
+import { createAudioMotionCoordinator } from './audioMotionCoordinator'
+import { runStopStep } from './stopStep'
+import { createLogger } from '../../shared/logger'
 const log = createLogger('AudioCueHandler')
 
 /**
- * Stop one cue and take its effects with it. Falls back to plain `onStop` for a cue that predates
+ * Stop one cue and take its effects with it. Falls back to `onStopEveryRig` for a cue that predates
  * the forced-removal hook, which keeps the old leave-them-up behaviour rather than throwing.
  */
 function stopAndClear(cue: IAudioCue | null): void {
@@ -23,14 +32,28 @@ function stopAndClear(cue: IAudioCue | null): void {
     cue.stopAndClearEffects()
     return
   }
-  cue.onStop?.()
+  cue.onStopEveryRig?.()
+}
+
+/** The cue each audio slot plays. A slot left out is cleared. */
+export interface AudioSlotAssignment {
+  /** The look. An empty string clears the primary slot. */
+  primary: AudioCueType
+  /** An overlay look. */
+  secondary?: AudioCueType | null
+  strobe?: AudioCueType | null
+  /** Game Mode picks the primary, so its motion picks at once and ignores the manual ref. */
+  gameModeActive?: boolean
 }
 
 export type AudioCueHandlerOptions = {
-  getMotionCueMinimumHoldMs?: () => number
-  /** Probability (0-100) that an automatic motion cue pick will play on a primary cue change. Defaults to 100 (always). */
-  getMotionCueProbabilityPercent?: () => number
-  runtimeBroadcaster?: RuntimeBroadcaster
+  /**
+   * The audio input's motion decision, shared by every chain's handler so all rigs run the same
+   * motion cue. A handler built without one decides for itself.
+   */
+  motionCoordinator?: MotionSelectionCoordinator<IAudioCue>
+  /** The strobe slot the publisher reads, shared with the net handlers. Defaults to its own. */
+  strobeState?: StrobeStateManager
 }
 
 /**
@@ -43,18 +66,23 @@ export class AudioCueHandler extends EventEmitter {
   private currentPrimaryCue: IAudioCue | null = null
   private currentSecondaryCue: IAudioCue | null = null
   private currentStrobeCue: IAudioCue | null = null
-  /** Parallel motion layer; refreshed when the primary lighting cue changes. */
-  private currentMotionCue: IAudioCue | null = null
-  private currentMotionCueStartTime: number | null = null
-  private lastPrimaryForMotion: IAudioCue | null = null
-  private lastManualMotionRef: AudioMotionCueRef | null | undefined = undefined
-  private manualMotionRef: AudioMotionCueRef | null = null
-  private lastEmittedMotionKey: string | null = null
-  private motionEnabled = true
+  /** When the running strobe cue started. */
+  private strobeStartedAt = 0
+  /** When the running strobe cue's latest lit flash started. */
+  private readonly strobeFlash = new StrobeFlashStart()
+  /** Holds a strobe's end until the flash it lands in has been shown. */
+  private readonly strobeStopHold = new StrobeStopHold()
+  private readonly retiringStrobes = new RetiringStrobes<IAudioCue>()
+  /** The strobe Strobes Disabled kept off, which a frame with no strobe also lets go. */
+  private readonly refusal = new StrobeRefusal<IAudioCue>()
+  private readonly motionCoordinator: MotionSelectionCoordinator<IAudioCue>
+  private readonly strobeState: StrobeStateManager
+  /** The motion cue this chain last applied, so a change to nothing homes its heads once. */
+  private appliedMotionCue: IAudioCue | null = null
   private executionCount = 0
-  private readonly getMotionCueMinimumHoldMs: () => number
-  private readonly getMotionCueProbabilityPercent: () => number
-  private readonly runtimeBroadcaster: RuntimeBroadcaster
+  private readonly unsubscribeMotionWipe: () => void
+  private readonly unsubscribeStrobeGate: () => void
+  private readonly unsubscribeEffectApplied: () => void
 
   constructor(
     private lightManager: DmxLightManager,
@@ -63,66 +91,67 @@ export class AudioCueHandler extends EventEmitter {
   ) {
     super()
     this.registry = AudioCueRegistry.getInstance()
-    this.getMotionCueMinimumHoldMs = options?.getMotionCueMinimumHoldMs ?? (() => 5000)
-    this.getMotionCueProbabilityPercent = options?.getMotionCueProbabilityPercent ?? (() => 100)
-    this.runtimeBroadcaster = options?.runtimeBroadcaster ?? noopRuntimeBroadcaster()
+    this.motionCoordinator = options?.motionCoordinator ?? createAudioMotionCoordinator()
+    this.strobeState = options?.strobeState ?? new StrobeStateManager()
+    this.unsubscribeMotionWipe = this.sequencer.onMotionPatternsCleared(() => {
+      this.onMotionPatternsWiped()
+    })
+    this.unsubscribeStrobeGate = this.strobeState.onOutputDisabled(() => this.refuseRunningStrobe())
+    this.unsubscribeEffectApplied = this.sequencer.onEffectApplied((effect) => {
+      const strobe = this.currentStrobeCue
+      if (!strobe || effect.source !== strobe.id) return
+      this.strobeFlash.submittedWithFade(effect)
+    })
+  }
+
+  /** Stops the running strobe as a frame with no strobe does, and keeps it off. */
+  private refuseRunningStrobe(): void {
+    this.retiringStrobes.endAll((cue) => this.endStrobe(cue))
+    const running = this.currentStrobeCue
+    if (!running) return
+    this.stopStrobe()
+    this.refusal.refuse(running)
+  }
+
+  /** This chain's sequencer dropped its motion patterns without a pick asking it to. */
+  private onMotionPatternsWiped(): void {
+    if (!this.appliedMotionCue) {
+      return
+    }
+    this.appliedMotionCue = null
+    this.motionCoordinator.notifyExternalWipe()
   }
 
   public isMotionLayerEnabled(): boolean {
-    return this.motionEnabled
+    return this.motionCoordinator.isMotionEnabled()
   }
 
   /** Clears motion min-hold timing so the next primary change can re-pick motion immediately. */
   public resetMotionTracking(): void {
-    this.currentMotionCueStartTime = null
-    this.lastPrimaryForMotion = null
-    this.lastManualMotionRef = undefined
+    this.motionCoordinator.resetTracking()
   }
 
   public setMotionEnabled(enabled: boolean): void {
-    if (this.motionEnabled === enabled) {
-      return
-    }
-    this.motionEnabled = enabled
-    if (!enabled) {
-      this.currentMotionCue?.onStop?.()
-      this.currentMotionCue = null
-      this.currentMotionCueStartTime = null
-      this.lastPrimaryForMotion = null
-      this.lastManualMotionRef = undefined
-      this.emitAudioMotionCueChange(null, 'cleared')
-    } else {
-      this.lastPrimaryForMotion = null
-      this.lastManualMotionRef = undefined
-      this.currentMotionCueStartTime = null
-    }
+    this.motionCoordinator.setMotionEnabled(enabled)
   }
 
   public setManualMotionRef(ref: AudioMotionCueRef | null): void {
-    this.manualMotionRef = ref
-    this.lastManualMotionRef = undefined
+    this.motionCoordinator.setManualMotionRef(ref)
   }
 
   /**
    * Handle audio data by executing active primary, optional secondary overlay, and optional strobe cues.
-   * @param primaryCueType Main cue (wash / rotation); empty string clears primary slot
-   * @param secondaryCueType Optional overlay; null clears secondary slot
-   * @param strobeCueType Optional strobe overlay; null clears strobe slot
+   * @param dispatchToken One object per fan-out call, shared by every chain so they apply the same
+   *   motion decision. A direct caller leaves it out and gets a decision of its own.
    */
   public async handleAudioData(
     audioData: AudioLightingData,
     config: AudioConfig,
-    primaryCueType: AudioCueType,
-    secondaryCueType: AudioCueType | null,
-    strobeCueType: AudioCueType | null,
+    slots: AudioSlotAssignment,
     enabledBandCount: number,
-    gameModeActive: boolean,
+    dispatchToken: object = {},
   ): Promise<void> {
-    this.assignPrimarySlot(primaryCueType)
-    this.assignSecondarySlot(secondaryCueType)
-    this.assignStrobeSlot(strobeCueType)
-
-    this.syncMotionWithPrimary(gameModeActive)
+    this.assignSlots(slots, dispatchToken)
 
     this.executionCount++
 
@@ -134,211 +163,143 @@ export class AudioCueHandler extends EventEmitter {
       executionCount: this.executionCount,
     }
 
-    const ran = new Set<IAudioCue>()
-    const run = async (cue: IAudioCue | null): Promise<void> => {
-      if (!cue || ran.has(cue)) return
-      ran.add(cue)
-      await cue.execute(cueData, this.sequencer, this.lightManager)
+    // Every slot's cue runs up to its first await before this yields, so a beat raised once the
+    // frame is dispatched reaches whatever each cue submitted to wait for it.
+    const cues = new Set<IAudioCue>()
+    for (const cue of [
+      this.currentPrimaryCue,
+      this.currentSecondaryCue,
+      this.currentStrobeCue,
+      this.appliedMotionCue,
+    ]) {
+      if (cue) cues.add(cue)
     }
-    await run(this.currentPrimaryCue)
-    await run(this.currentSecondaryCue)
-    await run(this.currentStrobeCue)
-    await run(this.currentMotionCue)
+    const runs = [...cues].map(async (cue) =>
+      cue.execute(cueData, this.sequencer, this.lightManager),
+    )
+    // The frame's beat draws a strobe step submitted to wait for it.
+    if (audioData.beatDetected) this.strobeFlash.event('beat')
+    for (const run of await Promise.allSettled(runs)) {
+      if (run.status === 'rejected') throw run.reason
+    }
   }
 
-  private emitAudioMotionCueChange(
-    ref: AudioMotionCueRef | null,
-    source: 'manual' | 'auto' | 'cleared',
-    manualFallback?: boolean,
-  ): void {
-    const key = ref ? `${ref.groupId}:${ref.cueId}` : 'null'
-    if (key === this.lastEmittedMotionKey && source !== 'cleared' && manualFallback !== true) {
-      return
-    }
-    this.lastEmittedMotionKey = key
-    this.runtimeBroadcaster.emit(RENDERER_RECEIVE.AUDIO_MOTION_CUE_CHANGE, {
-      ref,
-      source,
-      manualFallback: manualFallback === true,
-    })
+  /** The motion cue the audio input runs, as the renderer should show it. */
+  public getRunningMotionCue(): MotionCueChangePayload {
+    return this.motionCoordinator.getRunningMotionRef()
   }
 
   private assignPrimarySlot(cueType: AudioCueType): void {
     if (!cueType) {
-      if (this.currentPrimaryCue) {
-        this.currentPrimaryCue.onStop?.()
-        this.currentPrimaryCue = null
-      }
+      this.stopSlotCue(this.currentPrimaryCue, 'primary')
+      this.currentPrimaryCue = null
       return
     }
 
+    // A strobe-style cue plays in the strobe slot alone, where Strobes Disabled governs it.
     const cue = this.registry.getCueImplementation(cueType)
-    if (!cue) {
-      log.warn(`Audio cue not found: ${cueType}`)
-      if (this.currentPrimaryCue) {
-        this.currentPrimaryCue.onStop?.()
-        this.currentPrimaryCue = null
-      }
+    if (!cue || isStrobeStyle(cue)) {
+      if (!cue) log.warn(`Audio cue not found: ${cueType}`)
+      this.stopSlotCue(this.currentPrimaryCue, 'primary')
+      this.currentPrimaryCue = null
       return
     }
 
     if (this.currentPrimaryCue !== cue) {
-      this.currentPrimaryCue?.onStop?.()
+      this.stopSlotCue(this.currentPrimaryCue, 'primary')
       this.currentPrimaryCue = cue
     }
+  }
+
+  /** Stops the cue leaving a slot. A stop that throws is logged, so the slot still changes. */
+  private stopSlotCue(cue: IAudioCue | null, slot: 'primary' | 'secondary'): void {
+    if (!cue) return
+    runStopStep(log, `stopping the ${slot} cue`, () => cue.onStop?.(this.sequencer))
   }
 
   /**
    * Apply slot assignments immediately (e.g. after config changes) without waiting for the next audio frame.
    */
-  public syncSlots(
-    primaryCueType: AudioCueType,
-    secondaryCueType: AudioCueType | null,
-    strobeCueType: AudioCueType | null = null,
-    gameModeActive = false,
-  ): void {
-    this.assignPrimarySlot(primaryCueType)
-    this.assignSecondarySlot(secondaryCueType)
-    this.assignStrobeSlot(strobeCueType)
-    this.syncMotionWithPrimary(gameModeActive)
+  public syncSlots(slots: AudioSlotAssignment, dispatchToken: object = {}): void {
+    this.assignSlots(slots, dispatchToken)
   }
 
-  private syncMotionWithPrimary(gameModeActive: boolean): void {
-    if (!this.motionEnabled) {
-      if (this.currentMotionCue) {
-        this.currentMotionCue.onStop?.()
-        this.currentMotionCue = null
-        this.currentMotionCueStartTime = null
-        this.emitAudioMotionCueChange(null, 'cleared')
-      }
-      return
-    }
+  private assignSlots(
+    { primary, secondary = null, strobe = null, gameModeActive = false }: AudioSlotAssignment,
+    dispatchToken: object,
+  ): void {
+    this.assignPrimarySlot(primary)
+    this.assignSecondarySlot(secondary)
+    this.assignStrobeSlot(strobe)
+    this.syncMotionWithPrimary(primary, gameModeActive, dispatchToken)
+  }
 
-    const primaryChanged = this.currentPrimaryCue !== this.lastPrimaryForMotion
-    const manualChanged = this.manualMotionRef !== this.lastManualMotionRef
-    if (!primaryChanged && !manualChanged) {
-      return
-    }
-
-    const bypassMinHold = manualChanged || gameModeActive
-    if (primaryChanged && !bypassMinHold) {
-      const minHold = this.getMotionCueMinimumHoldMs()
-      const now = monotonicNowMs()
-      const heldLongEnough =
-        this.currentMotionCueStartTime == null || now - this.currentMotionCueStartTime >= minHold
-      if (!heldLongEnough) {
-        return
-      }
-    }
-
-    this.lastPrimaryForMotion = this.currentPrimaryCue
-    this.lastManualMotionRef = this.manualMotionRef
-
-    if (!this.currentPrimaryCue) {
-      if (this.currentMotionCue) {
-        this.currentMotionCue.onStop?.()
-        this.currentMotionCue = null
-        this.currentMotionCueStartTime = null
-        this.emitAudioMotionCueChange(null, 'cleared')
-      }
-      return
-    }
-
-    let motionCue: IAudioCue | null = null
-    let source: 'manual' | 'auto' = 'auto'
-    let manualFallback = false
-
-    const usingManualRef = this.manualMotionRef != null && !gameModeActive
-    if (!usingManualRef) {
-      const probability = this.getMotionCueProbabilityPercent()
-      if (probability < 100 && Math.random() * 100 >= probability) {
-        if (this.currentMotionCue) {
-          this.currentMotionCue.onStop?.()
-          this.currentMotionCue = null
-          this.currentMotionCueStartTime = null
-          this.sequencer.schedulePanTiltClear()
-          this.emitAudioMotionCueChange(null, 'cleared')
-        }
-        return
-      }
-    }
-
-    if (usingManualRef) {
-      motionCue = this.registry.getMotionCueImplementation(this.manualMotionRef!)
-      if (motionCue) {
-        source = 'manual'
-      } else {
-        manualFallback = true
-        motionCue = this.registry.getRandomMotionCue()
-        source = 'auto'
-        this.runtimeBroadcaster.emit(RENDERER_RECEIVE.DEBUG_LOG, {
-          message:
-            'Selected audio motion cue is unavailable (disabled or unknown); using a random motion program.',
-          variables: [],
-          timestamp: Date.now(),
-        })
-      }
+  /**
+   * Bring this chain's motion cue in line with the shared decision. A change of primary cue picks
+   * again once the current motion has held for the minimum time, and in game mode picks at once and
+   * ignores the manual ref. With no primary cue, or motion off, the motion cue stops.
+   */
+  private syncMotionWithPrimary(
+    primaryCueType: AudioCueType,
+    gameModeActive: boolean,
+    dispatchToken: object,
+  ): void {
+    const cueKey = this.currentPrimaryCue ? primaryCueType : ''
+    if (!this.motionCoordinator.isMotionEnabled() || !this.currentPrimaryCue) {
+      this.motionCoordinator.clear(dispatchToken, cueKey)
     } else {
-      motionCue = this.registry.getRandomMotionCue()
-      source = 'auto'
+      this.motionCoordinator.select(dispatchToken, {
+        cueKey,
+        bypassMinHold: gameModeActive,
+        ignoreManualRef: gameModeActive,
+        pickAfterHold: true,
+      })
     }
+    this.applyMotionCue(this.motionCoordinator.getCurrent())
+  }
 
-    const nowMs = monotonicNowMs()
-    if (motionCue && this.currentMotionCue !== motionCue) {
-      const prev = this.currentMotionCue
-      this.currentMotionCue?.onStop?.()
-      this.currentMotionCue = motionCue
-      if (prev !== motionCue) {
-        this.currentMotionCueStartTime = nowMs
-      }
-      const ref = this.registry.findMotionCueRef(motionCue)
-      if (ref) {
-        this.emitAudioMotionCueChange(ref, source, manualFallback)
-      }
-    } else if (!motionCue) {
-      if (this.currentMotionCue) {
-        this.currentMotionCue.onStop?.()
-        this.currentMotionCue = null
-        this.currentMotionCueStartTime = null
-        this.emitAudioMotionCueChange(null, 'cleared')
-      }
+  /**
+   * Record which motion cue this chain runs. A change to a cue cancels a pending pan/tilt clear so
+   * the new motion is not homed on its first frame. A change to nothing homes this chain's heads.
+   */
+  private applyMotionCue(motionCue: IAudioCue | null): void {
+    if (motionCue === this.appliedMotionCue) {
+      return
     }
+    if (motionCue) {
+      this.sequencer.cancelPanTiltClear()
+    } else {
+      this.sequencer.schedulePanTiltClear()
+    }
+    this.appliedMotionCue = motionCue
   }
 
   private assignSecondarySlot(cueType: AudioCueType | null): void {
     if (cueType == null || cueType === '') {
-      if (this.currentSecondaryCue) {
-        this.currentSecondaryCue.onStop?.()
-        this.currentSecondaryCue = null
-      }
+      this.stopSlotCue(this.currentSecondaryCue, 'secondary')
+      this.currentSecondaryCue = null
       return
     }
 
     const cue = this.registry.getCueImplementation(cueType)
-    if (!cue) {
-      log.warn(`Audio cue not found: ${cueType}`)
+    if (!cue || isStrobeStyle(cue)) {
+      if (!cue) log.warn(`Audio cue not found: ${cueType}`)
       // Clear the existing overlay when the requested cue is unavailable, matching
-      // assignPrimarySlot — otherwise a stale secondary keeps running indefinitely.
-      if (this.currentSecondaryCue) {
-        this.currentSecondaryCue.onStop?.()
-        this.currentSecondaryCue = null
-      }
+      // assignPrimarySlot, otherwise a stale secondary keeps running indefinitely.
+      this.stopSlotCue(this.currentSecondaryCue, 'secondary')
+      this.currentSecondaryCue = null
       return
     }
 
     if (this.currentSecondaryCue !== cue) {
-      this.currentSecondaryCue?.onStop?.()
+      this.stopSlotCue(this.currentSecondaryCue, 'secondary')
       this.currentSecondaryCue = cue
     }
   }
 
   private assignStrobeSlot(cueType: AudioCueType | null): void {
     if (cueType == null || cueType === '') {
-      if (this.currentStrobeCue) {
-        this.currentStrobeCue.onStop?.()
-        this.currentStrobeCue = null
-        getStrobeStateManager().setActive(null)
-      }
+      this.stopStrobeAfterFlash()
       return
     }
 
@@ -346,23 +307,86 @@ export class AudioCueHandler extends EventEmitter {
     if (!cue) {
       log.warn(`Audio cue not found: ${cueType}`)
       // Clear the running strobe when the requested cue is unavailable (mirror the null branch and
-      // assignSecondarySlot) — otherwise a stale strobe keeps running with the strobe manager active.
-      if (this.currentStrobeCue) {
-        this.currentStrobeCue.onStop?.()
-        this.currentStrobeCue = null
-        getStrobeStateManager().setActive(null)
-      }
+      // assignSecondarySlot), otherwise a stale strobe keeps running with its manager active.
+      this.stopStrobe()
       return
     }
 
+    if (!this.refusal.allows(cue, this.strobeState.isOutputEnabled())) return
+
+    // A strobe back on before its end landed carries on as it was.
+    this.strobeStopHold.cancel()
     if (this.currentStrobeCue !== cue) {
-      this.currentStrobeCue?.onStop?.()
+      this.retireStrobe(this.currentStrobeCue)
+      const resumed = this.retiringStrobes.resume(cue)
       this.currentStrobeCue = cue
+      this.strobeStartedAt = monotonicNowMs()
+      this.strobeFlash.resetWithFade(resumed?.litAt ?? null, resumed?.fadeInMs ?? 0)
     }
-    // Audio strobe cues aren't bucketed into discrete slow/medium/fast/fastest speeds the way YARG
-    // cues are; map any active audio strobe to the medium slot. A future refinement could let each
-    // audio strobe cue declare its preferred slot.
-    getStrobeStateManager().setActive('medium')
+    this.strobeState.setActive(audioCueTypeToStrobeSlot(cueType), 'audio', this)
+  }
+
+  /**
+   * Ends a strobe another one replaced once the flash it is showing has been shown, as a frame with
+   * no strobe ends it. Its graph stops at once, so it raises nothing over its replacement, and a
+   * pick of it before then starts it afresh. A strobe that has lit nothing stops at once. The
+   * retire and the stop act on this rig's run of the cue alone.
+   */
+  private retireStrobe(cue: IAudioCue | null): void {
+    if (!cue) return
+    const flash = this.shownFlash()
+    if (flash) cue.retire?.(this.sequencer)
+    this.retiringStrobes.retire(cue, flash, this.flashHoldMs(), (old) => this.endStrobe(old))
+  }
+
+  /** Stops a strobe's cue. A stop that throws is logged, so the strobe slot still changes. */
+  private endStrobe(
+    cue: IAudioCue,
+    stop = (c: IAudioCue): void => c.onStop?.(this.sequencer),
+  ): void {
+    runStopStep(log, 'stopping the strobe', () => stop(cue))
+  }
+
+  /**
+   * The first flash hold, {@link firstFlashMs}. A stop and a retire count it from when the flash
+   * reaches its level, after its fade-in.
+   */
+  private flashHoldMs(): number {
+    return firstFlashMs(this.sequencer.getFrameIntervalMs(), this.sequencer.getOutputRateHz())
+  }
+
+  /** Stops the strobe as a frame with no strobe asks, once the flash it shows has been shown. */
+  private stopStrobeAfterFlash(): void {
+    if (!this.currentStrobeCue) {
+      this.stopStrobe()
+      return
+    }
+    this.strobeStopHold.stopAfterFlash(
+      () => stopHoldUntil(this.strobeStartedAt, this.shownFlash(), this.flashHoldMs()),
+      () => this.strobeFlash.startedAt,
+      () => this.stopStrobe(),
+    )
+  }
+
+  /** The flash the running strobe shows, or null while it has lit nothing. */
+  private shownFlash(): StrobeFlash | null {
+    const litAt = this.strobeFlash.startedAt
+    return litAt === null ? null : { litAt, fadeInMs: this.strobeFlash.fadeInMs() }
+  }
+
+  /** Whether a strobe cue holds this rig's strobe slot. */
+  public holdsStrobe(): boolean {
+    return this.currentStrobeCue !== null
+  }
+
+  /** Stops the running strobe and gives up the strobe slot. The frames' next strobe runs. */
+  private stopStrobe(): void {
+    this.strobeStopHold.cancel()
+    this.refusal.clear()
+    if (!this.currentStrobeCue) return
+    this.endStrobe(this.currentStrobeCue)
+    this.currentStrobeCue = null
+    this.strobeState.setActive(null, 'audio', this)
   }
 
   /**
@@ -378,30 +402,34 @@ export class AudioCueHandler extends EventEmitter {
    * leave-the-effects-up behaviour would strand it lit on whatever layers it authored.
    */
   public clearCurrentCue(): void {
-    stopAndClear(this.currentPrimaryCue)
+    this.strobeStopHold.cancel()
+    this.retiringStrobes.endAll((cue) => this.endStrobe(cue, stopAndClear))
+    runStopStep(log, 'stopping the primary cue', () => stopAndClear(this.currentPrimaryCue))
     this.currentPrimaryCue = null
-    stopAndClear(this.currentSecondaryCue)
+    runStopStep(log, 'stopping the secondary cue', () => stopAndClear(this.currentSecondaryCue))
     this.currentSecondaryCue = null
     if (this.currentStrobeCue) {
-      stopAndClear(this.currentStrobeCue)
+      this.endStrobe(this.currentStrobeCue, stopAndClear)
       this.currentStrobeCue = null
     }
-    // Unconditional: an interrupted audio strobe (processing stops with no explicit clear) must
-    // not leave the process-wide StrobeStateManager stuck on a slot.
-    getStrobeStateManager().setActive(null)
-    stopAndClear(this.currentMotionCue)
-    this.currentMotionCue = null
-    this.currentMotionCueStartTime = null
-    this.lastPrimaryForMotion = null
-    this.lastManualMotionRef = undefined
+    this.refusal.clear()
+    // Unconditional and for every rig's claim: an interrupted audio strobe (processing stops with
+    // no explicit clear) must not leave the shared StrobeStateManager stuck on a slot.
+    this.strobeState.setActive(null, 'audio')
+    // The motion cue is shared by every chain, and clearing it takes its effects off each one.
+    runStopStep(log, 'stopping motion', () => this.motionCoordinator.stop(stopAndClear))
+    this.motionCoordinator.resetTracking()
+    this.appliedMotionCue = null
     this.executionCount = 0
-    this.lastEmittedMotionKey = null
   }
 
   /**
    * Cleanup
    */
   public destroy(): void {
+    this.unsubscribeMotionWipe()
+    this.unsubscribeStrobeGate()
+    this.unsubscribeEffectApplied()
     this.clearCurrentCue()
   }
 }

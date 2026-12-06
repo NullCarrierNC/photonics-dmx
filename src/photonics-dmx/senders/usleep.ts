@@ -7,8 +7,8 @@
  * spec and causes flicker. Blocking on the monotonic clock (process.hrtime,
  * immune to timer coalescing) holds the line state precisely during BREAK/MAB.
  *
- * Tthe library calls usleep(92)+usleep(12) once per
- * frame (~104 µs), so at 40 Hz this is ~4.2 ms/s (~0.4% of one core).
+ * The library calls usleep(92)+usleep(12) once per
+ * frame (~104 µs), so at 44 Hz this is ~4.6 ms/s (~0.5% of one core).
  */
 export function usleep(microSeconds: number): void {
   if (!Number.isFinite(microSeconds) || microSeconds <= 0) {

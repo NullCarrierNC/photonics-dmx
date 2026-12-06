@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import React, { useCallback, useId, useMemo, useState } from 'react'
 import { useAtom } from 'jotai'
 import { lightingPrefsAtom } from '../atoms'
 import YargEnabledCueGroups from '../components/YargEnabledCueGroups'
+import YargPreferredCues from '../components/YargPreferredCues'
 import AudioEnabledCueGroups from '../components/AudioEnabledCueGroups'
 import Rb3EnabledCueGroups from '../components/Rb3EnabledCueGroups'
 import MotionEnabledCueGroups from '../components/MotionEnabledCueGroups'
@@ -15,16 +16,23 @@ import StageKitRb3EnhancedSettings from '../components/StageKitRb3EnhancedSettin
 import BrightnessSettings from '../components/BrightnessSettings'
 import WhiteChannelMixModeSettings from '../components/WhiteChannelMixModeSettings'
 import ClockRateSettings from '../components/ClockRateSettings'
+import BlackoutShortcutSettings from '../components/BlackoutShortcutSettings'
+import LagCompensationSettings from '../components/LagCompensationSettings'
 import ActiveRigsSettings from '../components/ActiveRigsSettings'
 import AudioPreferencesTabContent from '../components/AudioPreferencesTabContent'
 import AdvancedModeSettings from '../components/AdvancedModeSettings'
+import NoticesSettings from '../components/NoticesSettings'
+import { PageTabPanel, PageTabs, type PageTab } from '../components/PageTabs'
 import { getMotionEnabled } from '../ipcApi'
-import { addIpcListener, removeIpcListener } from '../utils/ipcHelpers'
+import { onPush, useMainState } from '../hooks/useMainState'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
+import { createLogger } from '../../../shared/logger'
+
+const log = createLogger('Preferences')
 
 type PreferencesTabId = 'dmxOut' | 'yarg' | 'rb3' | 'audio' | 'advanced'
 
-const ALL_TABS: { id: PreferencesTabId; label: string }[] = [
+const ALL_TABS: PageTab<PreferencesTabId>[] = [
   { id: 'dmxOut', label: 'DMX Out' },
   { id: 'yarg', label: 'YARG' },
   { id: 'rb3', label: 'RB3' },
@@ -54,151 +62,77 @@ const Preferences: React.FC = () => {
     [advancedModeEnabled, activeTab],
   )
 
-  useEffect(() => {
-    let cancelled = false
-    void getMotionEnabled()
-      .then((v) => {
-        if (!cancelled && typeof v === 'boolean') {
-          setMotionMasterEnabled(v)
-        }
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  useEffect(() => {
-    const onBroadcast = (value: boolean) => {
-      setMotionMasterEnabled(value)
-    }
-    addIpcListener(RENDERER_RECEIVE.MOTION_ENABLED_CHANGED, onBroadcast)
-    return () => {
-      removeIpcListener(RENDERER_RECEIVE.MOTION_ENABLED_CHANGED, onBroadcast)
-    }
-  }, [])
-
-  const tabId = (tab: PreferencesTabId) => `${baseId}-${tab}-tab`
-  const panelId = (tab: PreferencesTabId) => `${baseId}-${tab}-panel`
+  useMainState({
+    read: getMotionEnabled,
+    apply: setMotionMasterEnabled,
+    failed: (err) => log.error('Failed to read the motion master state', err),
+    pushes: [onPush(RENDERER_RECEIVE.MOTION_ENABLED_CHANGED, setMotionMasterEnabled)],
+  })
 
   return (
     <div className="p-6 space-y-4">
       <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-200">Preferences</h1>
 
-      <div
-        role="tablist"
-        aria-label="Preference categories"
-        className="flex flex-wrap gap-1 border-b border-gray-200 dark:border-gray-600 pb-2">
-        {visibleTabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            id={tabId(tab.id)}
-            aria-selected={effectiveTab === tab.id}
-            aria-controls={panelId(tab.id)}
-            tabIndex={effectiveTab === tab.id ? 0 : -1}
-            onClick={() => setActiveTab(tab.id)}
-            className={`rounded-t-md px-3 py-2 text-sm font-medium transition-colors ${
-              effectiveTab === tab.id
-                ? 'bg-gray-200 text-gray-900 dark:bg-gray-700 dark:text-white'
-                : 'text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800'
-            }`}>
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <PageTabs
+        baseId={baseId}
+        label="Preferences categories"
+        tabs={visibleTabs}
+        selected={effectiveTab}
+        onSelect={setActiveTab}
+      />
 
-      <div
-        role="tabpanel"
-        id={panelId('dmxOut')}
-        aria-labelledby={tabId('dmxOut')}
-        hidden={effectiveTab !== 'dmxOut'}
-        className="space-y-2">
-        {effectiveTab === 'dmxOut' && (
+      <PageTabPanel baseId={baseId} tab="dmxOut" selected={effectiveTab}>
+        {advancedModeEnabled && <ActiveRigsSettings />}
+        <DmxOutputSettings />
+        <BrightnessSettings />
+        <WhiteChannelMixModeSettings />
+      </PageTabPanel>
+
+      <PageTabPanel baseId={baseId} tab="yarg" selected={effectiveTab}>
+        <YargEnabledCueGroups />
+        {advancedModeEnabled && <YargPreferredCues />}
+        {motionMasterEnabled && <MotionEnabledCueGroups platform="yarg" />}
+        <StageKitYargPrioritySettings />
+        <VenuePostProcessingSettings />
+        <YargFallbackSettings />
+      </PageTabPanel>
+
+      <PageTabPanel baseId={baseId} tab="rb3" selected={effectiveTab}>
+        <StageKitRb3EnhancedSettings />
+        {/* The cue-group pickers only apply to RB3 cue mode; direct mode drives the rig
+            straight from LED state with no cue selection. */}
+        {prefs.rb3Prefs?.processingMode !== 'direct' && (
           <>
-            {advancedModeEnabled && <ActiveRigsSettings />}
-            <DmxOutputSettings />
-            <BrightnessSettings />
-            <WhiteChannelMixModeSettings />
+            <Rb3EnabledCueGroups />
+            {motionMasterEnabled && <MotionEnabledCueGroups platform="rb3" />}
           </>
         )}
-      </div>
-
-      <div
-        role="tabpanel"
-        id={panelId('yarg')}
-        aria-labelledby={tabId('yarg')}
-        hidden={effectiveTab !== 'yarg'}
-        className="space-y-2">
-        {effectiveTab === 'yarg' && (
-          <>
-            <YargEnabledCueGroups />
-            {motionMasterEnabled && <MotionEnabledCueGroups platform="yarg" />}
-            <StageKitYargPrioritySettings />
-            <VenuePostProcessingSettings />
-            <YargFallbackSettings />
-          </>
-        )}
-      </div>
-
-      <div
-        role="tabpanel"
-        id={panelId('rb3')}
-        aria-labelledby={tabId('rb3')}
-        hidden={effectiveTab !== 'rb3'}
-        className="space-y-2">
-        {effectiveTab === 'rb3' && (
-          <>
-            <StageKitRb3EnhancedSettings />
-            {/* The cue-group pickers only apply to RB3 cue mode; direct mode drives the rig
-                straight from LED state with no cue selection. */}
-            {prefs.rb3Prefs?.processingMode === 'cue' && (
-              <>
-                <Rb3EnabledCueGroups />
-                {motionMasterEnabled && <MotionEnabledCueGroups platform="rb3" />}
-              </>
-            )}
-          </>
-        )}
-      </div>
+      </PageTabPanel>
 
       {advancedModeEnabled && (
-        <div
-          role="tabpanel"
-          id={panelId('audio')}
-          aria-labelledby={tabId('audio')}
-          hidden={effectiveTab !== 'audio'}
-          className="space-y-2">
-          {effectiveTab === 'audio' && (
-            <>
-              <AudioPreferencesTabContent />
-              <AudioEnabledCueGroups />
-              {motionMasterEnabled && <MotionEnabledCueGroups platform="audio" />}
-            </>
-          )}
-        </div>
+        <PageTabPanel baseId={baseId} tab="audio" selected={effectiveTab}>
+          <AudioPreferencesTabContent />
+          <AudioEnabledCueGroups />
+          {motionMasterEnabled && <MotionEnabledCueGroups platform="audio" />}
+        </PageTabPanel>
       )}
 
-      <div
-        role="tabpanel"
-        id={panelId('advanced')}
-        aria-labelledby={tabId('advanced')}
-        hidden={effectiveTab !== 'advanced'}
-        className="space-y-2">
-        {effectiveTab === 'advanced' && (
+      <PageTabPanel baseId={baseId} tab="advanced" selected={effectiveTab}>
+        <NoticesSettings />
+        <BlackoutShortcutSettings />
+        <LagCompensationSettings />
+        <AdvancedModeSettings />
+        {advancedModeEnabled && (
           <>
-            <AdvancedModeSettings />
-            {advancedModeEnabled && (
-              <>
-                <MotionMasterToggle onMotionEnabledChange={onMotionEnabledChange} />
-                <CueConsistencySettings motionGloballyEnabled={motionMasterEnabled} />
-                <ClockRateSettings />
-              </>
-            )}
+            <MotionMasterToggle
+              enabled={motionMasterEnabled}
+              onMotionEnabledChange={onMotionEnabledChange}
+            />
+            <CueConsistencySettings motionGloballyEnabled={motionMasterEnabled} />
+            <ClockRateSettings />
           </>
         )}
-      </div>
+      </PageTabPanel>
     </div>
   )
 }

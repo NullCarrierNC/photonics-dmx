@@ -1,9 +1,32 @@
 import { app, Menu, dialog, MenuItemConstructorOptions } from 'electron'
+import { withNativeDialog } from './nativeDialogs'
+import { createLogger } from '../shared/logger'
+
+const log = createLogger('menu')
+
+/** What the Help menu's items do. */
+export interface HelpMenuActions {
+  openDocumentation: () => void
+  checkForUpdates: () => void
+  openLogsFolder: () => void
+  reportBug: () => void
+}
+
+function showAbout(): void {
+  withNativeDialog(() =>
+    dialog.showMessageBox({
+      type: 'info',
+      title: `About ${app.name}`,
+      message: `${app.name} PREVIEW v${app.getVersion()}`,
+      buttons: ['OK'],
+    }),
+  ).catch((err) => log.error('Failed to show the About dialog:', err))
+}
 
 /**
  * Create the About menu
  */
-function createAboutMenu(): MenuItemConstructorOptions[] {
+function createAboutMenu(help: HelpMenuActions): MenuItemConstructorOptions[] {
   const isMac = process.platform === 'darwin'
 
   return [
@@ -13,17 +36,7 @@ function createAboutMenu(): MenuItemConstructorOptions[] {
           {
             label: app.name,
             submenu: [
-              {
-                label: 'About',
-                click: () => {
-                  dialog.showMessageBox({
-                    type: 'info',
-                    title: `About ${app.name}`,
-                    message: `${app.name} PREVIEW v${app.getVersion()}`,
-                    buttons: ['OK'],
-                  })
-                },
-              },
+              { label: 'About', click: showAbout },
               { type: 'separator' as const },
               { role: 'services' },
               { type: 'separator' as const },
@@ -53,14 +66,18 @@ function createAboutMenu(): MenuItemConstructorOptions[] {
         { role: 'paste' },
       ] as MenuItemConstructorOptions[],
     },
-    // View menu
+    // View menu. Reload and DevTools are for development, and a packaged build leaves them out.
     {
       label: 'View',
       submenu: [
-        { role: 'reload' },
-        { role: 'forceReload' },
-        { role: 'toggleDevTools' },
-        { type: 'separator' as const },
+        ...(app.isPackaged
+          ? []
+          : ([
+              { role: 'reload' },
+              { role: 'forceReload' },
+              { role: 'toggleDevTools' },
+              { type: 'separator' as const },
+            ] as MenuItemConstructorOptions[])),
         { role: 'resetZoom' },
         { role: 'zoomIn' },
         { role: 'zoomOut' },
@@ -84,14 +101,32 @@ function createAboutMenu(): MenuItemConstructorOptions[] {
           : ([{ role: 'close' }] as MenuItemConstructorOptions[])),
       ] as MenuItemConstructorOptions[],
     },
+    // Help menu. macOS puts About in the app menu, so elsewhere it closes this one.
+    {
+      label: 'Help',
+      role: 'help',
+      submenu: [
+        { label: 'Documentation', click: help.openDocumentation },
+        { label: 'Check for Updates', click: help.checkForUpdates },
+        { type: 'separator' as const },
+        { label: 'Open Logs Folder', click: help.openLogsFolder },
+        { label: 'Report a Bug', click: help.reportBug },
+        ...(isMac
+          ? []
+          : ([
+              { type: 'separator' as const },
+              { label: `About ${app.name}`, click: showAbout },
+            ] as MenuItemConstructorOptions[])),
+      ] as MenuItemConstructorOptions[],
+    },
   ]
 }
 
 /**
  * Set up the application menu
  */
-export function setupMenu(): void {
-  const menuTemplate = createAboutMenu()
+export function setupMenu(help: HelpMenuActions): void {
+  const menuTemplate = createAboutMenu(help)
   const menu = Menu.buildFromTemplate(menuTemplate)
   Menu.setApplicationMenu(menu)
 }

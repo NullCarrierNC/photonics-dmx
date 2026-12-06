@@ -1,14 +1,18 @@
-import { atom, getDefaultStore } from 'jotai'
-import { atomFamily, atomWithStorage, createJSONStorage } from 'jotai/utils'
-import type { CueDomain } from '../../services/configuration/cueDomainTypes'
+import { atom } from 'jotai'
+import type { LiveInput } from '../../shared/liveInput'
+import { atomWithStorage, createJSONStorage } from 'jotai/utils'
 import type { AppPreferences } from '../../services/configuration/configurationDefaults'
 import {
   DmxFixture,
-  LightingConfiguration,
   DmxRig,
+  isSavedFixture,
   normalizeFixtureConfig,
+  type WireSenderId,
 } from '../../photonics-dmx/types'
+import { templatePlacesRigLights } from '../../photonics-dmx/helpers/rigTemplateSync'
 import type { AudioLightingData } from '../../photonics-dmx/listeners/Audio/AudioTypes'
+import type { Rb3RunningMode } from '../../shared/ipc/listenerTypes'
+import type { CueStateUpdatePayload } from '../../shared/ipc/eventTypes'
 import { Pages } from './types'
 import {
   clampDmxOutputRefreshRateHz,
@@ -20,6 +24,11 @@ import {
  */
 export const currentPageAtom = atom<Pages>(Pages.Status)
 
+export type DmxSetupTab = 'templates' | 'layout' | 'accessories' | 'console'
+
+/** The DMX Setup page's open tab, kept while the user visits other pages. */
+export const dmxSetupTabAtom = atom<DmxSetupTab>('templates')
+
 /**
  * Atom for storing available DmxLight fixture types
  */
@@ -30,13 +39,6 @@ export const dmxLightsLibraryAtom = atom<DmxFixture[]>([])
  */
 export const myDmxLightsAtom = atom<DmxFixture[]>([])
 
-export const dmxLightTypesAtom = atom((get) =>
-  get(dmxLightsLibraryAtom).map((DmxLight) => ({
-    DmxLightType: DmxLight.fixture,
-    label: DmxLight.label,
-  })),
-)
-
 // Derived atom to sort MyDmxLightsAtom in descending alphabetical order by name
 export const sortedMyDmxLightsAtom = atom((get) =>
   [...get(myDmxLightsAtom)].sort((a, b) => a.name.localeCompare(b.name)),
@@ -46,42 +48,25 @@ export const myValidDmxLightsAtom = atom((get) => {
   // Get the list of DmxLights from myDmxLightsAtom
   const myDmxLights = get(myDmxLightsAtom)
 
-  // Filter DmxLights that have all channel values greater than 0
-  const validDmxLights = myDmxLights.filter((DmxLight: DmxFixture) => {
-    const { channels } = DmxLight
-
-    // Check if all channel values in the channels object are greater than 0
-    const areChannelsValid = Object.values(channels).every((value) => value > 0)
-
-    // Added channels count too: an unassigned (channel 0) extra makes the light unusable in a rig,
-    // matching the base-channel rule (a fixed channel's *value* of 0 is fine — only the number).
-    const areExtraChannelsValid = (DmxLight.extraChannels ?? []).every((ec) => ec.channel > 0)
-    if (!areExtraChannelsValid) {
+  // Saved templates with a master dimmer, which is the address their rig lights are placed by.
+  // Any other channel may be at 0, which marks one the fixture does not use.
+  const validDmxLights = myDmxLights.filter(isSavedFixture).filter((DmxLight: DmxFixture) => {
+    if (!templatePlacesRigLights(DmxLight)) {
       return false
     }
 
-    // Include configChannels if they exist and ensure their values are valid
+    // A moving head's home position has to be in range too.
     if (DmxLight.config) {
       const cfg = normalizeFixtureConfig(DmxLight.config)
-      const areConfigChannelsValid =
-        cfg.panHome >= 0 && cfg.panHome <= 100 && cfg.tiltHome >= 0 && cfg.tiltHome <= 100
-
-      return areChannelsValid && areConfigChannelsValid
+      return cfg.panHome >= 0 && cfg.panHome <= 100 && cfg.tiltHome >= 0 && cfg.tiltHome <= 100
     }
 
-    return areChannelsValid
+    return true
   })
 
   // Sort the filtered list alphabetically by DmxLight name
   return validDmxLights.sort((a, b) => a.name.localeCompare(b.name))
 })
-
-export const activeDmxLightsConfigAtom = atom<LightingConfiguration | null>(null)
-
-/**
- * True while the Light Layout page has unsaved edits (drives leave navigation / beforeunload).
- */
-export const lightsLayoutHasUnsavedChangesAtom = atom(false)
 
 export type ConfirmRequest = {
   title: string
@@ -101,6 +86,15 @@ export const confirmRequestAtom = atom<ConfirmRequest | null>(null)
  * Atom for storing all DMX rigs
  */
 export const dmxRigsAtom = atom<DmxRig[]>([])
+
+/**
+ * Whether the rigs have been read from main, so an empty {@link dmxRigsAtom} means there are
+ * none.
+ */
+export const dmxRigsLoadedAtom = atom(false)
+
+/** Whether reading the rigs from main failed and no later read has loaded them. */
+export const dmxRigsLoadFailedAtom = atom(false)
 
 /**
  * Atom for tracking the currently selected rig ID for editing
@@ -128,14 +122,40 @@ export function resolveLastUsedRigId(
 }
 
 /**
- * Selected rig ID for DMX Preview, Cue Simulation, and DMX Console.
- * Persisted in localStorage; validate against loaded rig lists (active vs all) in those UIs.
+ * Selected rig ID for DMX Preview and Cue Simulation, persisted in localStorage.
+ * useActivePreviewRigs holds it to an active rig.
  */
 export const previewRigIdAtom = atomWithStorage<string | null>(
   LAST_USED_RIG_STORAGE_KEY,
   null,
   rigIdLocalStorage,
 )
+
+/**
+ * The rig the DMX Console's own picker chose, persisted in localStorage. The console lists
+ * inactive rigs too, so its choice is kept apart from the preview rig the other pages hold to an
+ * active one.
+ */
+export const consoleRigIdAtom = atomWithStorage<string | null>(
+  'photonics.dmx.consoleRigId',
+  null,
+  rigIdLocalStorage,
+)
+
+/**
+ * The rig the DMX Console shows: its own choice while that rig exists, otherwise the preview rig
+ * the other pages settled on, otherwise the first rig.
+ */
+export function consoleRigIdFor(
+  consoleChoice: string | null,
+  previewRigId: string | null,
+  rigIds: readonly string[],
+): string | null {
+  if (consoleChoice != null && rigIds.includes(consoleChoice)) {
+    return consoleChoice
+  }
+  return resolveLastUsedRigId(previewRigId, rigIds)
+}
 
 const PREVIEW_DIMENSION_STORAGE_KEY = 'photonics.dmx.previewDimension'
 
@@ -164,13 +184,17 @@ export const dmxValuesAtom = atom<Record<number, number>>({})
 
 export const senderSacnEnabledAtom = atom<boolean>(false)
 
-export const senderIpcEnabledAtom = atom<boolean>(false)
-
 export const yargListenerEnabledAtom = atom<boolean>(false)
 
 export const rb3eListenerEnabledAtom = atom<boolean>(false)
 
+/** The processing mode of the RB3 session main is running, kept beside rb3eListenerEnabledAtom. */
+export const rb3RunningModeAtom = atom<Rb3RunningMode>('none')
+
 export const audioListenerEnabledAtom = atom<boolean>(false)
+
+/** The input main says owns the rig, or null when none runs. */
+export const liveInputAtom = atom<LiveInput | null>(null)
 
 /**
  * Atom for storing live audio analysis data
@@ -179,8 +203,7 @@ export const audioListenerEnabledAtom = atom<boolean>(false)
 export const audioDataAtom = atom<AudioLightingData | null>(null)
 
 export const isSenderErrorAtom = atom<boolean>(false)
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- error message or serialized error
-export const senderErrorAtom = atom<any>('')
+export const senderErrorAtom = atom<string>('')
 
 export const senderEnttecProEnabledAtom = atom<boolean>(false)
 export const enttecProComPortAtom = atom<string>('')
@@ -189,41 +212,11 @@ export const openDmxComPortAtom = atom<string>('')
 
 export const senderArtNetEnabledAtom = atom<boolean>(false)
 
-/** Maps main-process sender IDs (`getEnabledSenders` / `SENDER_DISABLE_ALL`) to toggle atoms. Excludes `ipc` (preview only). */
-const OUTPUT_SENDER_TOGGLE_ATOMS: Record<string, typeof senderSacnEnabledAtom> = {
-  sacn: senderSacnEnabledAtom,
-  artnet: senderArtNetEnabledAtom,
-  enttecpro: senderEnttecProEnabledAtom,
-  opendmx: senderOpenDmxEnabledAtom,
-}
-
-/** Sync UI toggles after those senders were stopped on the main process (e.g. leaving DMX Console). */
-export function resetOutputSenderToggleAtoms(disabledIds: readonly string[]): void {
-  const store = getDefaultStore()
-  for (const id of disabledIds) {
-    const a = OUTPUT_SENDER_TOGGLE_ATOMS[id]
-    if (a) {
-      store.set(a, false)
-    }
-  }
-}
-
 /**
- * Sync all output sender toggle atoms from a main-process sender status snapshot.
- * Call this after CONTROLLERS_RESTARTED so that the UI reflects the actual runtime
- * sender state (which may have been auto-restored from persisted preferences).
+ * The senders main reports as on but not reaching the network, each with the error that started
+ * it. A sender leaves once a frame gets through again or it goes off.
  */
-export function syncOutputSenderAtoms(senderStatus: {
-  sacn: boolean
-  artnet: boolean
-  enttecpro: boolean
-  ipc: boolean
-}): void {
-  const store = getDefaultStore()
-  store.set(senderSacnEnabledAtom, senderStatus.sacn)
-  store.set(senderArtNetEnabledAtom, senderStatus.artnet)
-  store.set(senderEnttecProEnabledAtom, senderStatus.enttecpro)
-}
+export const sendersNotReachingNetworkAtom = atom<Partial<Record<WireSenderId, string>>>({})
 
 // ArtNet config derived from preferences with fallback defaults
 export const artNetConfigAtom = atom((get) => {
@@ -238,7 +231,6 @@ export const artNetConfigAtom = atom((get) => {
     universe: prefs.artNetConfig?.universe || 0,
     net: prefs.artNetConfig?.net || 0,
     subnet: prefs.artNetConfig?.subnet || 0,
-    subuni: prefs.artNetConfig?.subuni || 0,
     port: prefs.artNetConfig?.port || 6454,
     refreshRateHz,
   }
@@ -271,52 +263,9 @@ export type LightingPreferences = Partial<AppPreferences>
 export const lightingPrefsAtom = atom<LightingPreferences>({})
 
 /**
- * Per-domain slice of `cueDomains` from loaded preferences (read-only; updates go through savePrefs or IPC).
- */
-export const prefsCueDomainAtom = atomFamily((domain: CueDomain) =>
-  atom((get) => get(lightingPrefsAtom).cueDomains?.[domain]),
-)
-
-export const useComplexCuesAtom = atom<boolean>(false)
-
-/**
  * When true, show node IDs in the Cue Editor graph and Selected Node inspector.
  */
 export const showNodeIdsAtom = atom<boolean>(false)
 
-// Audio configuration atoms
-export const audioConfigAtom = atom((get) => {
-  const prefs = get(lightingPrefsAtom)
-  return prefs.audioConfig
-})
-
-/** Enumerated audio input devices. `deviceId` is the string `MediaDeviceInfo.deviceId`. */
-export const audioDevicesAtom = atom<Array<{ deviceId: string; label: string }>>([])
-
-export const audioEnabledAtom = atom((get) => {
-  const config = get(audioConfigAtom)
-  return config?.enabled || false
-})
-
-/**
- * Atoms for tracking current cue state (pushed from backend)
- */
-export interface CueStateInfo {
-  cueType: string | null
-  groupId: string | null
-  groupName: string | null
-  isFallback: boolean
-  cueStyle: 'primary' | 'secondary' | null
-  counter: number
-  limit: number
-}
-
-export const currentCueStateAtom = atom<CueStateInfo>({
-  cueType: null,
-  groupId: null,
-  groupName: null,
-  isFallback: false,
-  cueStyle: null,
-  counter: 0,
-  limit: 0,
-})
+/** The last cue state update main pushed, or null before the first. */
+export const currentCueStateAtom = atom<CueStateUpdatePayload | null>(null)

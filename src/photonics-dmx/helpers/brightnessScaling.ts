@@ -1,7 +1,9 @@
 import {
   DEFAULT_BRIGHTNESS_SCALE_PERCENT,
   isValidDmxChannel,
+  type ChannelView,
   type DmxFixture,
+  type DmxLight,
   type LightingConfiguration,
 } from '../types'
 
@@ -11,7 +13,7 @@ import {
  *
  * Wire only: the publisher's IPC buffer keeps unscaled intent and the preview re-applies scaling
  * itself, through the shared {@link scaleDmxValueByPercent}. Colour channels only, so master
- * dimmer, pan/tilt, strobe speed and `fixed` never appear in a scale map.
+ * dimmer, added `dimmer` channels, pan/tilt, strobe speed and `fixed` never appear in a scale map.
  */
 
 /** Scales an already-clamped DMX byte. Shared, so wire and preview round identically. */
@@ -30,27 +32,33 @@ export function isStorableBrightnessScale(percent: unknown): percent is number {
 }
 
 /**
- * A fixture's DMX channel → scale percent map, or `null` when nothing is scaled. Unassigned and
+ * A fixture's DMX channel → scale percent map, or `null` when nothing is scaled. Unused and
  * unscaled channels are omitted, and the later entry wins on a shared address. The publisher
  * memoises this per fixture object.
  */
 export function buildBrightnessScaleMap(fixture: DmxFixture): Map<number, number> | null {
   const map = new Map<number, number>()
 
-  const named = fixture.channels as unknown as Record<string, number>
+  const named: ChannelView = fixture.channels
   const scaling = fixture.brightnessScaling
   if (scaling) {
     for (const key of ['red', 'green', 'blue'] as const) {
       const percent = scaling[key]
-      if (isStorableBrightnessScale(percent) && isValidDmxChannel(named[key])) {
-        map.set(named[key], percent)
+      const channel = named[key]
+      if (
+        isStorableBrightnessScale(percent) &&
+        channel !== undefined &&
+        isValidDmxChannel(channel)
+      ) {
+        map.set(channel, percent)
       }
     }
   }
 
   for (const extra of fixture.extraChannels ?? []) {
-    // `fixed` channels are pinned constants (mode/macro values, not light), so they never scale.
-    if (extra.type === 'fixed') continue
+    // `fixed` channels are pinned constants (mode/macro values, not light), and `dimmer` channels
+    // carry the master dimmer's value, so neither scales.
+    if (extra.type === 'fixed' || extra.type === 'dimmer') continue
     if (isStorableBrightnessScale(extra.scale) && isValidDmxChannel(extra.channel)) {
       map.set(extra.channel, extra.scale)
     }
@@ -65,18 +73,18 @@ export function fixtureHasBrightnessScaling(fixture: DmxFixture): boolean {
 }
 
 /** Every light in a rig; the three arrays are equivalent here. */
-function allLights(config: LightingConfiguration): DmxFixture[] {
+function allLights(config: LightingConfiguration): DmxLight[] {
   return [...config.frontLights, ...config.backLights, ...config.strobeLights]
 }
 
 /** Same ordering the publisher uses when multiple fixtures write the same DMX address. */
-function lightsInPublishOrder(config: LightingConfiguration): DmxFixture[] {
-  return allLights(config).sort((a, b) => (a.id ?? '').localeCompare(b.id ?? ''))
+function lightsInPublishOrder(config: LightingConfiguration): DmxLight[] {
+  return allLights(config).sort((a, b) => a.id.localeCompare(b.id))
 }
 
 /** True when the fixture maps a DMX address through a base or extra channel. */
 function fixtureMapsChannel(fixture: DmxFixture, channel: number): boolean {
-  const named = fixture.channels as unknown as Record<string, number>
+  const named: ChannelView = fixture.channels
   for (const value of Object.values(named)) {
     if (value === channel) return true
   }

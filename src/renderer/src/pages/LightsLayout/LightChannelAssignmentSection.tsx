@@ -3,7 +3,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { rectSortingStrategy, SortableContext } from '@dnd-kit/sortable'
 import LightChannelsConfig from '../../components/LightChannelsConfig'
-import type { DmxLight, DmxFixture, LightingConfiguration } from '../../../../photonics-dmx/types'
+import type { DmxLight, LightingConfiguration, SavedFixture } from '../../../../photonics-dmx/types'
 
 const MountToggle: React.FC<{
   value: 'floor' | 'ceiling'
@@ -14,18 +14,18 @@ const MountToggle: React.FC<{
   const ceilingLabel = isStacked ? 'Below' : 'Ceiling'
   return (
     <div
-      className="inline-flex rounded border border-gray-400 dark:border-gray-500 p-0.5 mb-2 mx-auto"
+      className="inline-flex rounded-sm border border-gray-400 dark:border-gray-500 p-0.5 mb-2 mx-auto"
       role="group"
       aria-label={isStacked ? 'Fixture placement on bar' : 'Fixture mount'}>
       <button
         type="button"
-        className={`px-2 py-0.5 text-xs rounded ${value === 'floor' ? 'bg-white dark:bg-gray-600' : ''}`}
+        className={`px-2 py-0.5 text-xs rounded-sm ${value === 'floor' ? 'bg-white dark:bg-gray-600' : ''}`}
         onClick={() => onChange('floor')}>
         {floorLabel}
       </button>
       <button
         type="button"
-        className={`px-2 py-0.5 text-xs rounded ${value === 'ceiling' ? 'bg-white dark:bg-gray-600' : ''}`}
+        className={`px-2 py-0.5 text-xs rounded-sm ${value === 'ceiling' ? 'bg-white dark:bg-gray-600' : ''}`}
         onClick={() => onChange('ceiling')}>
         {ceilingLabel}
       </button>
@@ -36,7 +36,7 @@ const MountToggle: React.FC<{
 interface LightCardSharedProps {
   light: DmxLight
   index: number
-  myLights: DmxFixture[]
+  myLights: SavedFixture[]
   rigId: string | null
   lightingConfig: LightingConfiguration
   onLightChange: (light: DmxLight) => void
@@ -59,7 +59,7 @@ const StaticLightCard: React.FC<LightCardSharedProps> = ({
   lightLabel,
   isStacked,
 }) => (
-  <div className="flex flex-col rounded">
+  <div className="flex flex-col rounded-sm">
     <div className="text-center mb-2 font-semibold text-gray-800 dark:text-gray-200">
       {lightLabel(light, index)}
     </div>
@@ -129,7 +129,7 @@ const SortableLightCard: React.FC<SortableLightCardProps> = ({
     <div
       ref={setNodeRef}
       style={style}
-      className={`flex flex-col rounded ${isDragging ? 'opacity-50 z-[1]' : ''}`}>
+      className={`flex flex-col rounded-sm ${isDragging ? 'opacity-50 z-1' : ''}`}>
       <div className="text-center mb-2 font-semibold text-gray-800 dark:text-gray-200">
         {lightLabel(light, index)}
       </div>
@@ -157,7 +157,7 @@ const SortableLightCard: React.FC<SortableLightCardProps> = ({
 interface LightChannelAssignmentSectionProps {
   title: string
   lights: DmxLight[]
-  myLights: DmxFixture[]
+  myLights: SavedFixture[]
   rigId: string | null
   lightingConfig: LightingConfiguration
   onLightChange: (light: DmxLight) => void
@@ -183,7 +183,7 @@ const LightChannelAssignmentSection: React.FC<LightChannelAssignmentSectionProps
   isStacked,
   sectionGroup,
 }) => {
-  const sortableIds = lights.map((l) => l.id).filter((id): id is string => Boolean(id))
+  const sortableIds = lights.map((l) => l.id).filter((id) => id !== '')
 
   const shared: Omit<LightCardSharedProps, 'light' | 'index'> = {
     myLights,
@@ -201,12 +201,12 @@ const LightChannelAssignmentSection: React.FC<LightChannelAssignmentSectionProps
       className="grid gap-4"
       style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
       {lights.map((light, index) => {
-        const rowKey = light.id ?? `idx-${index}`
+        const rowKey = light.id || `idx-${index}`
         const useSortableRow = Boolean(sectionGroup && light.id)
         return useSortableRow ? (
           <SortableLightCard
             key={rowKey}
-            id={light.id as string}
+            id={light.id}
             sectionGroup={sectionGroup as 'front' | 'back'}
             light={light}
             index={index}

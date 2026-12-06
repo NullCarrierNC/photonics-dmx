@@ -2,8 +2,8 @@ import { useCallback, useMemo, useState } from 'react'
 import type { Node } from 'reactflow'
 import type {
   NodeCueMode,
-  NodeCueFile,
   VariableDefinition,
+  VariableScope,
   EventDefinition,
   EffectReference,
   YargEffectDefinition,
@@ -12,6 +12,7 @@ import type {
 import type { EditorDocument } from '../lib/types'
 import { enrichAvailableVariables } from '../lib/availableVariables'
 import { collectEventReferencesFromFlow, collectVariableReferences } from '../lib/graphReferences'
+import { lightArrayVariableGroups } from '../../../../../photonics-dmx/cues/node/utils/lightArrayGroups'
 
 type EditorDoc = EditorDocument | null
 type EffectDefinition = YargEffectDefinition | AudioEffectDefinition | null
@@ -69,7 +70,7 @@ export function useCueRegistryPanel({
   )
 
   const handleSyncVariableValidValues = useCallback(
-    (varName: string, scope: 'cue' | 'cue-group', validValues: string[]) => {
+    (varName: string, scope: VariableScope, validValues: string[]) => {
       if (!editorDoc) return
 
       if (editorDoc.mode === 'effect') {
@@ -78,8 +79,12 @@ export function useCueRegistryPanel({
         )
         updateEffectMetadata({ variables: vars })
       } else {
-        const cueFile = editorDoc.file as NodeCueFile
-        if (scope === 'cue-group') {
+        const cueFile = editorDoc.file
+        // A cue may declare a variable at group scope too, so the group list holds it only when it
+        // names it.
+        const declaredByGroup =
+          scope === 'cue-group' && (cueFile.group.variables ?? []).some((v) => v.name === varName)
+        if (declaredByGroup) {
           const groupVars = (cueFile.group.variables ?? []).map((v) =>
             v.name === varName ? { ...v, validValues: [...validValues] } : v,
           )
@@ -148,7 +153,7 @@ export function useCueRegistryPanel({
     }
 
     // Cue mode: combine group and cue variables
-    const cueFile = editorDoc.file as NodeCueFile
+    const cueFile = editorDoc.file
     const currentCue = selectedCueId ? cueFile.cues.find((c) => c.id === selectedCueId) : undefined
     const groupVars = (cueFile.group.variables ?? []).map((v) => ({
       name: v.name,
@@ -160,7 +165,7 @@ export function useCueRegistryPanel({
     const cueVars = (currentCue?.variables ?? []).map((v) => ({
       name: v.name,
       type: v.type,
-      scope: 'cue' as const,
+      scope: v.scope,
       validValues: v.validValues,
     }))
 
@@ -170,7 +175,7 @@ export function useCueRegistryPanel({
   const availableEvents = useMemo(() => {
     if (!editorDoc || !selectedCueId || editorDoc.mode !== 'cue') return []
 
-    const cueFile = editorDoc.file as NodeCueFile
+    const cueFile = editorDoc.file
     const currentCue = cueFile.cues.find((c) => c.id === selectedCueId)
     return (currentCue?.events ?? []).map((e) => e.name)
   }, [editorDoc, selectedCueId])
@@ -178,7 +183,7 @@ export function useCueRegistryPanel({
   const availableEffects = useMemo(() => {
     if (!editorDoc || !selectedCueId || editorDoc.mode !== 'cue') return []
 
-    const cueFile = editorDoc.file as NodeCueFile
+    const cueFile = editorDoc.file
     const currentCue = cueFile.cues.find((c) => c.id === selectedCueId)
     return (currentCue?.effects ?? []).map((e) => ({
       id: e.effectId,
@@ -186,6 +191,19 @@ export function useCueRegistryPanel({
       definition: loadedEffectDefinitions.get(e.effectId),
     }))
   }, [editorDoc, selectedCueId, loadedEffectDefinitions])
+
+  /** The groups a light-array variable holds, as a load of the file being edited reads them. */
+  const lightArrayGroups = useCallback(
+    (variable: { name: string; scope?: string }): readonly string[] | null => {
+      if (!editorDoc || editorDoc.mode !== 'cue' || !selectedCueId) return null
+      // The canvas holds the selected cue's graph as it is being edited.
+      const logic = nodes.filter((n) => n.data?.kind === 'logic').map((n) => n.data.payload)
+      const cue = { nodes: { logic } }
+      const cues = editorDoc.file.cues.map((c) => (c.id === selectedCueId ? cue : c))
+      return lightArrayVariableGroups(variable.name, variable.scope, cue, cues)
+    },
+    [editorDoc, selectedCueId, nodes],
+  )
 
   return {
     registryTab,
@@ -199,5 +217,6 @@ export function useCueRegistryPanel({
     availableVariables,
     availableEvents,
     availableEffects,
+    lightArrayGroups,
   }
 }

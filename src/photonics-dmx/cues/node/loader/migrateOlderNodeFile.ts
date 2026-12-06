@@ -1,0 +1,465 @@
+/**
+ * Brings a parsed cue or effect file an older build wrote onto what this build accepts, before
+ * validation: a cue with no kind reads as lighting, a retired blend mode as replace, an unknown
+ * easing as the default, an unused wait count is dropped, `half-beat` reads as `beat`, a variable
+ * name the editor once accepted is renamed with every use of it, an initial value other than a
+ * colour takes its type, and an action layer above the top cue layer reads as that layer. These
+ * reads apply at every format version. A file of an older format version then runs the steps of
+ * {@link bringForward} and takes this build's format version.
+ * Values this build does not know are noted apart from what an older build wrote, and a file of a
+ * newer format version is refused.
+ */
+import { VARIABLE_NAME_PATTERN, VARIABLE_TYPES, isVariableName } from '../../types/nodeCueTypes'
+import type { VariableType } from '../../types/nodeCueTypes'
+import { MAX_NODE_LAYER } from '../../../constants/nodeConstants'
+import { renameExpressionVariables } from '../runtime/expressionEvaluator'
+import { readHalfBeatAsBeat } from '../schema/migrations'
+import { bringForward, newerFormatRefusal } from './fileFormatVersions'
+import { actionsOf, graphsOf, isObject, labelOf, type JsonObject } from './nodeFileGraphs'
+import type { NodeFileKind } from './shippedNodeFiles'
+import {
+  DEFAULT_EASING,
+  initialValueAsRead,
+  initialValueIssue,
+  literalIssue,
+} from '../cueValueRules'
+
+/** Blend modes the editor offered up to v0.5.5. Both blend as replace. */
+const RETIRED_BLEND_MODES: ReadonlySet<unknown> = new Set(['multiply', 'overlay'])
+
+/** Easing names outside every build's easing set that libraries older builds shipped stored. */
+const OLDER_EASINGS: ReadonlySet<unknown> = new Set(['sin-out'])
+
+/** What a load changed in a parsed file, one note per kind of change. */
+export interface NodeFileChanges {
+  /** Changes to what an older build wrote. */
+  older: string[]
+  /**
+   * Values this build does not know, each read as what it plays as here or left for the compiler
+   * to report. A newer build may have written them, so the file is left as it is on disk.
+   */
+  unknown: string[]
+  /**
+   * Whether the load raised the file's format version to this build's. A file whose version alone
+   * changed has no note, and a write-back saves it all the same.
+   */
+  versionRaised: boolean
+}
+
+/** Logic node fields that hold one variable name. */
+export const NAME_FIELDS = [
+  'varName',
+  'assignTo',
+  'anchorVar',
+  'assignPhase',
+  'assignBeatMs',
+  'assignBarMs',
+  'assignPhraseMs',
+  'assignCycles',
+  'assignOpenMs',
+  'assignGroupSize',
+  'assignIndex',
+  'assignColor',
+  'assignEdge',
+  'sourceVariable',
+  'currentLightVariable',
+  'currentIndexVariable',
+] as const
+
+/** Logic node fields that hold a list of variable names. */
+const NAME_LIST_FIELDS = ['sourceVariables', 'variablesToLog'] as const
+
+/** What decides how a file is brought forward. */
+export interface OlderFileRules {
+  /** The kind of file, a cue file or an effect file. */
+  kind: NodeFileKind
+  /** The renames of the effect files a cue raises from. */
+  effectFileRenames?: EffectFileRenames
+}
+
+/** Builds before v0.5.3 stored a cue with no kind, and every cue they had was a lighting cue. */
+function defaultCueKinds(file: JsonObject): string | null {
+  const cues = Array.isArray(file.cues) ? file.cues.filter(isObject) : []
+  const changed = cues.filter((cue) => !('kind' in cue))
+  for (const cue of changed) cue.kind = 'lighting'
+  return changed.length > 0 ? 'Cues stored with no kind now read as lighting cues.' : null
+}
+
+function retireBlendModes(graphs: readonly JsonObject[]): string | null {
+  const changed = new Set<string>()
+  for (const { action, graph } of actionsOf(graphs)) {
+    const blendMode = isObject(action.color) ? action.color.blendMode : null
+    if (
+      isObject(blendMode) &&
+      blendMode.source === 'literal' &&
+      RETIRED_BLEND_MODES.has(blendMode.value)
+    ) {
+      blendMode.value = 'replace'
+      changed.add(graph)
+    }
+  }
+  return changed.size > 0
+    ? `Retired blend mode multiply or overlay in ${[...changed].join(', ')} now reads replace.`
+    : null
+}
+
+/**
+ * An easing literal the runtime does not know plays as the default easing, so it reads as that.
+ * Those `fromOlderBuild` picks out are the names older builds shipped, and the rest are names this
+ * build does not know. The oldest files hold the easing as a bare string, which validation later
+ * wraps.
+ */
+function replaceUnknownEasings(
+  graphs: readonly JsonObject[],
+  fromOlderBuild: boolean,
+): string | null {
+  const values = new Set<string>()
+  const changed = new Set<string>()
+  const replaces = (value: unknown): boolean =>
+    literalIssue('easing', value) !== null && OLDER_EASINGS.has(value) === fromOlderBuild
+  for (const { action, graph } of actionsOf(graphs)) {
+    const timing = isObject(action.timing) ? action.timing : null
+    if (!timing) continue
+    const easing = timing.easing
+    if (isObject(easing) && easing.source === 'literal') {
+      if (!replaces(easing.value)) continue
+      values.add(`'${String(easing.value)}'`)
+      easing.value = DEFAULT_EASING
+    } else if (typeof easing === 'string') {
+      if (!replaces(easing)) continue
+      values.add(`'${easing}'`)
+      timing.easing = DEFAULT_EASING
+    } else {
+      continue
+    }
+    changed.add(graph)
+  }
+  if (changed.size === 0) return null
+  const where = `${[...values].join(', ')} in ${[...changed].join(', ')}`
+  return fromOlderBuild
+    ? `Unknown easing ${where} now reads ${DEFAULT_EASING}.`
+    : `Easing ${where} is not one this version knows and plays as ${DEFAULT_EASING}.`
+}
+
+/** Each wait condition field, with the field that counts how many times it must fire. */
+const COUNTED_WAITS = [
+  ['waitForCondition', 'waitForConditionCount'],
+  ['waitUntilCondition', 'waitUntilConditionCount'],
+] as const
+
+/**
+ * A wait with no condition never counts, so a count below one on it is dropped. The Stage Kit
+ * library the v0.4 builds shipped stored a count of 0 there.
+ */
+function dropUncountedWaitCounts(graphs: readonly JsonObject[]): string | null {
+  const changed = new Set<string>()
+  for (const { action, graph } of actionsOf(graphs)) {
+    const timing = isObject(action.timing) ? action.timing : null
+    if (!timing) continue
+    for (const [conditionField, countField] of COUNTED_WAITS) {
+      const condition = timing[conditionField]
+      const count = timing[countField]
+      if (!isObject(condition) || condition.source !== 'literal' || condition.value !== 'none') {
+        continue
+      }
+      if (!isObject(count) || count.source !== 'literal' || Number(count.value) >= 1) continue
+      delete timing[countField]
+      changed.add(graph)
+    }
+  }
+  return changed.size > 0
+    ? `A wait count below one on a wait with no condition in ${[...changed].join(', ')} is dropped.`
+    : null
+}
+
+/** The `half-beat` an older editor offered, which plays here as `beat`. */
+function readHalfBeatsAsBeats(graphs: readonly JsonObject[]): string | null {
+  const changed = graphs.filter((graph) => readHalfBeatAsBeat(graph.nodes)).map(labelOf)
+  return changed.length > 0
+    ? `'half-beat' in ${changed.join(', ')} now reads beat, which also fires on the first beat of each bar and ends a wait on the next beat.`
+    : null
+}
+
+/**
+ * A name that passes {@link isVariableName}: each other character becomes an underscore, a leading
+ * digit gets an underscore before it, and a numbered suffix keeps it clear of names in `taken` and
+ * of the built-in expression names.
+ */
+function conformingVariableName(name: string, taken: ReadonlySet<string>): string {
+  const cleaned = name.replace(/[^a-zA-Z0-9_]/g, '_')
+  const base = /^[a-zA-Z_]/.test(cleaned) ? cleaned : `_${cleaned}`
+  let candidate = base
+  for (let n = 2; taken.has(candidate) || !isVariableName(candidate); n++) {
+    candidate = `${base}_${n}`
+  }
+  return candidate
+}
+
+/** Every variable declaration in the file: a cue file's group variables and each graph's own. */
+function declarationsOf(file: JsonObject, graphs: readonly JsonObject[]): JsonObject[] {
+  const lists = [isObject(file.group) ? file.group.variables : undefined]
+  for (const graph of graphs) lists.push(graph.variables)
+  return lists.flatMap((list) => (Array.isArray(list) ? list.filter(isObject) : []))
+}
+
+const isVariableType = (value: unknown): value is VariableType =>
+  (VARIABLE_TYPES as readonly unknown[]).includes(value)
+
+/**
+ * Colour initial values are left to validation. Every build offered only the colours this one
+ * knows, so another name comes from a hand edit.
+ */
+const COLOR_TYPES: ReadonlySet<unknown> = new Set(['color', 'color-array'])
+
+/**
+ * An initial value its variable's type cannot hold is read by the runtime as something else, so it
+ * is stored as what the runtime reads, such as an unreadable number as 0.
+ */
+function conformInitialValues(declarations: readonly JsonObject[]): string | null {
+  const changed: string[] = []
+  for (const declaration of declarations) {
+    const { type, initialValue, name } = declaration
+    if (!isVariableType(type) || COLOR_TYPES.has(type)) continue
+    if (initialValueIssue(type, initialValue) === null) continue
+    declaration.initialValue = initialValueAsRead(type, initialValue)
+    changed.push(`'${String(name)}' is now ${JSON.stringify(declaration.initialValue)}`)
+  }
+  return changed.length > 0
+    ? `Initial values their type cannot hold now hold what the cue reads: ${changed.join(', ')}.`
+    : null
+}
+
+/**
+ * Renames every variable use under `node`: variable value sources, logic node name fields and the
+ * identifiers an expression reads as variables.
+ */
+function renameUses(node: unknown, renames: ReadonlyMap<string, string>): void {
+  if (Array.isArray(node)) {
+    for (const item of node) renameUses(item, renames)
+    return
+  }
+  if (!isObject(node)) return
+  if (node.source === 'variable' && typeof node.name === 'string') {
+    node.name = renames.get(node.name) ?? node.name
+  }
+  if (node.logicType === 'expression' && typeof node.expression === 'string') {
+    node.expression = renameExpressionVariables(node.expression, renames)
+  }
+  for (const field of NAME_FIELDS) {
+    const value = node[field]
+    if (typeof value === 'string') node[field] = renames.get(value) ?? value
+  }
+  for (const field of NAME_LIST_FIELDS) {
+    const value = node[field]
+    if (Array.isArray(value)) {
+      node[field] = value.map(
+        (name) => (typeof name === 'string' ? renames.get(name) : name) ?? name,
+      )
+    }
+  }
+  for (const child of Object.values(node)) renameUses(child, renames)
+}
+
+/**
+ * The renames an effect file's load gives its declared variable names, by the effect file's group
+ * id. A raiser passes its parameters by those names.
+ */
+export type EffectFileRenames = (effectFileId: string) => ReadonlyMap<string, string> | undefined
+
+/**
+ * The renames of the effect file a cue's raiser raises from, found through the cue's references.
+ */
+function referencedRenames(
+  graph: JsonObject,
+  raiser: JsonObject,
+  effectFileRenames: EffectFileRenames | undefined,
+): ReadonlyMap<string, string> | undefined {
+  const references = Array.isArray(graph.effects) ? graph.effects.filter(isObject) : []
+  const reference = references.find((ref) => ref.effectId === raiser.effectId)
+  return typeof reference?.effectFileId === 'string'
+    ? effectFileRenames?.(reference.effectFileId)
+    : undefined
+}
+
+/**
+ * An effect raiser passes its parameters by the effect's variable names. The effect file renames a
+ * non-conforming one on its own load, so the raiser's key takes the name `renamesFor` says the
+ * effect gave it, and follows the same rule when the effect's renames are not known.
+ */
+function renameRaiserParameters(
+  graph: JsonObject,
+  renamesFor: (raiser: JsonObject) => ReadonlyMap<string, string> | undefined,
+  renamed: Array<readonly [string, string]>,
+): void {
+  const raisers = isObject(graph.nodes) ? graph.nodes.effectRaisers : undefined
+  if (!Array.isArray(raisers)) return
+  for (const raiser of raisers) {
+    if (!isObject(raiser) || !isObject(raiser.parameterValues)) continue
+    const keys = Object.keys(raiser.parameterValues)
+    if (keys.every(isVariableName)) continue
+    const effectRenames = renamesFor(raiser)
+    const taken = new Set(keys.filter(isVariableName))
+    const next: JsonObject = {}
+    for (const [key, value] of Object.entries(raiser.parameterValues)) {
+      const name = isVariableName(key)
+        ? key
+        : effectRenames?.get(key) ?? conformingVariableName(key, taken)
+      taken.add(name)
+      if (name !== key) renamed.push([key, name])
+      next[name] = value
+    }
+    raiser.parameterValues = next
+  }
+}
+
+/** The name each declared variable a file's load renames takes, by its old name. */
+function declaredRenames(declarations: readonly JsonObject[]): Map<string, string> {
+  const names = declarations.flatMap((d) => (typeof d.name === 'string' ? [d.name] : []))
+  const taken = new Set(names)
+  const renames = new Map<string, string>()
+  for (const name of names) {
+    if (name === '' || isVariableName(name) || renames.has(name)) continue
+    const next = conformingVariableName(name, taken)
+    taken.add(next)
+    renames.set(name, next)
+  }
+  return renames
+}
+
+/**
+ * The renames a parsed file's declared variable names take: those {@link migrateOlderNodeFile}
+ * gives them, and those an earlier load gave a parameter, which it keeps as its former names.
+ */
+export function variableRenamesOf(file: unknown): Map<string, string> {
+  if (!isObject(file)) return new Map()
+  const declarations = declarationsOf(file, graphsOf(file))
+  const renames = declaredRenames(declarations)
+  for (const { name, formerNames } of declarations) {
+    if (typeof name !== 'string' || !Array.isArray(formerNames)) continue
+    for (const former of formerNames) {
+      if (typeof former === 'string' && !renames.has(former)) renames.set(former, name)
+    }
+  }
+  return renames
+}
+
+function renameVariables(
+  file: JsonObject,
+  graphs: readonly JsonObject[],
+  effectFileRenames: EffectFileRenames | undefined,
+): Array<string | null> {
+  const declarations = declarationsOf(file, graphs)
+  const renames = declaredRenames(declarations)
+
+  if (renames.size > 0) {
+    for (const declaration of declarations) {
+      const renamed = typeof declaration.name === 'string' && renames.get(declaration.name)
+      if (!renamed) continue
+      // A parameter keeps the name it had, so a raiser added on a later load still finds it.
+      if (declaration.isParameter === true) {
+        const formerNames = Array.isArray(declaration.formerNames) ? declaration.formerNames : []
+        declaration.formerNames = [...formerNames, declaration.name]
+      }
+      declaration.name = renamed
+    }
+    for (const graph of graphs) renameUses(graph.nodes, renames)
+  }
+
+  // A raiser in an effect file that raises one of the file's own effects takes the file's renames.
+  const ownEffectIds = new Set(Array.isArray(file.effects) ? graphs.map((effect) => effect.id) : [])
+  const renamed: Array<readonly [string, string]> = [...renames]
+  for (const graph of graphs) {
+    renameRaiserParameters(
+      graph,
+      (raiser) =>
+        ownEffectIds.has(raiser.effectId)
+          ? renames
+          : referencedRenames(graph, raiser, effectFileRenames),
+      renamed,
+    )
+  }
+  return [
+    renameNote(
+      'Variable names must use letters, digits and underscores',
+      renamed.filter(([from]) => !VARIABLE_NAME_PATTERN.test(from)),
+    ),
+    renameNote(
+      'Variable names cannot be built-in expression names',
+      renamed.filter(([from]) => VARIABLE_NAME_PATTERN.test(from)),
+    ),
+  ]
+}
+
+/** Lowers a literal layer above the top cue layer to that layer, returning the value it held. */
+export function lowerToTopCueLayer(source: unknown): number | null {
+  if (!isObject(source) || source.source !== 'literal') return null
+  if (typeof source.value !== 'number' || !(source.value > MAX_NODE_LAYER)) return null
+  const held = source.value
+  source.value = MAX_NODE_LAYER
+  return held
+}
+
+/** The note for `layers` lowered to the top cue layer, with where they were and how they read. */
+export function topCueLayerNote(layers: ReadonlySet<number>, where: string, reads: string): string {
+  const values = [...layers].sort((a, b) => a - b).join(', ')
+  return `Layer ${values} ${where} ${reads} ${MAX_NODE_LAYER}, the top layer a cue draws on.`
+}
+
+/**
+ * Builds up to v0.7.0 shipped their strobes on layer 255, which is the blackout's alone. A literal
+ * action layer above the top layer a cue draws on reads as that layer.
+ */
+function drawActionsOnTopCueLayer(graphs: readonly JsonObject[]): string | null {
+  const values = new Set<number>()
+  const changed = new Set<string>()
+  for (const { action, graph } of actionsOf(graphs)) {
+    const held = lowerToTopCueLayer(action.layer)
+    if (held === null) continue
+    values.add(held)
+    changed.add(graph)
+  }
+  if (changed.size === 0) return null
+  return topCueLayerNote(values, `in ${[...changed].join(', ')}`, 'now reads')
+}
+
+/**
+ * A note naming each rename once. A raiser key follows the effect it raises, so it can take
+ * another name than a variable of the same name.
+ */
+function renameNote(
+  rule: string,
+  renamed: ReadonlyArray<readonly [string, string]>,
+): string | null {
+  if (renamed.length === 0) return null
+  const pairs = new Set(renamed.map(([from, to]) => `'${from}' is now '${to}'`))
+  return `${rule}: ${[...pairs].join(', ')}.`
+}
+
+const notesOf = (notes: ReadonlyArray<string | null>): string[] =>
+  notes.filter((note): note is string => note !== null)
+
+/**
+ * Rewrites a parsed cue or effect file in place onto what this build reads: what an older build
+ * wrote, and values this build does not know. Returns the notes for each, none for a file already
+ * on the current rules, and whether the file took this build's format version. A file of a newer
+ * format version than this build reads is left as it is, and this throws its refusal.
+ */
+export function migrateOlderNodeFile(file: unknown, rules: OlderFileRules): NodeFileChanges {
+  const refusal = newerFormatRefusal(file)
+  if (refusal !== null) throw new Error(refusal)
+  if (!isObject(file)) return { older: [], unknown: [], versionRaised: false }
+  const graphs = graphsOf(file)
+  const unknown = notesOf([replaceUnknownEasings(graphs, false)])
+  const older = notesOf([
+    defaultCueKinds(file),
+    retireBlendModes(graphs),
+    replaceUnknownEasings(graphs, true),
+    dropUncountedWaitCounts(graphs),
+    readHalfBeatsAsBeats(graphs),
+    ...renameVariables(file, graphs, rules.effectFileRenames),
+    conformInitialValues(declarationsOf(file, graphs)),
+    drawActionsOnTopCueLayer(graphs),
+  ])
+  const { notes, versionRaised } = bringForward(file, rules)
+  return { older: [...older, ...notes], unknown, versionRaised }
+}

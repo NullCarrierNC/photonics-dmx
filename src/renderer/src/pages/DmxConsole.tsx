@@ -1,179 +1,74 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { getDefaultStore, useAtom } from 'jotai'
+import { useAtom, useAtomValue } from 'jotai'
 import {
-  DmxFixture,
   DmxLight,
   DmxRig,
-  ExtraChannel,
   LightingConfiguration,
   ConfigStrobeType,
-  FixtureTypes,
-  IpcSenderConfig,
+  isMovingHead,
 } from '../../../photonics-dmx/types'
-import { deriveExtraChannelsForMaster } from '../../../photonics-dmx/helpers/rigTemplateSync'
 import { extraChannelDisplayLabel } from '../components/lightChannelDisplay'
+import { getDmxRig, getDmxRigs, enableConsole, disableConsole, sendConsoleDmx } from '../ipcApi'
+import { leaveConsole } from '../utils/leaveConsole'
+import { registerIpcListener } from '../utils/ipcHelpers'
+import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import {
-  getDmxRig,
-  getDmxRigs,
-  enableConsole,
-  disableConsole,
-  sendConsoleDmx,
-  enableSender,
-} from '../ipcApi'
-import {
+  consoleRigIdAtom,
+  consoleRigIdFor,
   lightingPrefsAtom,
   myDmxLightsAtom,
   previewRigIdAtom,
-  resolveLastUsedRigId,
 } from '../atoms'
 import LightsDmxPreview from '../components/LightsDmxPreview'
+import { useDmxPreviewPopOut } from '../components/LiveDmxPreview'
+import PopOutButton from '../components/controls/PopOutButton'
+import PoppedOutPlaceholder from '../components/PoppedOutPlaceholder'
+import ConsoleChannelRow from '../components/ConsoleChannelRow'
 import StrobeChannelPreviewNotice from '../components/StrobeChannelPreviewNotice'
 import { DmxRigSelectField } from '../components/DmxRigSelectField'
-import SacnToggle from '../components/SacnToggle'
-import ArtNetToggle from '../components/ArtNetToggle'
-import EnttecProToggle from '../components/EnttecProToggle'
-import OpenDmxToggle from '../components/OpenDmxToggle'
+import DmxOutputToggles from '../components/DmxOutputToggles'
 import { useRigDmxValues } from '../hooks/useRigDmxValues'
+import { useIpcPreviewSender } from '@renderer/hooks/useIpcPreviewSender'
+import { DraftNumberField, type CommitOutcome } from '../components/controls/DraftField'
+import { noActiveRigMessage } from '../utils/rigMessages'
 import { createLogger } from '../../../shared/logger'
 const log = createLogger('DmxConsole')
 
-function channelSortKey(name: string): number {
-  const order = ['masterDimmer', 'red', 'green', 'blue', 'white', 'strobeChannel', 'pan', 'tilt']
-  if (name === 'md') {
-    return 0
-  }
-  const i = order.indexOf(name)
-  return i === -1 ? order.length : i
-}
+const messageFor = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error)
 
-function channelsAsRecord(channels: DmxFixture['channels']): Record<string, number> {
-  return channels as unknown as Record<string, number>
-}
-
-/**
- * Resolves the channel set to display for a rig light. The shape (which channels exist) comes from
- * the live fixture template — so e.g. enabling "Strobe Channel?" on a template in MyLights surfaces
- * the new channel here immediately, without needing to re-pick the fixture in LightsLayout. The
- * channel NUMBERS are computed by applying the same offset-from-master-dimmer model used elsewhere
- * (e.g. {@link createDmxLightInstance}, {@link LightChannelsConfig}).
- *
- * Falls back to the light's persisted channels when no template is found (legacy / orphaned light).
- */
-function getTemplateAlignedChannels(
-  light: DmxLight,
-  templates: DmxFixture[],
-): Record<string, number> {
-  const template = templates.find((t) => t.id === light.fixtureId)
-  const persisted = channelsAsRecord(light.channels)
-  if (!template) {
-    return persisted
-  }
-  const templateChannels = channelsAsRecord(template.channels)
-  const templateMaster = templateChannels.masterDimmer ?? 0
-  const lightMaster = persisted.masterDimmer ?? templateMaster
-  const out: Record<string, number> = {}
-  for (const [name, templateValue] of Object.entries(templateChannels)) {
-    if (name === 'masterDimmer') {
-      out[name] = lightMaster
-    } else {
-      // Prefer the persisted offset if present (user may have nudged a single channel); otherwise
-      // derive from the template's offset relative to its master dimmer.
-      const persistedValue = persisted[name]
-      if (typeof persistedValue === 'number') {
-        out[name] = persistedValue
-      } else {
-        const offset = templateValue - templateMaster
-        out[name] = lightMaster + offset
-      }
-    }
-  }
-  return out
-}
-
-/**
- * Offset-aligned extra channels for a console light, derived from its live template the same way
- * {@link getTemplateAlignedChannels} derives the base channels. Falls back to the light's persisted
- * extras when no template resolves.
- */
-function getTemplateAlignedExtraChannels(light: DmxLight, templates: DmxFixture[]): ExtraChannel[] {
-  const template = templates.find((t) => t.id === light.fixtureId)
-  if (!template) {
-    return light.extraChannels ?? []
-  }
-  const templateChannels = channelsAsRecord(template.channels)
-  const templateMaster = templateChannels.masterDimmer ?? 0
-  const lightMaster = channelsAsRecord(light.channels).masterDimmer ?? templateMaster
-  return deriveExtraChannelsForMaster(template.extraChannels, templateMaster, lightMaster) ?? []
-}
-
-/**
- * DMX buffer seeding pinned "fixed" channels for every light in a rig. Console manual mode bypasses
- * the publisher's per-frame fixed writes, so without this a fixture whose mode/macro channel must be
- * held at a constant would go dark for the whole console session.
- */
-function buildConsoleFixedSeed(
-  config: LightingConfiguration,
-  templates: DmxFixture[],
-): Record<number, number> {
-  const seed: Record<number, number> = {}
-  const allLights = [...config.frontLights, ...config.backLights, ...config.strobeLights]
-  for (const light of allLights) {
-    for (const extra of getTemplateAlignedExtraChannels(light as DmxLight, templates)) {
-      if (extra.type === 'fixed' && extra.channel >= 1 && extra.channel <= 512) {
-        seed[extra.channel] = Math.max(0, Math.min(255, extra.value ?? 0))
-      }
-    }
-  }
-  return seed
-}
-
-function getEffectiveChannelEntries(
-  light: DmxLight,
-  templates: DmxFixture[],
-  overrides?: Record<string, number>,
-): Array<[string, number]> {
-  const channels = getTemplateAlignedChannels(light, templates)
-  const effective = overrides ? { ...channels, ...overrides } : channels
-  return (Object.entries(effective) as Array<[string, number]>).sort(
-    (a, b) => channelSortKey(a[0]) - channelSortKey(b[0]),
-  )
-}
-
-function isLightModified(
-  light: DmxLight,
-  templates: DmxFixture[],
-  overrides?: Record<string, number>,
-): boolean {
-  if (!overrides) {
-    return false
-  }
-  const baseline = getTemplateAlignedChannels(light, templates)
-  return Object.entries(overrides).some(([name, num]) => baseline[name] !== num)
-}
-
-function channelLabel(name: string): string {
-  if (name === 'md' || name === 'masterDimmer') {
-    return 'MasterDimmer'
-  }
-  if (name === 'strobeChannel') {
-    return 'Strobe Speed'
-  }
-  return name
-}
-
-function isPanTiltChannelName(name: string): boolean {
-  return name === 'pan' || name === 'tilt'
-}
-
-function isMovingHeadFixture(fixture: FixtureTypes): boolean {
-  return fixture === FixtureTypes.RGBMH
-}
+import {
+  buildConsoleFixedSeed,
+  channelLabel,
+  getEffectiveChannelEntries,
+  getTemplateAlignedChannels,
+  getTemplateAlignedExtraChannels,
+  isLightModified,
+  isPanTiltChannelName,
+  lightOnChannel,
+} from './dmxConsoleChannels'
 
 const DmxConsole: React.FC = () => {
   const [rigs, setRigs] = useState<DmxRig[]>([])
+  const [rigsLoaded, setRigsLoaded] = useState(false)
   const [prefs] = useAtom(lightingPrefsAtom)
   const advancedModeEnabled = prefs.advancedModeEnabled ?? false
-  const [selectedRigId, setSelectedRigId] = useAtom(previewRigIdAtom)
+  const [consoleChoice, setConsoleChoice] = useAtom(consoleRigIdAtom)
+  const previewRigId = useAtomValue(previewRigIdAtom)
+  // The rig the console is open on, or opening for. The page shows that rig until the console
+  // closes, whatever the preview rig does meanwhile.
+  const [openRigId, setOpenRigId] = useState<string | null>(null)
+  // Without Advanced Mode there is no rig picker here, so the console opens the active rig, and
+  // none while no rig is active.
+  const selectedRigId =
+    openRigId ??
+    (advancedModeEnabled
+      ? consoleRigIdFor(
+          consoleChoice,
+          previewRigId,
+          rigs.map((r) => r.id),
+        )
+      : rigs.find((r) => r.active)?.id ?? null)
   // Templates drive which channels are displayed (so e.g. a newly-added Strobe Channel surfaces
   // without needing to re-save the rig); per-light DMX channel numbers still come from the rig.
   const [myLights] = useAtom(myDmxLightsAtom)
@@ -186,33 +81,37 @@ const DmxConsole: React.FC = () => {
   const [channelOverrides, setChannelOverrides] = useState<Record<string, Record<string, number>>>(
     {},
   )
+  // Set with the state, so a CONSOLE_LEFT that lands before the next render sees the console open.
   const consoleEnabledRef = useRef(false)
+  const setConsoleOpen = useCallback((open: boolean) => {
+    consoleEnabledRef.current = open
+    setConsoleEnabled(open)
+  }, [])
+  // An enable that is still in flight owns console mode just as much as an open one does, so the
+  // unmount cleanup waits for it rather than leaving the publisher in manual output.
+  const enableInFlightRef = useRef<Promise<unknown> | null>(null)
+  const [enabling, setEnabling] = useState(false)
+  // Moves on when the page closes, so an enable answered after that seeds nothing.
+  const enableTokenRef = useRef(0)
   // Mirror the currently-selected rig id into a ref so the long-lived DMX_VALUES listener can
   // pick the right per-rig buffer from `kind: 'rigs'` payloads without re-registering on every
   // rig switch.
   const selectedRigIdRef = useRef(selectedRigId)
 
   useEffect(() => {
-    consoleEnabledRef.current = consoleEnabled
-  }, [consoleEnabled])
-
-  useEffect(() => {
     selectedRigIdRef.current = selectedRigId
   }, [selectedRigId])
 
+  const previewPopOut = useDmxPreviewPopOut()
+
   useEffect(() => {
     let cancelled = false
-    ;(async () => {
+    void (async () => {
       try {
         const list = await getDmxRigs()
         if (cancelled) return
         setRigs(list)
-        const orderedIds = list.map((r) => r.id)
-        const currentId = getDefaultStore().get(previewRigIdAtom)
-        const resolved = resolveLastUsedRigId(currentId, orderedIds)
-        if (resolved !== currentId) {
-          setSelectedRigId(resolved)
-        }
+        setRigsLoaded(true)
         setLoadError(null)
       } catch (e) {
         log.error('Failed to load DMX rigs', e)
@@ -224,7 +123,7 @@ const DmxConsole: React.FC = () => {
     return () => {
       cancelled = true
     }
-  }, [setSelectedRigId])
+  }, [])
 
   useEffect(() => {
     if (!selectedRigId) {
@@ -251,17 +150,7 @@ const DmxConsole: React.FC = () => {
     }
   }, [selectedRigId])
 
-  useEffect(() => {
-    let cancelled = false
-    void enableSender({ sender: 'ipc' } as IpcSenderConfig).catch((err) => {
-      if (!cancelled) {
-        log.error('Failed to enable IPC preview sender', err)
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  useIpcPreviewSender()
 
   // `kind: 'manual'` is the console-takeover/blackout loopback (shown as-is); `kind: 'rigs'`
   // carries one buffer per rig, of which we show the currently-selected rig's own universe.
@@ -271,15 +160,34 @@ const DmxConsole: React.FC = () => {
 
   useEffect(() => {
     return () => {
+      enableTokenRef.current += 1
+      const pending = enableInFlightRef.current
+      if (pending) {
+        // Either way it settles: an enable that rejects can still have left console mode open.
+        pending.then(leaveConsole, leaveConsole)
+        return
+      }
       if (consoleEnabledRef.current) {
-        void disableConsole()
+        leaveConsole()
       }
     }
   }, [])
 
+  useEffect(() => {
+    return registerIpcListener(RENDERER_RECEIVE.CONSOLE_LEFT, ({ reason }) => {
+      if (!consoleEnabledRef.current) return
+      setConsoleOpen(false)
+      setOpenRigId(null)
+      setConsoleBuffer({})
+      setChannelOverrides({})
+      setActionError(reason)
+    })
+  }, [setConsoleOpen])
+
   const pushConsoleBuffer = useCallback((next: Record<number, number>) => {
     setConsoleBuffer(next)
-    sendConsoleDmx(next)
+    const rigId = selectedRigIdRef.current
+    if (rigId) sendConsoleDmx(rigId, next)
   }, [])
 
   const handleToggleConsole = async () => {
@@ -289,30 +197,58 @@ const DmxConsole: React.FC = () => {
       return
     }
     if (consoleEnabled) {
-      const result = await disableConsole()
-      if (result.success) {
-        setConsoleEnabled(false)
-        setConsoleBuffer({})
-        setChannelOverrides({})
-      } else {
-        setActionError(result.error)
+      try {
+        const result = await disableConsole()
+        if (result.success) {
+          setConsoleOpen(false)
+          setOpenRigId(null)
+          setConsoleBuffer({})
+          setChannelOverrides({})
+        } else {
+          setActionError(result.error)
+        }
+      } catch (error) {
+        log.error('Failed to leave DMX console mode', error)
+        setActionError(messageFor(error))
       }
       return
     }
     // The rig config loads asynchronously; enabling before it arrives would seed an empty buffer and
     // the loader never re-seeds, leaving pinned fixed/mode channels dark for the whole session.
     if (!selectedRig || selectedRig.id !== selectedRigId) {
-      setActionError('Rig is still loading — try again in a moment')
+      setActionError('Rig is still loading. Try again in a moment.')
       return
     }
-    const result = await enableConsole(selectedRigId)
+    if (enableInFlightRef.current) return
+    enableTokenRef.current += 1
+    const token = enableTokenRef.current
+    const rigId = selectedRigId
+    const pending = enableConsole(rigId)
+    enableInFlightRef.current = pending
+    setOpenRigId(rigId)
+    setEnabling(true)
+    const answer = await pending.then(
+      (result) => ({ result }),
+      (error: unknown) => ({ error }),
+    )
+    enableInFlightRef.current = null
+    if (token !== enableTokenRef.current) return
+    setEnabling(false)
+    if ('error' in answer) {
+      log.error('Failed to enter DMX console mode', answer.error)
+      setOpenRigId(null)
+      setActionError(messageFor(answer.error))
+      return
+    }
+    const { result } = answer
     if (result.success) {
       // Seed pinned fixed/mode channels so fixtures that need them light up during the session.
       const seed = buildConsoleFixedSeed(selectedRig.config, myLights)
-      setConsoleEnabled(true)
+      setConsoleOpen(true)
       setConsoleBuffer(seed)
-      sendConsoleDmx(seed)
+      sendConsoleDmx(rigId, seed)
     } else {
+      setOpenRigId(null)
       setActionError(result.error)
     }
   }
@@ -324,12 +260,23 @@ const DmxConsole: React.FC = () => {
     }
     setActionError(null)
     if (consoleEnabled) {
-      await disableConsole()
-      setConsoleEnabled(false)
+      try {
+        const result = await disableConsole()
+        if (!result.success) {
+          setActionError(result.error)
+          return
+        }
+      } catch (error) {
+        log.error('Failed to leave DMX console mode', error)
+        setActionError(messageFor(error))
+        return
+      }
+      setConsoleOpen(false)
       setConsoleBuffer({})
     }
+    setOpenRigId(null)
     setChannelOverrides({})
-    setSelectedRigId(nextId)
+    setConsoleChoice(nextId)
   }
 
   const handleChannelValueChange = (channelNumber: number, value: number) => {
@@ -343,10 +290,7 @@ const DmxConsole: React.FC = () => {
     channelName: string,
     previousChannel: number,
     newChannel: number,
-  ) => {
-    if (light.id === null) {
-      return
-    }
+  ): CommitOutcome => {
     const clamped = Math.max(1, Math.min(512, Math.round(newChannel)))
     if (clamped === previousChannel) {
       return
@@ -355,6 +299,14 @@ const DmxConsole: React.FC = () => {
     const baseChannels = getTemplateAlignedChannels(light, myLights)
     const baseline = baseChannels[channelName]
     const lightId = light.id
+    const config = selectedRig?.config
+    const moving = { lightId, channelName }
+    // Moving onto a channel in use overwrites that light's value, so it is refused.
+    const occupant = config && lightOnChannel(config, myLights, channelOverrides, clamped, moving)
+    if (occupant) {
+      setActionError(`Channel ${clamped} is already used by ${occupant.name}. Pick a free channel.`)
+      return false
+    }
 
     setChannelOverrides((prev) => {
       const nextForLight = { ...(prev[lightId] ?? {}) }
@@ -372,14 +324,14 @@ const DmxConsole: React.FC = () => {
       return nextGlobal
     })
 
-    setConsoleBuffer((prev) => {
-      const next = { ...prev }
-      const moved = next[previousChannel] ?? 0
+    const next = { ...consoleBuffer }
+    const moved = next[previousChannel] ?? 0
+    // A light that shares the old channel keeps its value there.
+    if (!config || !lightOnChannel(config, myLights, channelOverrides, previousChannel, moving)) {
       delete next[previousChannel]
-      next[clamped] = moved
-      sendConsoleDmx(next)
-      return next
-    })
+    }
+    next[clamped] = moved
+    pushConsoleBuffer(next)
   }
 
   const renderFixtureCard = (light: DmxLight) => {
@@ -392,21 +344,21 @@ const DmxConsole: React.FC = () => {
     const cardInactive = !consoleEnabled
     return (
       <div
-        key={light.id ?? `light-${light.position}`}
+        key={light.id}
         aria-disabled={cardInactive}
         className={`p-3 border rounded-lg mb-3 transition-[opacity,box-shadow,background-color,border-color] duration-200 ${
           modified ? 'border-l-4 border-l-amber-400 dark:border-l-amber-500 ' : ''
         }${
           cardInactive
             ? 'opacity-[0.68] border-dashed border-gray-300 dark:border-gray-600 bg-gray-100/90 dark:bg-gray-900/55 shadow-none'
-            : 'border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 border-solid shadow'
+            : 'border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 border-solid shadow-sm'
         }`}>
         <h3 className="text-base font-semibold mb-2 text-gray-800 dark:text-gray-200 flex flex-wrap items-center gap-2">
           <span>
             {light.name} (#{light.position})
           </span>
           {modified && (
-            <span className="text-xs font-medium uppercase tracking-wide px-2 py-0.5 rounded bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100">
+            <span className="text-xs font-medium uppercase tracking-wide px-2 py-0.5 rounded-sm bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100">
               Modified
             </span>
           )}
@@ -416,110 +368,73 @@ const DmxConsole: React.FC = () => {
             const channelInputModified = channelNumber !== baseChannels[channelName]
             const prevName = index > 0 ? sorted[index - 1][0] : null
             const showMhColourPanSeparator =
-              isMovingHeadFixture(light.fixture) &&
+              isMovingHead(light) &&
               isPanTiltChannelName(channelName) &&
               (prevName == null || !isPanTiltChannelName(prevName))
             return (
-              <li
+              <ConsoleChannelRow
                 key={channelName}
-                className={`flex flex-col gap-0.5${showMhColourPanSeparator ? ' pt-3 mt-1 border-t border-gray-200 dark:border-gray-600' : ''}`}>
-                <div className="flex justify-between items-center gap-2">
+                className={
+                  showMhColourPanSeparator
+                    ? 'pt-3 mt-1 border-t border-gray-200 dark:border-gray-600'
+                    : undefined
+                }
+                label={
                   <span className="capitalize text-gray-700 dark:text-gray-300 text-sm">
                     {channelLabel(channelName)}
                   </span>
-                  <span className="text-sm text-gray-500 dark:text-gray-400">
-                    Value: {dmxValues[channelNumber] ?? 0}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="text-xs text-gray-600 dark:text-gray-400 shrink-0">
-                    DMX ch
-                  </label>
-                  <input
-                    type="number"
+                }
+                channel={channelNumber}
+                channelBox={
+                  <DraftNumberField
+                    value={channelNumber}
                     min={1}
                     max={512}
-                    defaultValue={channelNumber}
-                    key={`${light.id}-${channelName}-${channelNumber}`}
-                    disabled={!consoleEnabled || light.id === null}
-                    onBlur={(e) => {
-                      const parsed = parseInt(e.target.value, 10)
-                      if (!Number.isFinite(parsed)) {
-                        e.target.value = String(channelNumber)
-                        return
-                      }
-                      handleChannelNumberCommit(light, channelName, channelNumber, parsed)
-                    }}
-                    className={`w-20 p-1 border rounded text-sm ${
+                    disabled={!consoleEnabled}
+                    onCommit={(channel) =>
+                      handleChannelNumberCommit(light, channelName, channelNumber, channel)
+                    }
+                    className={`w-20 p-1 border rounded-sm text-sm ${
                       channelInputModified
                         ? 'border-amber-400 dark:border-amber-500 bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100'
                         : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white'
                     }`}
                   />
-                  <input
-                    type="range"
-                    min={0}
-                    max={255}
-                    value={
-                      consoleEnabled
-                        ? consoleBuffer[channelNumber] ?? 0
-                        : dmxValues[channelNumber] ?? 0
-                    }
-                    disabled={!consoleEnabled}
-                    onChange={(e) => {
-                      const v = parseInt(e.target.value, 10)
-                      handleChannelValueChange(channelNumber, v)
-                    }}
-                    className="flex-1 min-w-[120px] slider"
-                  />
-                </div>
-              </li>
+                }
+                consoleEnabled={consoleEnabled}
+                consoleBuffer={consoleBuffer}
+                dmxValues={dmxValues}
+                onValueChange={(v) => handleChannelValueChange(channelNumber, v)}
+              />
             )
           })}
-          {/* Added channels — template-owned, so the DMX number is read-only here; the value slider
+          {/* Added channels are template-owned, so the DMX number is read-only here; the value slider
               still drives the channel so users can test it. Duplicate types collide by name, hence
               index keys and no remap input. */}
-          {alignedExtras.map((extra, i) => {
-            const label = extraChannelDisplayLabel(extraLabelFixture, i)
-            return (
-              <li key={`extra-${i}`} className="flex flex-col gap-0.5">
-                <div className="flex justify-between items-center gap-2">
-                  <span className="text-gray-700 dark:text-gray-300 text-sm">{label}</span>
-                  <span className="text-sm text-gray-500 dark:text-gray-400">
-                    Value: {dmxValues[extra.channel] ?? 0}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="text-xs text-gray-600 dark:text-gray-400 shrink-0">
-                    DMX ch
-                  </label>
-                  <input
-                    type="number"
-                    value={extra.channel}
-                    disabled
-                    readOnly
-                    className="w-20 p-1 border rounded text-sm border-gray-300 dark:border-gray-600 bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400"
-                  />
-                  <input
-                    type="range"
-                    min={0}
-                    max={255}
-                    value={
-                      consoleEnabled
-                        ? consoleBuffer[extra.channel] ?? 0
-                        : dmxValues[extra.channel] ?? 0
-                    }
-                    disabled={!consoleEnabled || extra.channel < 1}
-                    onChange={(e) => {
-                      const v = parseInt(e.target.value, 10)
-                      handleChannelValueChange(extra.channel, v)
-                    }}
-                    className="flex-1 min-w-[120px] slider"
-                  />
-                </div>
-              </li>
-            )
-          })}
+          {alignedExtras.map((extra, i) => (
+            <ConsoleChannelRow
+              key={`extra-${i}`}
+              label={
+                <span className="text-gray-700 dark:text-gray-300 text-sm">
+                  {extraChannelDisplayLabel(extraLabelFixture, i)}
+                </span>
+              }
+              channel={extra.channel}
+              channelBox={
+                <input
+                  type="number"
+                  value={extra.channel}
+                  disabled
+                  readOnly
+                  className="w-20 p-1 border rounded-sm text-sm border-gray-300 dark:border-gray-600 bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400"
+                />
+              }
+              consoleEnabled={consoleEnabled}
+              consoleBuffer={consoleBuffer}
+              dmxValues={dmxValues}
+              onValueChange={(v) => handleChannelValueChange(extra.channel, v)}
+            />
+          ))}
         </ul>
       </div>
     )
@@ -528,7 +443,9 @@ const DmxConsole: React.FC = () => {
   const renderLightsGroup = (lights: DmxLight[], title: string) => (
     <div className="mb-4 last:mb-0" key={title}>
       <h2 className="text-lg font-semibold mb-2 text-gray-800 dark:text-gray-200">{title}</h2>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div
+        className="grid gap-3"
+        style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(240px, 100%), 1fr))' }}>
         {lights.map((light) => renderFixtureCard(light))}
       </div>
     </div>
@@ -539,6 +456,7 @@ const DmxConsole: React.FC = () => {
       ? selectedRig
       : null
   const rigConfig: LightingConfiguration | null = selectedRigForUi?.config ?? null
+  const selectedRigName = rigs.find((r) => r.id === selectedRigId)?.name ?? null
 
   const hasNoLights =
     rigConfig != null &&
@@ -547,37 +465,43 @@ const DmxConsole: React.FC = () => {
     rigConfig.strobeLights.length === 0
 
   return (
-    <div className="p-6 w-full max-w-7xl mx-auto bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-200">
-      <h1 className="text-2xl font-bold mb-4 text-gray-800 dark:text-gray-200">DMX Console</h1>
-
-      <p className="text-sm text-gray-600 dark:text-gray-400 mb-1">
-        The DMX Console allows you to manually control the lights you have configured in Lights
+    <div>
+      <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+        The DMX Console allows you to manually control the lights you have configured in Light
         Layout. This lets you confirm your channel assignments are correct for each light.
       </p>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         When the console is enabled, game support is disabled.
       </p>
-      <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+      <p className="text-sm mb-4 italic font-bold text-amber-700 dark:text-yellow-400">
         <strong>Note:</strong> Changing DMX colour channel numbers here is temporary for this
-        session only and is <strong>not saved</strong> to your rig or My Lights configuration.
+        session only and is <strong>not saved</strong> to your rig or light templates.
       </p>
 
       <div className="mb-8 flex flex-wrap items-end gap-6 pt-4">
-        {advancedModeEnabled && (
+        {advancedModeEnabled ? (
           <DmxRigSelectField
             className="mb-0"
             label="Rig"
             rigs={rigs}
             selectedRigId={selectedRigId}
             onChange={(id) => void handleRigSelect(id)}
+            disabled={enabling}
             showInactiveSuffix
           />
+        ) : (
+          selectedRigName !== null && (
+            <div>
+              <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Rig</p>
+              <p className="py-2 text-gray-900 dark:text-white">{selectedRigName}</p>
+            </div>
+          )
         )}
         <div className="flex flex-wrap items-center gap-4">
           <button
             type="button"
             onClick={() => void handleToggleConsole()}
-            disabled={!consoleEnabled && (selectedRigForUi == null || hasNoLights)}
+            disabled={enabling || (!consoleEnabled && (selectedRigForUi == null || hasNoLights))}
             className={`px-4 py-2 rounded-md font-medium text-white ${
               consoleEnabled
                 ? 'bg-red-600 hover:bg-red-500'
@@ -594,7 +518,7 @@ const DmxConsole: React.FC = () => {
       </div>
 
       {(loadError || actionError) && (
-        <div className="mb-4 p-3 rounded bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-200 text-sm">
+        <div className="mb-4 p-3 rounded-sm bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-200 text-sm">
           {loadError ?? actionError}
         </div>
       )}
@@ -607,17 +531,14 @@ const DmxConsole: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-row gap-8 items-start flex-wrap">
-          <SacnToggle />
-          <ArtNetToggle />
-          <EnttecProToggle />
-          <OpenDmxToggle />
+          <DmxOutputToggles />
         </div>
       </div>
 
       {hasNoLights && (
         <div className="mb-6 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
           <div className="flex items-center">
-            <div className="flex-shrink-0">
+            <div className="shrink-0">
               <svg className="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
                 <path
                   fillRule="evenodd"
@@ -628,8 +549,7 @@ const DmxConsole: React.FC = () => {
             </div>
             <div className="ml-3">
               <h3 className="text-sm font-medium text-yellow-800 dark:text-yellow-200">
-                No lights are configured on this rig. Add lights in My Lights and assign them in
-                Lights Layout.
+                No lights are configured on this rig. Add them in DMX Setup.
               </h3>
             </div>
           </div>
@@ -643,25 +563,36 @@ const DmxConsole: React.FC = () => {
               Light Preview
             </h2>
             <StrobeChannelPreviewNotice lightingConfig={rigConfig} className="mb-3" />
-            {/* No scaling toggle: console output bypasses scaling (see setManualBuffer), so a
-                scaled preview would not be what this page sends. */}
-            <LightsDmxPreview lightingConfig={rigConfig} dmxValues={dmxValues} />
+            {previewPopOut.poppedOut ? (
+              <PoppedOutPlaceholder what="The preview" onBringBack={previewPopOut.bringBack} />
+            ) : (
+              // No scaling toggle: console output bypasses scaling (see setManualBuffer), so a
+              // scaled preview would not be what this page sends.
+              <LightsDmxPreview
+                lightingConfig={rigConfig}
+                dmxValues={dmxValues}
+                headerAction={<PopOutButton onClick={previewPopOut.popOut} />}
+              />
+            )}
           </div>
 
           <div className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-200 rounded-lg py-3">
             {rigConfig.frontLights.length > 0 &&
-              renderLightsGroup(rigConfig.frontLights as DmxLight[], 'Front Lights')}
+              renderLightsGroup(rigConfig.frontLights, 'Front Lights')}
             {rigConfig.backLights.length > 0 &&
-              renderLightsGroup([...rigConfig.backLights].reverse() as DmxLight[], 'Back Lights')}
+              renderLightsGroup([...rigConfig.backLights].reverse(), 'Back Lights')}
             {rigConfig.strobeType === ConfigStrobeType.Dedicated &&
               rigConfig.strobeLights.length > 0 &&
-              renderLightsGroup(rigConfig.strobeLights as DmxLight[], 'Strobe Lights')}
+              renderLightsGroup(rigConfig.strobeLights, 'Strobe Lights')}
           </div>
         </>
       )}
 
       {!rigConfig && selectedRigId && !loadError && (
         <p className="text-gray-600 dark:text-gray-400">Loading rig…</p>
+      )}
+      {rigsLoaded && selectedRigId === null && !advancedModeEnabled && (
+        <p className="text-gray-600 dark:text-gray-400">{noActiveRigMessage(prefs)}</p>
       )}
     </div>
   )

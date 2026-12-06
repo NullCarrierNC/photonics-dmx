@@ -1,9 +1,11 @@
 import Ajv, { DefinedError, JSONSchemaType } from 'ajv'
 import addFormats from 'ajv-formats'
 import {
+  ActionNode,
   AudioEventType,
-  Connection,
+  BaseEventNode,
   LogicNode,
+  NodeGraph,
   ValueSource,
   VariableDefinition,
 } from '../../types/nodeCueTypes'
@@ -60,64 +62,45 @@ export const extractStructuredErrors = (
   }))
 }
 
+/** Each value `keys` holds more than once, in the order it first repeats. */
+const repeated = (keys: Iterable<string>): string[] => {
+  const seen = new Set<string>()
+  const duplicates = new Set<string>()
+  for (const key of keys) {
+    if (seen.has(key)) duplicates.add(key)
+    seen.add(key)
+  }
+  return [...duplicates]
+}
+
+/** Each name a list of variable definitions declares more than once. */
+export const duplicateVariableNames = (variables: readonly VariableDefinition[]): string[] =>
+  repeated(variables.map((variable) => variable.name))
+
+/** Each id more than one cue in a file holds, whatever their kinds. */
+export const duplicateCueIds = (cues: readonly { id: string }[]): string[] =>
+  repeated(cues.map((cue) => cue.id))
+
 /**
- * Detects circular dependencies that would cause infinite synchronous execution.
- * Only logic-only cycles are reported; cycles that include at least one action node
- * are allowed because the runtime advances phase on action completion, so the loop
- * breaks across async boundaries.
+ * Each effect id more than one of a cue's effect references names. Raisers find their effect by
+ * that id alone.
  */
-export const detectCycles = (
-  connections: Connection[],
-  nodeIds: Set<string>,
-  actionIds: Set<string>,
-): string[] => {
-  const errors: string[] = []
+export const duplicateEffectReferences = (references: readonly { effectId: string }[]): string[] =>
+  repeated(references.map((reference) => reference.effectId))
 
-  const actionToAction = new Map<string, string[]>()
-  for (const conn of connections) {
-    if (nodeIds.has(conn.from) && nodeIds.has(conn.to)) {
-      const existing = actionToAction.get(conn.from) ?? []
-      existing.push(conn.to)
-      actionToAction.set(conn.from, existing)
-    }
-  }
-
-  const visited = new Set<string>()
-  const recursionStack = new Set<string>()
-
-  const dfs = (nodeId: string, path: string[]): boolean => {
-    visited.add(nodeId)
-    recursionStack.add(nodeId)
-
-    const neighbours = actionToAction.get(nodeId) ?? []
-    for (const neighbour of neighbours) {
-      if (!visited.has(neighbour)) {
-        if (dfs(neighbour, [...path, neighbour])) {
-          return true
-        }
-      } else if (recursionStack.has(neighbour)) {
-        const cycleStart = path.indexOf(neighbour)
-        const cycle = cycleStart >= 0 ? path.slice(cycleStart) : path
-        cycle.push(neighbour)
-        const cycleHasAction = cycle.some((id) => actionIds.has(id))
-        if (!cycleHasAction) {
-          errors.push(`Circular dependency detected: ${cycle.join(' → ')}`)
-        }
-        return true
-      }
-    }
-
-    recursionStack.delete(nodeId)
-    return false
-  }
-
-  for (const nodeId of nodeIds) {
-    if (!visited.has(nodeId)) {
-      dfs(nodeId, [nodeId])
-    }
-  }
-
-  return errors
+/** Each node id a graph gives to more than one node, across every node category. */
+export const duplicateNodeIds = (nodes: NodeGraph<BaseEventNode, ActionNode>): string[] => {
+  const all = [
+    ...nodes.events,
+    ...nodes.actions,
+    ...(nodes.logic ?? []),
+    ...(nodes.eventRaisers ?? []),
+    ...(nodes.eventListeners ?? []),
+    ...(nodes.effectRaisers ?? []),
+    ...(nodes.effectListeners ?? []),
+    ...(nodes.notes ?? []),
+  ]
+  return repeated(all.map((node) => node.id))
 }
 
 /**

@@ -4,12 +4,15 @@ import {
   BaseEventNode,
   BaseEffectDefinition,
   EffectEventListenerNode,
+  LOGIC_NODE_META,
+  type LogicNodeMeta,
   NetEventNode,
   YargEffectDefinition,
   VariableDefinition,
 } from '../../types/nodeCueTypes'
 import { AbstractGraphBuilder, CompiledGraphBase } from './AbstractGraphBuilder'
 import { CompilationError } from './CompilationError'
+import { actionMayWait, findLoops, logicMayWait } from '../utils/graphCycles'
 
 /**
  * Error thrown by {@link EffectCompiler} when an effect graph is invalid. A
@@ -79,6 +82,17 @@ export class EffectCompiler extends AbstractGraphBuilder {
       )
     }
 
+    // Effect-specific policy: a logic node marked cue-only belongs to cue graphs alone.
+    // A logic type this build does not know has no meta entry.
+    for (const node of logic) {
+      const meta: LogicNodeMeta | undefined = LOGIC_NODE_META[node.logicType]
+      if (meta?.cueOnly) {
+        throw new EffectCompilationError(
+          `Effects cannot contain ${meta.label} nodes ('${node.id}'): only a cue graph holds them.`,
+        )
+      }
+    }
+
     // Effect-specific policy: duplicate effect listener IDs are not allowed.
     const effectListenerIds = effectListeners.map((l) => l.id)
     const duplicateIds = effectListenerIds.filter((id, i) => effectListenerIds.indexOf(id) !== i)
@@ -117,6 +131,34 @@ export class EffectCompiler extends AbstractGraphBuilder {
         unreachableSuffix: 'any entry point',
       },
     )
+
+    // Effect-specific policy: an effect re-enters its actions and event raisers within one pass, so
+    // a loop through one needs a node in it that waits.
+    const raiserIds = eventRaisers.map((raiser) => raiser.id)
+    const synchronousIds = new Set([
+      ...logic.filter((node) => !logicMayWait(node)).map((node) => node.id),
+      ...actions.filter((action) => !actionMayWait(action)).map((action) => action.id),
+      ...raiserIds,
+    ])
+    const reentrantIds = new Set([...actions.map((action) => action.id), ...raiserIds])
+    const [loop] = findLoops(definition.connections, synchronousIds, reentrantIds)
+    if (loop) {
+      throw new EffectCompilationError(`Loop with nothing that waits: ${loop.join(' → ')}`)
+    }
+
+    // Effect-specific policy: an effect keeps every variable in its own store and has no cue group.
+    const groupScoped = definition.variables?.find((variable) => variable.scope === 'cue-group')
+    if (groupScoped) {
+      throw new EffectCompilationError(
+        `variable '${groupScoped.name}' is scoped to the cue group, which an effect does not have. Scope it to the cue.`,
+      )
+    }
+    const crossScoped = definition.variables?.find((variable) => variable.scope === 'cross-group')
+    if (crossScoped) {
+      throw new EffectCompilationError(
+        `variable '${crossScoped.name}' is shared across cue groups, which an effect has no part in. Scope it to the cue.`,
+      )
+    }
 
     return {
       definition,

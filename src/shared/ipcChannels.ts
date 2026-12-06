@@ -6,6 +6,7 @@
 // ---- Node cues ----
 export const NODE_CUES = {
   SET_DEBUG: 'node-cues:set-debug',
+  WATCH_EXECUTION: 'node-cues:watch-execution',
   LIST: 'node-cues:list',
   RELOAD: 'node-cues:reload',
   READ: 'node-cues:read',
@@ -39,12 +40,28 @@ export const RIGS = {
 export const WINDOW = {
   OPEN_CUE_EDITOR: 'open-cue-editor-window',
   OPEN_AUDIO_PREVIEW: 'open-audio-preview-window',
+  CLOSE_AUDIO_PREVIEW: 'close-audio-preview-window',
+  OPEN_DMX_PREVIEW: 'open-dmx-preview-window',
+  CLOSE_DMX_PREVIEW: 'close-dmx-preview-window',
+  /** Which pop-out windows are open. */
+  GET_POP_OUTS: 'window:get-pop-outs',
 } as const
 
 // ---- Shell ----
 export const SHELL = {
   SHOW_ITEM_IN_FOLDER: 'shell:showItemInFolder',
   OPEN_PATH: 'shell:openPath',
+} as const
+
+// ---- Notices ----
+/** The website notice feed: release notes, advisories and news. */
+export const NOTICES = {
+  GET_STATE: 'notices:get-state',
+  CHECK_NOW: 'notices:check-now',
+  MARK_READ: 'notices:mark-read',
+  OPEN_LINK: 'notices:open-link',
+  GET_IMAGE: 'notices:get-image',
+  SET_ENABLED: 'notices:set-enabled',
 } as const
 
 // ---- Lifecycle ----
@@ -61,25 +78,21 @@ export const CUE = {
   DISABLE_RB3: 'disable-rb3',
   RB3E_GET_MODE: 'rb3e-get-mode',
   RB3E_GET_STATS: 'rb3e-get-stats',
-  GET_YARG_ENABLED: 'get-yarg-enabled',
-  GET_RB3_ENABLED: 'get-rb3-enabled',
+  GET_PACKET_FORMAT_WARNINGS: 'get-packet-format-warnings',
+  GET_YARG_CUE_LIFETIME: 'get-yarg-cue-lifetime',
   YARG_LISTENER_ENABLED: 'yarg-listener-enabled',
   YARG_LISTENER_DISABLED: 'yarg-listener-disabled',
   RB3E_LISTENER_ENABLED: 'rb3e-listener-enabled',
   RB3E_LISTENER_DISABLED: 'rb3e-listener-disabled',
   SET_LISTEN_CUE_DATA: 'set-listen-cue-data',
-  CUE_STYLE: 'cue-style',
 } as const
 
 // ---- Light / senders / simulation ----
 export const LIGHT = {
   SENDER_ENABLE: 'sender-enable',
   SENDER_DISABLE: 'sender-disable',
-  SENDER_DISABLE_ALL: 'sender-disable-all',
   GET_SYSTEM_STATUS: 'get-system-status',
   GET_CUE_GROUPS: 'get-cue-groups',
-  ENABLE_CUE_GROUP: 'enable-cue-group',
-  DISABLE_CUE_GROUP: 'disable-cue-group',
   GET_NETWORK_INTERFACES: 'get-network-interfaces',
   START_TEST_EFFECT: 'start-test-effect',
   START_RB3_TEST_EFFECT: 'start-rb3-test-effect',
@@ -89,6 +102,7 @@ export const LIGHT = {
   SIMULATE_KEYFRAME: 'simulate-keyframe',
   SIMULATE_MEASURE: 'simulate-measure',
   SIMULATE_INSTRUMENT_NOTE: 'simulate-instrument-note',
+  SIMULATE_STAR_POWER: 'simulate-star-power',
   SIMULATE_POST_PROCESSING: 'simulate-post-processing',
   GET_AVAILABLE_CUES: 'get-available-cues',
   GET_AVAILABLE_AUDIO_CUES: 'get-available-audio-cues',
@@ -99,8 +113,12 @@ export const LIGHT = {
   GET_CUE_CONSISTENCY_WINDOW: 'get-cue-consistency-window',
   GET_MOTION_CUE_MIN_HOLD_MS: 'get-motion-cue-min-hold-ms',
   SET_MOTION_CUE_MIN_HOLD_MS: 'set-motion-cue-min-hold-ms',
+  GET_AUDIO_MOTION_CUE_MIN_HOLD_MS: 'get-audio-motion-cue-min-hold-ms',
+  SET_AUDIO_MOTION_CUE_MIN_HOLD_MS: 'set-audio-motion-cue-min-hold-ms',
   GET_YARG_FALLBACK_CUE_TIME_MS: 'get-yarg-fallback-cue-time-ms',
   SET_YARG_FALLBACK_CUE_TIME_MS: 'set-yarg-fallback-cue-time-ms',
+  GET_YARG_CUE_MAX_LIFETIME_MS: 'get-yarg-cue-max-lifetime-ms',
+  SET_YARG_CUE_MAX_LIFETIME_MS: 'set-yarg-cue-max-lifetime-ms',
   GET_MOTION_CUE_PROBABILITY_PERCENT: 'get-motion-cue-probability-percent',
   SET_MOTION_CUE_PROBABILITY_PERCENT: 'set-motion-cue-probability-percent',
   GET_AUDIO_MOTION_CUE_PROBABILITY_PERCENT: 'get-audio-motion-cue-probability-percent',
@@ -111,6 +129,8 @@ export const LIGHT = {
   SET_RB3_MOTION_CUE_MIN_HOLD_MS: 'set-rb3-motion-cue-min-hold-ms',
   GET_RB3_MOTION_CUE_DURATION: 'get-rb3-motion-cue-duration',
   SET_RB3_MOTION_CUE_DURATION: 'set-rb3-motion-cue-duration',
+  GET_RB3_LIGHTING_SWITCH_TIMER: 'get-rb3-lighting-switch-timer',
+  SET_RB3_LIGHTING_SWITCH_TIMER: 'set-rb3-lighting-switch-timer',
   SET_CUE_GROUP_SELECTION_MODE: 'set-cue-group-selection-mode',
   GET_CUE_GROUP_SELECTION_MODE: 'get-cue-group-selection-mode',
   SET_RB3_CUE_GROUP_SELECTION_MODE: 'set-rb3-cue-group-selection-mode',
@@ -131,16 +151,22 @@ export const LIGHT = {
   SET_RB3_MOTION_GROUP_SELECTION_MODE: 'set-rb3-motion-group-selection-mode',
   START_YARG_MOTION_CUE_SIMULATION: 'start-yarg-motion-cue-simulation',
   START_AUDIO_MOTION_CUE_SIMULATION: 'start-audio-motion-cue-simulation',
+  GET_RUNNING_MOTION_CUE: 'get-running-motion-cue',
   START_RB3_MOTION_CUE_SIMULATION: 'start-rb3-motion-cue-simulation',
   STOP_MOTION_CUE_SIMULATION: 'stop-motion-cue-simulation',
   UPDATE_SACN_CONFIG: 'update-sacn-config',
   UPDATE_ARTNET_CONFIG: 'update-artnet-config',
+  UPDATE_ENTTEC_CONFIG: 'update-enttec-config',
+  GET_MASTER_OUTPUT: 'get-master-output',
+  SET_MASTER_OUTPUT: 'set-master-output',
   CONSOLE_ENABLE: 'console-enable',
+  GET_CONSOLE_ACTIVE: 'get-console-active',
   CONSOLE_DISABLE: 'console-disable',
   CONSOLE_SEND_DMX: 'console-send-dmx',
-  CONSOLE_UPDATE_CHANNEL: 'console-update-channel',
-  CONSOLE_SET_HOME: 'console-set-home',
   CONSOLE_SET_FIXTURE_CONFIG: 'console-set-fixture-config',
+  GET_ACCESSORY_STATES: 'get-accessory-states',
+  TEST_ACCESSORY: 'test-accessory',
+  ACCESSORY_KEY_EDGE: 'accessory-key-edge',
 } as const
 
 // ---- Config ----
@@ -148,8 +174,8 @@ export const CONFIG = {
   GET_LIGHT_LIBRARY: 'get-light-library',
   GET_MY_LIGHTS: 'get-my-lights',
   SAVE_MY_LIGHTS: 'save-my-lights',
-  GET_LIGHT_LAYOUT: 'get-light-layout',
-  SAVE_LIGHT_LAYOUT: 'save-light-layout',
+  GET_ACCESSORIES: 'get-accessories',
+  SAVE_ACCESSORIES: 'save-accessories',
   GET_DMX_RIGS: 'get-dmx-rigs',
   GET_DMX_RIG: 'get-dmx-rig',
   GET_ACTIVE_RIGS: 'get-active-rigs',
@@ -173,6 +199,10 @@ export const CONFIG = {
   SET_ENABLED_AUDIO_CUE_GROUPS: 'set-enabled-audio-cue-groups',
   GET_DISABLED_YARG_CUES: 'get-disabled-yarg-cues',
   SET_DISABLED_YARG_CUES: 'set-disabled-yarg-cues',
+  GET_PREFERRED_YARG_CUES: 'get-preferred-yarg-cues',
+  SET_PREFERRED_YARG_CUES: 'set-preferred-yarg-cues',
+  GET_CUE_GROUP_WEIGHTS: 'get-cue-group-weights',
+  SET_CUE_GROUP_WEIGHTS: 'set-cue-group-weights',
   GET_DISABLED_AUDIO_CUES: 'get-disabled-audio-cues',
   SET_DISABLED_AUDIO_CUES: 'set-disabled-audio-cues',
   GET_ENABLED_YARG_MOTION_CUE_GROUPS: 'get-enabled-yarg-motion-cue-groups',
@@ -219,13 +249,12 @@ export const CHANNELS = {
   ...RIGS,
   ...WINDOW,
   ...SHELL,
+  ...NOTICES,
   ...LIFECYCLE,
   ...CUE,
   ...LIGHT,
   ...CONFIG,
 } as const
-
-export type ChannelName = (typeof CHANNELS)[keyof typeof CHANNELS]
 
 /** Every invokable channel group. Kept next to CHANNELS so a new group is added to both. */
 const INVOKE_CHANNEL_GROUPS = [
@@ -234,6 +263,7 @@ const INVOKE_CHANNEL_GROUPS = [
   RIGS,
   WINDOW,
   SHELL,
+  NOTICES,
   LIFECYCLE,
   CUE,
   LIGHT,
@@ -245,20 +275,77 @@ export const ALL_INVOKE_CHANNELS: readonly string[] = INVOKE_CHANNEL_GROUPS.flat
   Object.values(group),
 )
 
+/**
+ * Every renderer-to-main fire-and-forget channel, the keys of IpcSendMap. The preload forwards
+ * `send` on these alone, so an invoke-only channel cannot be sent to.
+ */
+export const ALL_SEND_CHANNELS = [CUE.SET_LISTEN_CUE_DATA, LIGHT.CONSOLE_SEND_DMX] as const
+
 /** Main process -> renderer (one-way send). Use when main calls webContents.send(). */
 export const RENDERER_RECEIVE = {
   SENDER_START_FAILED: 'sender-start-failed',
   SENDER_ERROR: 'sender-error',
   SENDER_NETWORK_ERROR: 'sender-network-error',
+  /**
+   * A network sender's frames stopped reaching the network while it stays on, or started reaching
+   * it again, or it went off with the failure still open.
+   */
+  SENDER_NETWORK_STATE: 'sender-network-state',
   YARG_ERROR: 'yarg-error',
   RB3_ERROR: 'rb3-error',
+  /** Audio stayed off for a reason no switch press answered, such as a refused restore. */
+  AUDIO_ERROR: 'audio-error',
   CONTROLLERS_RESTARTED: 'controllers-restarted',
+  /**
+   * A DMX rig was saved or deleted, so every window reads the rigs again. Sent before the restart
+   * the write may start, and whether or not that restart succeeds.
+   */
+  DMX_RIGS_CHANGED: 'dmx-rigs:changed',
+  /** Main wrote the light templates, so every window holding them takes the list it carries. */
+  MY_LIGHTS_CHANGED: 'my-lights:changed',
+  /**
+   * A settings file recovery happened while the app runs. Collect it with
+   * GET_CORRUPT_RECOVERY_EVENTS.
+   */
+  CONFIG_RECOVERY_QUEUED: 'config:recovery-queued',
+  /** The notices to show changed: a check, one read, or notices turned on or off. */
+  NOTICES_CHANGED: 'notices:changed',
+  /**
+   * Help, Check for Updates was chosen, so the main window shows its Notifications page and, once
+   * it shows, checks for notices.
+   */
+  NOTICES_OPEN_PAGE: 'notices:open-page',
+  /**
+   * The packet format warnings main holds changed: YARG or RB3E is sending a format this build
+   * does not recognise, or its stream reads again, or its listener stopped.
+   */
+  PACKET_FORMAT_WARNINGS: 'listener:packet-format-warnings',
+  /**
+   * Blackout was latched or released by a writer other than the sidebar, so every window can
+   * follow. Main holds the authoritative state but answers SET_MASTER_OUTPUT only to the caller,
+   * and the blackout shortcut writes from any window and from the main process itself.
+   */
+  MASTER_OUTPUT_CHANGED: 'master-output:changed',
+  /**
+   * Broadcast after SAVE_PREFS so all windows rebind the blackout shortcut (Preferences → all
+   * windows). Carries the resolved key and scope together, since SAVE_PREFS takes a partial and a
+   * window that missed an earlier change would otherwise apply half of this one.
+   */
+  BLACKOUT_SHORTCUT_CHANGED: 'blackout-shortcut:changed',
+  /** The DMX accessory list was saved, so every window reads the new one. */
+  ACCESSORIES_CHANGED: 'accessories:changed',
+  /** An accessory started or ended a burst or cooldown. */
+  ACCESSORY_STATES_CHANGED: 'accessories:states-changed',
   AUDIO_ENABLE: 'audio:enable',
   AUDIO_DISABLE: 'audio:disable',
   /** Broadcast after SET_AUDIO_ENABLED so all windows sync Enable Audio UI. */
   AUDIO_ENABLED_CHANGED: 'audio:enabled-changed',
+  /** Broadcast on every YARG or RB3 listener start and stop, whatever caused it. */
+  LISTENER_ENABLED_CHANGED: 'listener:enabled-changed',
   AUDIO_CONFIG_UPDATE: 'audio:config-update',
   AUDIO_GAME_MODE_UPDATE: 'audio:game-mode-update',
+  /** YARG enabled groups or per-cue disables changed (Preferences or a cue save, all windows). */
+  YARG_CUE_GROUPS_CHANGED: 'yarg:cue-groups-changed',
   /** Enabled audio cue groups or per-cue disables changed (Preferences → all windows). */
   AUDIO_CUE_GROUPS_CHANGED: 'audio:cue-groups-changed',
   /** YARG motion enabled groups or per-cue disables changed (Preferences → all windows). */
@@ -281,6 +368,8 @@ export const RENDERER_RECEIVE = {
   RB3_GAME_MODE_CUE_CHANGE: 'rb3:game-mode-cue-change',
   /** RB3 game-mode primary-cue switch window (deadline + pending Light-1 edge) for countdown UI. */
   RB3_GAME_MODE_DEADLINE: 'rb3:game-mode-deadline',
+  /** YARG max cue time window (deadline + pending beat) for countdown UI. */
+  YARG_CUE_LIFETIME_DEADLINE: 'yarg:cue-lifetime-deadline',
   /** Game Mode primary cue changed (main process → renderer). */
   AUDIO_GAME_MODE_CUE_CHANGE: 'audio:game-mode-cue-change',
   /** Game Mode next-cue switch window (deadline + pending beat) for countdown UI. */
@@ -289,10 +378,10 @@ export const RENDERER_RECEIVE = {
   AUDIO_STROBE_STATE: 'audio:strobe-state',
   /** Mirrored AudioLightingData for Audio Preview window (main process → single target window). */
   AUDIO_DATA_MIRROR: 'audio:data-mirror',
+  /** Which pop-out windows are open, after one opens or closes. */
+  POP_OUTS_CHANGED: 'window:pop-outs-changed',
   CUE_STATE_UPDATE: 'cue-state-update',
   DMX_VALUES: 'dmx-values',
-  /** A persisted JSON file failed parse or schema; bad file was renamed, defaults were written. */
-  CONFIG_CORRUPT_RECOVERED: 'config:corrupt-recovered',
   CUE_HANDLED: 'cue-handled',
   NODE_CUES_CHANGED: 'node-cues:changed',
   EFFECTS_CHANGED: 'effects:changed',
@@ -301,11 +390,17 @@ export const RENDERER_RECEIVE = {
   NODE_CUE_RUNTIME_ERROR: 'node-cue:runtime-error',
   /** Controller-manager lifecycle phase changed (every transition between phases). */
   LIFECYCLE_PHASE_CHANGED: 'lifecycle:phase-changed',
+  /** Main left DMX console mode without a page asking, with the reason to show the user. */
+  CONSOLE_LEFT: 'console:left',
+  /** Whether main holds the DMX console open or opening, on each change. */
+  CONSOLE_ACTIVE_CHANGED: 'console:active-changed',
 } as const
-
-export type RendererReceiveChannel = (typeof RENDERER_RECEIVE)[keyof typeof RENDERER_RECEIVE]
 
 /** Renderer -> main (main process listens). Use when main calls ipcMain.on(). */
 export const RENDERER_SEND = {
   AUDIO_DATA: 'audio:data',
+  /** Whether the page holds unsaved changes, so a Quit can ask about it before closing anything. */
+  UNSAVED_CHANGES: 'window:unsaved-changes',
+  /** A page's warning or error, which main writes to the log file under the window it came from. */
+  LOG_ENTRY: 'log:renderer-entry',
 } as const

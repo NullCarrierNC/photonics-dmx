@@ -6,6 +6,7 @@ import { EffectRegistry } from './EffectRegistry'
 import { BaseAudioNodeCue } from './BaseAudioNodeCue'
 import type { RuntimeBroadcaster } from '../../../runtime/broadcaster'
 import { noopRuntimeBroadcaster } from '../../../runtime/broadcaster'
+import type { NodeCueDebugSwitch } from './executionTypes'
 
 /**
  * Maximum BPM passed into audio motion graphs. Detected tempo can spike; motion-pattern speed is in Hz
@@ -33,6 +34,7 @@ export class AudioMotionNodeCue extends BaseAudioNodeCue implements IAudioCue {
     compiledCue: CompiledAudioCue,
     effectRegistry?: EffectRegistry,
     runtimeBroadcaster?: RuntimeBroadcaster,
+    debug?: NodeCueDebugSwitch,
   ) {
     const definition = compiledCue.definition as AudioNodeCueDefinition
     if (definition.kind !== 'motion') {
@@ -45,10 +47,11 @@ export class AudioMotionNodeCue extends BaseAudioNodeCue implements IAudioCue {
       effectRegistry,
       runtimeBroadcaster ?? noopRuntimeBroadcaster(),
       motion.id,
+      debug,
     )
   }
 
-  protected transformCueDataForExecution(data: AudioCueData): AudioCueData {
+  protected override transformCueDataForExecution(data: AudioCueData): AudioCueData {
     return withMotionSafeAudioData(data)
   }
 
@@ -57,6 +60,10 @@ export class AudioMotionNodeCue extends BaseAudioNodeCue implements IAudioCue {
   }
 
   protected skipEffectRemovalOnStop(): boolean {
+    return false
+  }
+
+  protected drawsOverLook(): boolean {
     return false
   }
 }

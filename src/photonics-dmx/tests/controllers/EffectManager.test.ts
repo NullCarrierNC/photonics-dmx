@@ -20,8 +20,14 @@ import { TransitionEngine } from '../../controllers/sequencer/TransitionEngine'
 import { EffectTransformer } from '../../controllers/sequencer/EffectTransformer'
 import { SystemEffectsController } from '../../controllers/sequencer/SystemEffectsController'
 import { LightTransitionController } from '../../controllers/sequencer/LightTransitionController'
-import { Effect, EffectTransition } from '../../types'
+import { Effect, EffectTransition, TrackedLight } from '../../types'
 import { createMockTrackedLight, createMockRGBIP } from '../helpers/testFixtures'
+import {
+  resetLogConfiguration,
+  setLogSink,
+  setMinLogLevel,
+  type LogEntry,
+} from '../../../shared/logger'
 import { afterEach, beforeEach, describe, jest, it, expect } from '@jest/globals'
 import {
   ILayerManager,
@@ -59,21 +65,14 @@ describe('EffectManager', () => {
       getQueuedEffect: jest.fn(),
       cleanupUnusedLayers: jest.fn(),
       getActiveEffects: jest.fn().mockReturnValue(new Map()),
-      getEffectQueue: jest.fn().mockReturnValue({
-        clear: jest.fn(),
-      }),
+      getEffectQueue: jest.fn().mockReturnValue(new Map()),
       getAllLayers: jest.fn().mockReturnValue([]),
       getLightTransitionController: jest.fn().mockReturnValue(lightTransitionController),
       setLayerLastUsed: jest.fn(),
-      getLightState: jest.fn(),
-      clearLayerStates: jest.fn(),
-      captureFinalStates: jest.fn(),
       resetLayerTracking: jest.fn(),
-      captureInitialStates: jest.fn().mockReturnValue(new Map()),
       // New bulk clear methods
       clearAllActiveEffects: jest.fn(),
       clearAllQueuedEffects: jest.fn(),
-      clearAllLayerStates: jest.fn(),
       clearAllLayerTracking: jest.fn(),
     } as unknown as jest.Mocked<LayerManager>
 
@@ -84,8 +83,6 @@ describe('EffectManager', () => {
       handleTransitioning: jest.fn(),
       handleWaitingUntil: jest.fn(),
       getLightTransitionController: jest.fn().mockReturnValue(lightTransitionController),
-      getFinalState: jest.fn(),
-      clearFinalStates: jest.fn(),
       setEffectManager: jest.fn(),
     } as unknown as jest.Mocked<TransitionEngine>
 
@@ -146,10 +143,10 @@ describe('EffectManager', () => {
       removeLightLayer: jest.fn(),
       getFinalLightState: jest.fn(),
       getLightState: jest.fn(),
-      resetLightStates: jest.fn(),
       clearAllTransitions: jest.fn(),
       beginClearingSequence: jest.fn(),
       endClearingSequence: jest.fn(),
+      getPublishedFrameCount: jest.fn().mockReturnValue(0),
     } as unknown as jest.Mocked<LightTransitionController>
 
     transitionEngine.getLightTransitionController.mockReturnValue(lightTransitionController)
@@ -260,7 +257,7 @@ describe('EffectManager', () => {
       )
     })
 
-    it('should cancel blackout if adding an effect below blackout threshold (255)', () => {
+    it('leaves an active blackout running when an effect is added', () => {
       // Mock blackout active state
       systemEffects.isBlackoutActive.mockReturnValue(true)
 
@@ -287,8 +284,7 @@ describe('EffectManager', () => {
       // Call the addEffect method
       effectManager.addEffect('test', effect)
 
-      // Verify blackout was canceled
-      expect(systemEffects.cancelBlackout).toHaveBeenCalled()
+      expect(systemEffects.cancelBlackout).not.toHaveBeenCalled()
     })
 
     it('should ignore an effect with no transitions during blackout without throwing', () => {
@@ -451,7 +447,7 @@ describe('EffectManager', () => {
       )
 
       expect(applied).toBe(true)
-      expect(registryOf(effectManager).get('pos:0')).toBe(onComplete)
+      expect(registryOf(effectManager).get('pos:0')).toEqual([onComplete])
       expect(onComplete).not.toHaveBeenCalled()
     })
 
@@ -465,7 +461,7 @@ describe('EffectManager', () => {
       expect(first).toHaveBeenCalledTimes(1)
       expect(first).toHaveBeenCalledWith(true)
       expect(second).not.toHaveBeenCalled()
-      expect(registryOf(effectManager).get('pos:0')).toBe(second)
+      expect(registryOf(effectManager).get('pos:0')).toEqual([second])
     })
 
     it('does not fire a callback when no effect held the name', () => {
@@ -490,7 +486,7 @@ describe('EffectManager', () => {
       expect(applied).toBe(false)
       expect(held).not.toHaveBeenCalled()
       expect(rejected).not.toHaveBeenCalled()
-      expect(registryOf(effectManager).get('pos:0')).toBe(held)
+      expect(registryOf(effectManager).get('pos:0')).toEqual([held])
     })
   })
 
@@ -593,8 +589,47 @@ describe('EffectManager', () => {
     })
   })
 
+  describe('unblocked submissions with a completion callback', () => {
+    const flash = (): Effect => ({
+      id: 'flash',
+      description: 'Flash',
+      transitions: [
+        {
+          lights: [createMockTrackedLight()],
+          layer: 1,
+          waitForCondition: 'none',
+          waitForTime: 0,
+          transform: { color: createMockRGBIP(), easing: 'linear', duration: 100 },
+          waitUntilCondition: 'none',
+          waitUntilTime: 0,
+        },
+      ],
+    })
+
+    it('holds the callback for the run already using the name', () => {
+      const lightMap = new Map([['test-light-1', { name: 'flash', layer: 1 }]])
+      layerManager.getActiveEffects.mockReturnValue(new Map([[1, lightMap]]) as never)
+      const onComplete = jest.fn()
+
+      expect(effectManager.addEffectUnblockedNameWithCallback('flash', flash(), onComplete)).toBe(
+        true,
+      )
+      expect(onComplete).not.toHaveBeenCalled()
+    })
+
+    it('reports a blackout refusal and never calls back', () => {
+      systemEffects.isBlackoutActive.mockReturnValue(true)
+      const onComplete = jest.fn()
+
+      expect(effectManager.setEffectUnblockedNameWithCallback('flash', flash(), onComplete)).toBe(
+        false,
+      )
+      expect(onComplete).not.toHaveBeenCalled()
+    })
+  })
+
   describe('addEffectUnblockedName', () => {
-    it('names the rig in the duplicate-name warning when the manager drives one', () => {
+    it('names the rig in the refusal it logs when the manager drives one', () => {
       const effectName = 'test-effect'
       const effect: Effect = {
         id: 'test-effect',
@@ -641,12 +676,20 @@ describe('EffectManager', () => {
         systemEffects as unknown as ISystemEffectsController,
         'Mix RGB&MH',
       )
-      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+      const entries: LogEntry[] = []
+      setMinLogLevel('debug')
+      setLogSink((entry) => entries.push(entry))
 
-      expect(labelled.addEffectUnblockedName(effectName, effect)).toBe(false)
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('[rig: Mix RGB&MH]'))
+      try {
+        expect(labelled.addEffectUnblockedName(effectName, effect)).toBe(false)
+      } finally {
+        resetLogConfiguration()
+      }
 
-      warn.mockRestore()
+      const refusal = entries.find((e) => e.message.includes('already running'))
+      expect(refusal?.message).toContain('[rig: Mix RGB&MH]')
+      // Held cues re-submit on every frame, so the refusal stays below the default level.
+      expect(refusal?.level).toBe('debug')
     })
 
     it('should not add effect if one with the same name exists on any layer', () => {
@@ -910,7 +953,7 @@ describe('EffectManager', () => {
       const firstState = firstCall[2] as LightEffectState
       const secondState = secondCall[2] as LightEffectState
 
-      expect(firstState.effectRunId).toBeTruthy()
+      expect(firstState.effectRunId).toMatch(/.+/)
       expect(secondState.effectRunId).toBe(firstState.effectRunId)
 
       // Complete the first light - should not restart yet
@@ -920,6 +963,140 @@ describe('EffectManager', () => {
       // Complete the second light - should restart the effect (adds two more active effects)
       effectManager.onLightEffectComplete(secondState)
       expect(layerManager.addActiveEffect).toHaveBeenCalledTimes(4)
+    })
+
+    describe('superseding an earlier run of the same name', () => {
+      const light = createMockTrackedLight({ id: 'light-a', position: 1 })
+
+      const effectOn = (lights: TrackedLight[]): Effect => ({
+        id: 'persistent-effect',
+        description: 'Persistent test effect',
+        transitions: [
+          {
+            lights,
+            layer: 1,
+            waitForCondition: 'none',
+            waitForTime: 0,
+            transform: { color: createMockRGBIP(), easing: 'linear', duration: 100 },
+            waitUntilCondition: 'none',
+            waitUntilTime: 0,
+          },
+        ],
+      })
+
+      /** Submits a persistent run and returns the state of the light it started. */
+      const startRun = (name = 'persistent-effect'): LightEffectState => {
+        effectManager.addEffect(name, effectOn([light]), true)
+        return layerManager.addActiveEffect.mock.calls[0][2] as LightEffectState
+      }
+
+      /** Whether completing this light restarted its run. */
+      const restartsOn = (state: LightEffectState): boolean => {
+        const before = layerManager.addActiveEffect.mock.calls.length
+        effectManager.onLightEffectComplete(state)
+        return layerManager.addActiveEffect.mock.calls.length > before
+      }
+
+      it('ends the earlier run when the name is submitted again persistently', () => {
+        const firstState = startRun()
+
+        effectManager.addEffect('persistent-effect', effectOn([light]), true)
+
+        expect(restartsOn(firstState)).toBe(false)
+      })
+
+      it('ends the earlier run when the name is submitted again without persistence', () => {
+        const firstState = startRun()
+
+        effectManager.addEffect('persistent-effect', effectOn([light]))
+
+        expect(restartsOn(firstState)).toBe(false)
+      })
+
+      it('keeps the run when the resubmission is refused for a duplicate name', () => {
+        const firstState = startRun()
+        layerManager.getActiveEffects.mockReturnValue(
+          new Map([[1, new Map([['light-a', { name: 'persistent-effect' }]])]]) as never,
+        )
+
+        expect(effectManager.addEffectUnblockedName('persistent-effect', effectOn([light]))).toBe(
+          false,
+        )
+
+        expect(restartsOn(firstState)).toBe(true)
+      })
+
+      it('keeps the run when the resubmission carries no transitions', () => {
+        const firstState = startRun()
+
+        effectManager.addEffect('persistent-effect', {
+          id: 'persistent-effect',
+          description: 'Persistent test effect',
+          transitions: [],
+        })
+
+        expect(restartsOn(firstState)).toBe(true)
+      })
+
+      it('keeps the run when the resubmission targets no lights', () => {
+        const firstState = startRun()
+
+        effectManager.addEffect('persistent-effect', effectOn([]))
+
+        expect(restartsOn(firstState)).toBe(true)
+      })
+
+      /** Seeds one queued entry for this name and reports whether a submission dropped it. */
+      const queuedEntrySurvives = (submit: () => void): boolean => {
+        const queue = new Map([
+          [1, new Map([['light-a', { name: 'persistent-effect', lightId: 'light-a' }]])],
+        ])
+        layerManager.getEffectQueue.mockReturnValue(queue as never)
+        layerManager.getQueuedEffect.mockImplementation(
+          (layer, lightId) => queue.get(layer as number)?.get(lightId as string) as never,
+        )
+        layerManager.removeQueuedEffect.mockImplementation((layer, lightId) => {
+          queue.get(layer as number)?.delete(lightId as string)
+        })
+
+        submit()
+
+        return queue.get(1)!.has('light-a')
+      }
+
+      it('drops the queued entries of the name it supersedes', () => {
+        expect(
+          queuedEntrySurvives(() =>
+            effectManager.addEffect('persistent-effect', effectOn([light]), true),
+          ),
+        ).toBe(false)
+      })
+
+      it('keeps queued entries when the submission is refused', () => {
+        layerManager.getActiveEffects.mockReturnValue(
+          new Map([[1, new Map([['light-a', { name: 'persistent-effect' }]])]]) as never,
+        )
+
+        expect(
+          queuedEntrySurvives(() =>
+            effectManager.addEffectUnblockedName('persistent-effect', effectOn([light])),
+          ),
+        ).toBe(true)
+      })
+
+      it('keeps queued entries when the submission targets no lights', () => {
+        expect(
+          queuedEntrySurvives(() => effectManager.addEffect('persistent-effect', effectOn([]))),
+        ).toBe(true)
+      })
+
+      it('keeps runs registered under other names', () => {
+        const firstState = startRun()
+
+        effectManager.addEffect('other-effect', effectOn([light]), true)
+
+        expect(restartsOn(firstState)).toBe(true)
+      })
     })
   })
 
@@ -1078,8 +1255,25 @@ describe('EffectManager', () => {
       // Call removeEffect
       effectManager.removeEffect(effectName, layer)
 
-      // Verify effect was removed (removeEffect calls removeEffectByLayer which calls removeActiveEffect for each light)
       expect(layerManager.removeActiveEffect).toHaveBeenCalledWith(layer, 'test-light-1')
+    })
+
+    it('removes every light running the name and leaves other names on the layer', () => {
+      const effectName = 'test-effect'
+      const layer = 1
+      const lightMap = new Map()
+      for (const lightId of ['light-1', 'light-2', 'light-3']) {
+        lightMap.set(lightId, { name: effectName, layer, lightId })
+      }
+      lightMap.set('light-4', { name: 'other-effect', layer, lightId: 'light-4' })
+      layerManager.getActiveEffects.mockReturnValue(new Map([[layer, lightMap]]))
+
+      effectManager.removeEffect(effectName, layer)
+
+      for (const lightId of ['light-1', 'light-2', 'light-3']) {
+        expect(layerManager.removeActiveEffect).toHaveBeenCalledWith(layer, lightId)
+      }
+      expect(layerManager.removeActiveEffect).not.toHaveBeenCalledWith(layer, 'light-4')
     })
 
     it('should not remove an effect if name does not match', () => {
@@ -1128,7 +1322,6 @@ describe('EffectManager', () => {
       // Verify bulk clear methods were called
       expect(layerManager.clearAllActiveEffects).toHaveBeenCalled()
       expect(layerManager.clearAllQueuedEffects).toHaveBeenCalled()
-      expect(layerManager.clearAllLayerStates).toHaveBeenCalled()
       expect(layerManager.clearAllLayerTracking).toHaveBeenCalled()
 
       // Since we can't easily test the internal implementation, let's just verify that
@@ -1152,7 +1345,7 @@ describe('EffectManager', () => {
       )
       const callbacks = (effectManagerWithCallbacks as any)
         .effectCallbacks as EffectCallbackRegistry
-      callbacks.set('orphan', () => {})
+      callbacks.add('orphan', () => {})
 
       effectManagerWithCallbacks.removeAllEffects()
 
@@ -1169,7 +1362,7 @@ describe('EffectManager', () => {
       const callbacks = (effectManagerWithCallbacks as any)
         .effectCallbacks as EffectCallbackRegistry
       const cb = jest.fn()
-      callbacks.set('pending', cb)
+      callbacks.add('pending', cb)
 
       effectManagerWithCallbacks.removeAllEffects()
 
@@ -1178,7 +1371,7 @@ describe('EffectManager', () => {
       expect(callbacks.size).toBe(0)
     })
 
-    it('setEffectWithCallback keeps the callback registered after the internal clear', () => {
+    it('setEffectUnblockedNameWithCallback keeps the callback registered after the internal clear', () => {
       const effect: Effect = {
         id: 'cb-effect',
         description: 'callback effect',
@@ -1197,12 +1390,11 @@ describe('EffectManager', () => {
         ],
       }
       const onComplete = jest.fn()
-      effectManager.setEffectWithCallback('cb-effect', effect, onComplete)
+      effectManager.setEffectUnblockedNameWithCallback('cb-effect', effect, onComplete)
 
       const callbacks = (effectManager as any).effectCallbacks as EffectCallbackRegistry
-      // setEffect clears callbacks internally, so registering before it (the old order) would have
-      // left this empty; the callback must survive to fire on completion.
-      expect(callbacks.get('cb-effect')).toBe(onComplete)
+      // The set clears held callbacks as it runs, and this one is registered after that clear.
+      expect(callbacks.get('cb-effect')).toEqual([onComplete])
     })
   })
 })

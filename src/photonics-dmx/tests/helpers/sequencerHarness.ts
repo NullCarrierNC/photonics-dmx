@@ -3,18 +3,23 @@ import { Sequencer } from '../../controllers/sequencer/Sequencer'
 import { LightTransitionController } from '../../controllers/sequencer/LightTransitionController'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { DmxLightManager } from '../../controllers/DmxLightManager'
-import {
-  createMockDmxLight,
-  createMockMovingHeadDmxLight,
-  createMockLightingConfig,
-} from './testFixtures'
-import type { Clock } from '../../controllers/sequencer/Clock'
+import { rgbLight, rgbMovingHeadLight, createMockLightingConfig } from './testFixtures'
+import type { ClockSource } from '../../controllers/sequencer/Clock'
+import { ConfigStrobeType } from '../../types'
 import type { DmxLight, RGBIO } from '../../types'
+import { OutputPacing } from '../../controllers/outputPacing'
 
-export class ManualTestClock {
+/** A clock the test advances by hand, one tick per `tick` call. */
+export class ManualTestClock implements ClockSource {
   private callbacks = new Set<(deltaTime: number) => void>()
   private currentTimeMs = 0
   private tickCount = 0
+
+  constructor(private readonly intervalMs: number = 10) {}
+
+  public getIntervalMs(): number {
+    return this.intervalMs
+  }
 
   public onTick(callback: (deltaTime: number) => void): void {
     this.callbacks.add(callback)
@@ -46,6 +51,10 @@ export class ManualTestClock {
 
   public getTickCount(): number {
     return this.tickCount
+  }
+
+  public destroy(): void {
+    this.callbacks.clear()
   }
 
   public tick(deltaMs: number): void {
@@ -83,13 +92,13 @@ const createLights = (
   startIndex: number,
   movingHead: boolean,
 ): DmxLight[] => {
-  const factory =
-    movingHead && group !== 'strobe' ? createMockMovingHeadDmxLight : createMockDmxLight
+  const factory = movingHead && group !== 'strobe' ? rgbMovingHeadLight : rgbLight
   return Array.from({ length: count }, (_, index) =>
     factory({
       id: `${group}-${startIndex + index + 1}`,
       group,
       position: startIndex + index + 1,
+      isStrobeEnabled: group === 'strobe',
     }),
   )
 }
@@ -101,8 +110,10 @@ export const createSequencerHarness = (options: SequencerHarnessOptions = {}): S
   const backLights = createLights(backCount, 'back', frontCount, movingHead)
   const strobeLights = createLights(strobeCount, 'strobe', frontCount + backCount, movingHead)
 
+  // The strobe row is marked "Use as strobe", which strobes in a Strobe Enabled Lights rig.
   const config = createMockLightingConfig({
     numLights: frontCount + backCount + strobeCount,
+    strobeType: strobeCount > 0 ? ConfigStrobeType.AllCapable : ConfigStrobeType.None,
     frontLights,
     backLights,
     strobeLights,
@@ -115,7 +126,7 @@ export const createSequencerHarness = (options: SequencerHarnessOptions = {}): S
   const performanceSpy = jest
     .spyOn(performance, 'now')
     .mockImplementation(() => clock.getCurrentTimeMs())
-  const sequencer = new Sequencer(lightTransitionController, clock as unknown as Clock)
+  const sequencer = new Sequencer(lightTransitionController, clock, '', new OutputPacing())
 
   const frontLightIds = lightManager.getLights(['front'], ['all']).map((light) => light.id)
   const backLightIds = lightManager.getLights(['back'], ['all']).map((light) => light.id)

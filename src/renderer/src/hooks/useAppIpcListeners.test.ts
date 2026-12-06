@@ -2,9 +2,11 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import * as ipcHelpers from '../utils/ipcHelpers'
 import * as ipcApi from '../ipcApi'
+import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { useAppIpcListeners, type UseAppIpcListenersParams } from './useAppIpcListeners'
 import { useYargErrorHandler } from './useYargErrorHandler'
+import { installWindowApi } from '@renderer/tests/helpers/windowApiStub'
 
 jest.mock('../../../shared/logger', () => {
   const warn = jest.fn()
@@ -20,23 +22,18 @@ jest.mock('../../../shared/logger', () => {
   }
 })
 
-jest.mock('../ipcApi', () => {
-  const actual = jest.requireActual<typeof import('../ipcApi')>('../ipcApi')
-  return {
-    ...actual,
-    getAppVersion: jest.fn().mockResolvedValue('9.9.9'),
-    getPrefs: jest.fn().mockResolvedValue({}),
-    getValidationErrors: jest.fn().mockResolvedValue([]),
-    getCorruptRecoveryEvents: jest.fn().mockResolvedValue({ files: [] }),
-    saveLightLayout: jest.fn().mockResolvedValue(undefined),
-  }
-})
+jest.mock(
+  '../ipcApi',
+  () =>
+    jest.requireActual<typeof import('@renderer/tests/helpers/ipcApiMock')>(
+      '@renderer/tests/helpers/ipcApiMock',
+    ).ipcApiMock,
+)
 
 const getAppVersion = jest.mocked(ipcApi.getAppVersion)
 const getPrefs = jest.mocked(ipcApi.getPrefs)
 const getValidationErrors = jest.mocked(ipcApi.getValidationErrors)
 const getCorruptRecoveryEvents = jest.mocked(ipcApi.getCorruptRecoveryEvents)
-const saveLightLayout = jest.mocked(ipcApi.saveLightLayout)
 
 const loggerMocks = jest.requireMock<{
   __testLoggerMocks: { warn: jest.Mock; error: jest.Mock }
@@ -52,6 +49,7 @@ function minimalParams(over: Partial<UseAppIpcListenersParams> = {}): UseAppIpcL
     handleSenderError: jest.fn(),
     handleYargError: jest.fn(),
     handleRb3Error: jest.fn(),
+    handleAudioError: jest.fn(),
     handleNodeCueRuntimeError: jest.fn(),
     handleSenderNetworkError: jest.fn(),
     handleCueStateUpdate: jest.fn(),
@@ -66,23 +64,17 @@ function minimalParams(over: Partial<UseAppIpcListenersParams> = {}): UseAppIpcL
 }
 
 beforeAll(() => {
-  Object.defineProperty(window, 'api', {
-    value: {
-      receive: jest.fn().mockReturnValue(jest.fn()),
-    },
-    configurable: true,
-  })
+  installWindowApi()
 })
 
 describe('useAppIpcListeners', () => {
   beforeEach(() => {
     jest.clearAllMocks()
-  })
-
-  it('does not call saveLightLayout (layout is persisted from LightsLayout / explicit save only)', async () => {
-    renderHook(() => useAppIpcListeners(minimalParams()))
-    await waitFor(() => expect(getPrefs).toHaveBeenCalled())
-    expect(saveLightLayout).not.toHaveBeenCalled()
+    resetIpcApiMock()
+    getAppVersion.mockResolvedValue('9.9.9')
+    getPrefs.mockResolvedValue({} as never)
+    getValidationErrors.mockResolvedValue([])
+    getCorruptRecoveryEvents.mockResolvedValue({ files: [] } as never)
   })
 
   it('runs initial fetches once; rerender does not trigger additional fetches', async () => {
@@ -111,6 +103,42 @@ describe('useAppIpcListeners', () => {
     const n0 = addSpy.mock.calls.length
     rerender(minimalParams())
     expect(addSpy.mock.calls.length).toBe(n0)
+  })
+
+  it('collects the recoveries main queues while the app runs', async () => {
+    let onRecoveryQueued: (() => void) | undefined
+    const addSpy = jest.spyOn(ipcHelpers, 'addIpcListener').mockImplementation((channel, cb) => {
+      if (channel === RENDERER_RECEIVE.CONFIG_RECOVERY_QUEUED) {
+        onRecoveryQueued = cb as () => void
+      }
+    })
+    const handleConfigCorruptRecovered = jest.fn()
+    renderHook(() => useAppIpcListeners(minimalParams({ handleConfigCorruptRecovered })))
+    await waitFor(() => expect(onRecoveryQueued).toBeDefined())
+    await waitFor(() => expect(getCorruptRecoveryEvents).toHaveBeenCalledTimes(1))
+    const files = [{ fileName: 'lights.json', reason: 'schema' }]
+    getCorruptRecoveryEvents.mockResolvedValue({ files } as never)
+
+    onRecoveryQueued!()
+
+    await waitFor(() => expect(handleConfigCorruptRecovered).toHaveBeenCalledWith({ files }))
+    addSpy.mockRestore()
+  })
+
+  it('hands an audio error to the audio error handler', async () => {
+    let onAudioError: ((payload: unknown) => void) | undefined
+    const addSpy = jest.spyOn(ipcHelpers, 'addIpcListener').mockImplementation((channel, cb) => {
+      if (channel === RENDERER_RECEIVE.AUDIO_ERROR) onAudioError = cb as typeof onAudioError
+    })
+    const handleAudioError = jest.fn()
+    renderHook(() => useAppIpcListeners(minimalParams({ handleAudioError })))
+    await waitFor(() => expect(onAudioError).toBeDefined())
+    const payload = { type: 'restore-refused', message: 'No rig is active.', autoDisabled: true }
+
+    onAudioError!(payload)
+
+    expect(handleAudioError).toHaveBeenCalledWith(payload)
+    addSpy.mockRestore()
   })
 
   it('routes YARG_ERROR IPC warnings through the real App handler without disabling YARG', async () => {

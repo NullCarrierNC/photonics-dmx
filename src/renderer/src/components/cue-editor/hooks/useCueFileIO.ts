@@ -1,17 +1,16 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
+import equal from 'fast-deep-equal'
 import type { NodeCueFileSummary } from '../../../../../photonics-dmx/cues/node/loader/NodeCueLoader'
 import type {
   AudioNodeCueDefinition,
   AudioEffectDefinition,
-  NodeCueFile,
   NodeCueKind,
   NodeCueMode,
   NetNodeCueDefinition,
   YargEffectDefinition,
-  EffectFile,
 } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import type { EditorDocument } from '../lib/types'
-import { firstByName } from '../lib/cueUtils'
+import { fileBasename, firstByName } from '../lib/cueUtils'
 import {
   clearLastFilePathForMode,
   modeKeyFor,
@@ -31,6 +30,7 @@ import {
   validateNodeCue,
   validateEffect,
 } from '../../../ipcApi'
+import { orThrow, wasCancelled } from '../../../ipc/ipcResult'
 import { createLogger } from '../../../../../shared/logger'
 
 const log = createLogger('useCueFileIO')
@@ -56,7 +56,7 @@ export type UseCueFileIOParams = {
       | AudioEffectDefinition
       | null,
   ) => void
-  getUpdatedDocument: () => NodeCueFile | EffectFile | null
+  getUpdatedDocument: () => EditorDocument | null
   rememberLastFilePath: (path: string | null) => void
   clearLastFilePath: () => void
   refreshFiles: () => Promise<void>
@@ -106,6 +106,42 @@ export function useCueFileIO({
   // Monotonic token shared by every read below: only the most recently issued read may commit
   // state, so fast tab switches cannot land a slower earlier read on top of a newer one.
   const selectRequestRef = useRef(0)
+  // The document open now, read by a save that resolves after the user carried on editing.
+  const openDocRef = useRef(editorDoc)
+  useLayoutEffect(() => {
+    openDocRef.current = editorDoc
+  }, [editorDoc])
+
+  /** Drops every read in flight, for an action that opens something without reading a file. */
+  const supersedeReads = useCallback((): void => {
+    selectRequestRef.current += 1
+  }, [])
+
+  /** Whether nothing was selected since `token` was issued and the document is still `path`. */
+  const isStillOpen = useCallback(
+    (token: number, mode: EditorDocument['mode'], path: string): boolean => {
+      const open = openDocRef.current
+      return token === selectRequestRef.current && open?.mode === mode && open.path === path
+    },
+    [],
+  )
+
+  /** Empties the editor: no document, no selection and a blank canvas. */
+  const closeDocument = useCallback((): void => {
+    setEditorDoc(null)
+    setSelectedCueId(null)
+    setFilename('untitled.json')
+    loadCueIntoFlow(null)
+    setValidationErrors([])
+    setIsDirty(false)
+  }, [
+    loadCueIntoFlow,
+    setEditorDoc,
+    setFilename,
+    setSelectedCueId,
+    setValidationErrors,
+    setIsDirty,
+  ])
 
   const selectFile = useCallback(
     async (
@@ -120,8 +156,7 @@ export function useCueFileIO({
         setEditorDoc({ mode: 'cue', file, path: fileSummary.path })
         setMode(file.mode)
         setFilename(fileSummary.path.split(/[/\\]/).pop() ?? fileSummary.path)
-        const cueFile = file as NodeCueFile
-        const cues = cueFile.cues as (NetNodeCueDefinition | AudioNodeCueDefinition)[]
+        const cues: (NetNodeCueDefinition | AudioNodeCueDefinition)[] = file.cues
         // A caller mid-transition passes the kind it is switching to, since its state has not
         // committed yet. Everyone else gets the active kind.
         const targetKind = kindOverride ?? cueKind
@@ -174,8 +209,7 @@ export function useCueFileIO({
         setEditorDoc({ mode: 'effect', file, path: fileSummary.path })
         setMode(file.mode)
         setFilename(fileSummary.path.split(/[/\\]/).pop() ?? fileSummary.path)
-        const effectFile = file as EffectFile
-        const effects = effectFile.effects as (YargEffectDefinition | AudioEffectDefinition)[]
+        const effects: (YargEffectDefinition | AudioEffectDefinition)[] = file.effects
         const preferredEffect =
           preferredItemId != null ? effects.find((e) => e.id === preferredItemId) : null
         const effectToLoad = preferredEffect ?? firstByName(effects)
@@ -206,34 +240,69 @@ export function useCueFileIO({
     ],
   )
 
-  const handleSave = useCallback(async (): Promise<boolean> => {
-    if (!editorDoc) return false
-    const updatedFile = getUpdatedDocument()
-    if (!updatedFile) return false
+  /**
+   * Points the open document at the file just saved. The document as it stands now goes in, so an
+   * edit made while the save ran stays in the editor and keeps the file dirty. A different file
+   * opened meanwhile is left as it is.
+   */
+  const installSaved = useCallback(
+    (saved: EditorDocument, snapshot: EditorDocument, path: string): void => {
+      const open = openDocRef.current
+      if (!open || open.mode !== saved.mode || open.path !== saved.path) return
+      const current = getUpdatedDocument() ?? open
+      setEditorDoc({ ...current, path })
+      setFilename(fileBasename(path))
+      rememberLastFilePath(path)
+      setValidationErrors([])
+      setIsDirty(!equal(current.file, snapshot.file))
+    },
+    [
+      getUpdatedDocument,
+      rememberLastFilePath,
+      setEditorDoc,
+      setFilename,
+      setValidationErrors,
+      setIsDirty,
+    ],
+  )
 
-    if (editorDoc.mode === 'effect') {
-      const effectContent = updatedFile as EffectFile
-      const validation = await validateEffect({ content: effectContent })
-      if (!validation.valid) {
-        setValidationErrors(validation.errors)
-        return false
-      }
+  const saveDocument = useCallback(async (): Promise<boolean> => {
+    const snapshot = editorDoc ? getUpdatedDocument() : null
+    if (!editorDoc || !snapshot) {
+      onSaveError?.(
+        editorDoc?.mode === 'effect'
+          ? 'Nothing to save. Select an effect first.'
+          : 'Nothing to save. Select a cue first.',
+      )
+      return false
+    }
+
+    // A document with no file yet creates one named after its group, and refuses a name already
+    // taken. An open file saves over itself.
+    const createOnly = editorDoc.path === null
+    const saveFilename = createOnly ? `${snapshot.file.group.id}.json` : filename
+
+    if (snapshot.mode === 'effect') {
+      const effectContent = snapshot.file
       try {
-        const response = await saveEffectFile({
-          mode: effectContent.mode,
-          filename,
-          content: effectContent,
-        })
-        if (!response.success) {
-          onSaveError?.(`Failed to save effect: ${filename}`)
+        const validation = await validateEffect({ content: effectContent })
+        if (!validation.valid) {
+          setValidationErrors(validation.errors)
           return false
         }
-        setEditorDoc({ mode: 'effect', file: updatedFile, path: response.path })
-        rememberLastFilePath(response.path)
-        setValidationErrors([])
-        setIsDirty(false)
-        refreshEffectFiles()
-        onSaveSuccess?.(`Effect saved: ${filename}`)
+        const response = await saveEffectFile({
+          mode: effectContent.mode,
+          filename: saveFilename,
+          content: effectContent,
+          createOnly,
+        })
+        if (!response.success) {
+          onSaveError?.(`Failed to save effect: ${response.error}`)
+          return false
+        }
+        installSaved(editorDoc, snapshot, response.path)
+        await refreshEffectFiles()
+        onSaveSuccess?.(`Effect saved: ${saveFilename}`)
         return true
       } catch (error) {
         log.error('Failed to save effect file', error)
@@ -241,28 +310,30 @@ export function useCueFileIO({
         return false
       }
     } else {
-      const cueContent = updatedFile as NodeCueFile
-      const validation = await validateNodeCue({ content: cueContent })
-      if (!validation.valid) {
-        setValidationErrors(validation.errors)
-        return false
-      }
+      const cueContent = snapshot.file
       try {
-        const response = await saveNodeCueFile({
-          mode: cueContent.mode,
-          filename,
-          content: cueContent,
-        })
-        if (!response.success) {
-          onSaveError?.(`Failed to save cue: ${filename}`)
+        const validation = await validateNodeCue({ content: cueContent })
+        if (!validation.valid) {
+          setValidationErrors(validation.errors)
           return false
         }
-        setEditorDoc({ mode: 'cue', file: updatedFile, path: response.path })
-        rememberLastFilePath(response.path)
-        setValidationErrors([])
-        setIsDirty(false)
-        refreshFiles()
-        onSaveSuccess?.(`Cue saved: ${filename}`)
+        const response = await saveNodeCueFile({
+          mode: cueContent.mode,
+          filename: saveFilename,
+          content: cueContent,
+          createOnly,
+        })
+        if (!response.success) {
+          onSaveError?.(`Failed to save cue: ${response.error}`)
+          return false
+        }
+        installSaved(editorDoc, snapshot, response.path)
+        await refreshFiles()
+        if (response.groupEnableError) {
+          onSaveError?.(`Cue saved, but its group was not turned on: ${response.groupEnableError}`)
+        } else {
+          onSaveSuccess?.(`Cue saved: ${saveFilename}`)
+        }
         return true
       } catch (error) {
         log.error('Failed to save node cue file', error)
@@ -274,82 +345,91 @@ export function useCueFileIO({
     editorDoc,
     filename,
     getUpdatedDocument,
+    installSaved,
     refreshFiles,
     refreshEffectFiles,
-    rememberLastFilePath,
     onSaveSuccess,
     onSaveError,
-    setEditorDoc,
     setValidationErrors,
-    setIsDirty,
   ])
+
+  // A Save while another runs sends nothing. An edit made meanwhile keeps the document dirty, so
+  // the next Save sends it.
+  const saveRunningRef = useRef(false)
+  const handleSave = useCallback((): Promise<boolean> => {
+    if (saveRunningRef.current) return Promise.resolve(false)
+    saveRunningRef.current = true
+    return saveDocument().finally(() => {
+      saveRunningRef.current = false
+    })
+  }, [saveDocument])
 
   const handleDelete = useCallback(async () => {
     if (!editorDoc?.path) return
+    const deletedPath = editorDoc.path
+    const token = ++selectRequestRef.current
 
     try {
-      if (editorDoc.mode === 'effect') {
-        await deleteEffectFile(editorDoc.path)
-      } else {
-        await deleteNodeCueFile(editorDoc.path)
-      }
+      orThrow(
+        editorDoc.mode === 'effect'
+          ? await deleteEffectFile(deletedPath)
+          : await deleteNodeCueFile(deletedPath),
+      )
     } catch (error) {
       log.error('Failed to delete file', error)
       onSaveError?.(`Failed to delete: ${error instanceof Error ? error.message : String(error)}`)
       return
     }
 
-    if (editorDoc.path === lastStoredFilePathRef.current) {
+    if (deletedPath === lastStoredFilePathRef.current) {
       clearLastFilePath()
     }
     const isEffectDoc = editorDoc.mode === 'effect'
     const deletedKind = isEffectDoc
       ? undefined
-      : (editorDoc.file as NodeCueFile).cues.find((c) => c.id === selectedCueId)?.kind
+      : editorDoc.file.cues.find((c) => c.id === selectedCueId)?.kind
     const modeKey = modeKeyFor(
       editorDoc.file.mode,
       deletedKind === 'motion' ? 'motion' : 'lighting',
       isEffectDoc,
     )
     clearLastFilePathForMode(modeKey)
-    setEditorDoc(null)
-    setSelectedCueId(null)
-    setFilename('untitled.json')
-    loadCueIntoFlow(null)
-    setValidationErrors([])
-    setIsDirty(false)
+    // A file opened while the delete ran stays open, edits and all.
+    if (isStillOpen(token, editorDoc.mode, deletedPath)) closeDocument()
     if (editorDoc.mode === 'effect') {
-      refreshEffectFiles()
+      await refreshEffectFiles()
     } else {
-      refreshFiles()
+      await refreshFiles()
     }
   }, [
     clearLastFilePath,
+    closeDocument,
     editorDoc,
+    isStillOpen,
     selectedCueId,
-    loadCueIntoFlow,
     onSaveError,
     refreshFiles,
     refreshEffectFiles,
     lastStoredFilePathRef,
-    setEditorDoc,
-    setFilename,
-    setSelectedCueId,
-    setValidationErrors,
-    setIsDirty,
   ])
 
   const handleExport = useCallback(async () => {
     if (!editorDoc?.path) return
-    if (editorDoc.mode === 'effect') {
-      await exportEffectFile(editorDoc.path)
-    } else {
-      await exportNodeCueFile(editorDoc.path)
+    try {
+      const result =
+        editorDoc.mode === 'effect'
+          ? await exportEffectFile(editorDoc.path)
+          : await exportNodeCueFile(editorDoc.path)
+      if (!wasCancelled(result)) orThrow(result)
+    } catch (error) {
+      log.error('Failed to export current file', error)
+      onSaveError?.(`Failed to export: ${formatSaveError(error)}`)
     }
-  }, [editorDoc])
+  }, [editorDoc, onSaveError])
 
   const handleReload = useCallback(async () => {
     const currentPath = editorDoc?.path
+    const token = ++selectRequestRef.current
 
     if (editorDoc?.mode === 'effect') {
       await refreshEffectFiles()
@@ -357,29 +437,27 @@ export function useCueFileIO({
       await refreshFiles()
     }
 
-    if (currentPath) {
-      const token = ++selectRequestRef.current
+    // A file selected while the list refreshed is the one the user wants.
+    if (currentPath && isStillOpen(token, editorDoc.mode, currentPath)) {
       try {
-        if (editorDoc?.mode === 'effect') {
+        if (editorDoc.mode === 'effect') {
           const file = await readEffectFile(currentPath)
-          if (token !== selectRequestRef.current) return
+          if (!isStillOpen(token, 'effect', currentPath)) return
           setEditorDoc({ mode: 'effect', file, path: currentPath })
           setMode(file.mode)
           setFilename(currentPath.split(/[/\\]/).pop() ?? currentPath)
-          const effectFile = file as EffectFile
-          const effects = effectFile.effects as (YargEffectDefinition | AudioEffectDefinition)[]
+          const effects: (YargEffectDefinition | AudioEffectDefinition)[] = file.effects
           const effectToLoad = effects.find((e) => e.id === selectedCueId) ?? firstByName(effects)
           setSelectedCueId(effectToLoad?.id ?? null)
           setIsDirty(false)
           loadCueIntoFlow(effectToLoad ?? null)
         } else {
           const file = await readNodeCueFile(currentPath)
-          if (token !== selectRequestRef.current) return
+          if (!isStillOpen(token, 'cue', currentPath)) return
           setEditorDoc({ mode: 'cue', file, path: currentPath })
           setMode(file.mode)
           setFilename(currentPath.split(/[/\\]/).pop() ?? currentPath)
-          const cueFile = file as NodeCueFile
-          const cues = cueFile.cues as (NetNodeCueDefinition | AudioNodeCueDefinition)[]
+          const cues: (NetNodeCueDefinition | AudioNodeCueDefinition)[] = file.cues
           const kept = cues.find((c) => c.id === selectedCueId)
           const cueToLoad =
             kept ?? firstByName(cues.filter((c) => c.kind === cueKind)) ?? firstByName(cues)
@@ -395,6 +473,7 @@ export function useCueFileIO({
   }, [
     editorDoc,
     cueKind,
+    isStillOpen,
     selectedCueId,
     refreshFiles,
     refreshEffectFiles,
@@ -409,32 +488,39 @@ export function useCueFileIO({
 
   /**
    * Discards in-memory edits by re-reading the current file from disk. The editor mutates
-   * `editorDoc` directly (Add Cue, JSON Apply, metadata), so clearing the dirty flag alone
-   * leaves those edits in place — reverting to the on-disk copy is what truly discards them.
-   * No-op for an unsaved file (no `path` to revert to). Kind, selection and flow are restored
-   * alongside the document: an edit being discarded may have been the cue that was selected.
+   * `editorDoc` directly (Add Cue, JSON Apply, metadata), so reverting to the on-disk copy is what
+   * discards them. A document that was never saved has no copy on disk, so it closes. Kind,
+   * selection and flow are restored alongside the document, since an edit being discarded may have
+   * been the cue that was selected. Resolves to the document now open, or null when the read failed
+   * or a newer read took over.
    */
-  const revertCurrentFileToDisk = useCallback(async (): Promise<void> => {
-    const currentPath = editorDoc?.path
-    if (!currentPath) return
+  const revertCurrentFileToDisk = useCallback(async (): Promise<{
+    doc: EditorDocument | null
+  } | null> => {
+    if (!editorDoc?.path) {
+      supersedeReads()
+      closeDocument()
+      return { doc: null }
+    }
+    const currentPath = editorDoc.path
     const token = ++selectRequestRef.current
     try {
-      if (editorDoc?.mode === 'effect') {
+      let doc: EditorDocument
+      if (editorDoc.mode === 'effect') {
         const file = await readEffectFile(currentPath)
-        if (token !== selectRequestRef.current) return
-        setEditorDoc({ mode: 'effect', file, path: currentPath })
-        const effects = (file as EffectFile).effects as (
-          | YargEffectDefinition
-          | AudioEffectDefinition
-        )[]
+        if (token !== selectRequestRef.current) return null
+        doc = { mode: 'effect', file, path: currentPath }
+        setEditorDoc(doc)
+        const effects: (YargEffectDefinition | AudioEffectDefinition)[] = file.effects
         const effectToLoad = effects.find((e) => e.id === selectedCueId) ?? firstByName(effects)
         setSelectedCueId(effectToLoad?.id ?? null)
         loadCueIntoFlow(effectToLoad ?? null)
       } else {
         const file = await readNodeCueFile(currentPath)
-        if (token !== selectRequestRef.current) return
-        setEditorDoc({ mode: 'cue', file, path: currentPath })
-        const cues = (file as NodeCueFile).cues as (NetNodeCueDefinition | AudioNodeCueDefinition)[]
+        if (token !== selectRequestRef.current) return null
+        doc = { mode: 'cue', file, path: currentPath }
+        setEditorDoc(doc)
+        const cues: (NetNodeCueDefinition | AudioNodeCueDefinition)[] = file.cues
         const kept = cues.find((c) => c.id === selectedCueId)
         const cueToLoad =
           kept ?? firstByName(cues.filter((c) => c.kind === cueKind)) ?? firstByName(cues)
@@ -444,22 +530,31 @@ export function useCueFileIO({
       }
       setValidationErrors([])
       setIsDirty(false)
+      return { doc }
     } catch (error) {
       log.error('Failed to revert current file', error)
+      onSaveError?.(
+        `Failed to discard changes: ${error instanceof Error ? error.message : String(error)}`,
+      )
+      return null
     }
   }, [
     editorDoc,
+    closeDocument,
     cueKind,
     selectedCueId,
     loadCueIntoFlow,
+    onSaveError,
     setEditorDoc,
     setCueKind,
     setSelectedCueId,
     setValidationErrors,
     setIsDirty,
+    supersedeReads,
   ])
 
   return {
+    supersedeReads,
     selectFile,
     selectEffectFile,
     handleSave,

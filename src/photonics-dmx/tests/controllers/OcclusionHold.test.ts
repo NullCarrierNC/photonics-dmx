@@ -60,8 +60,8 @@ describe('occlusion hold', () => {
   })
 
   it('survives the setEffect that a new primary cue makes', () => {
-    // The regression this guards: setEffect wipes every transition, so a top-layer overlay would be
-    // gone the instant the next cue started and the rig would light up mid-mute.
+    // setEffect wipes every transition, so a hold kept as a top-layer overlay would be gone the
+    // instant the next cue started and the rig would light up mid-mute.
     lightEverything('look')
     harness.sequencer.holdOcclusion(true)
     expect(anyLit()).toBe(false)
@@ -83,11 +83,11 @@ describe('occlusion hold', () => {
     expect(anyLit()).toBe(false)
   })
 
-  it('survives an immediate blackout and the cue that follows it', () => {
+  it('survives an immediate blackout and the cue that follows it', async () => {
     lightEverything('look')
     harness.sequencer.holdOcclusion(true)
 
-    void harness.sequencer.blackout(0)
+    await harness.sequencer.blackout(0)
     harness.advanceBy(50)
     expect(anyLit()).toBe(false)
 
@@ -100,5 +100,39 @@ describe('occlusion hold', () => {
     harness.sequencer.holdOcclusion(true)
     lightEverything('first-look')
     expect(anyLit()).toBe(false)
+  })
+})
+
+describe('occlusion hold on moving heads', () => {
+  let harness: SequencerHarness
+
+  beforeEach(() => {
+    harness = createSequencerHarness({ frontCount: 1, backCount: 0, movingHead: true })
+  })
+
+  afterEach(() => harness.cleanup())
+
+  it('keeps the aim an instant blackout left', async () => {
+    const lights = harness.lightManager.getLights(['front'], 'all')
+    harness.sequencer.setEffect('look', getEffectSingleColor({ color: WHITE, duration: 0, lights }))
+    harness.sequencer.replaceEffect(
+      'aim',
+      getEffectSingleColor({
+        color: { ...WHITE, intensity: 0, opacity: 0, pan: 70, tilt: 30 },
+        duration: 0,
+        lights,
+        layer: 120,
+      }),
+    )
+    harness.advanceBy(50)
+    await harness.sequencer.blackout(0)
+    harness.advanceBy(10)
+
+    harness.sequencer.holdOcclusion(true)
+    expect(harness.getLightState(lights[0].id)).toMatchObject({ pan: 70, tilt: 30 })
+
+    harness.sequencer.holdOcclusion(false)
+    harness.advanceBy(10)
+    expect(harness.getLightState(lights[0].id)).toMatchObject({ pan: 70, tilt: 30, intensity: 0 })
   })
 })

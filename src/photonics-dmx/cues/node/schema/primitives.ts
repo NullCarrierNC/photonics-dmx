@@ -6,10 +6,13 @@ import {
   NodeActionConfig,
   NodeMotionPatternSetting,
   NodePositionSetting,
+  RESERVED_VARIABLE_NAMES,
+  VARIABLE_NAME_PATTERN,
+  VARIABLE_SCOPES,
   ValueSource,
+  ColorListValueSource,
   VariableDefinition,
 } from '../../types/nodeCueTypes'
-import { COLOR_OPTIONS } from '../../../constants/options'
 export const stringIdSchema: JSONSchemaType<string> = {
   type: 'string',
   minLength: 1,
@@ -51,8 +54,9 @@ export const valueSourceSchema: JSONSchemaType<ValueSource> = {
   ],
 } as unknown as JSONSchemaType<ValueSource>
 
-// A ValueSource constrained to a colour palette: either an inline literal Color[] (each entry
-// enum-validated against COLOR_OPTIONS at load) or a reference to a color-array variable.
+// A ValueSource constrained to a colour palette: either an inline list of colour names or a
+// reference to a color-array variable. A name this build does not know passes here, and validation
+// warns about it.
 export const colorArrayValueSourceSchema = {
   oneOf: [
     {
@@ -64,7 +68,7 @@ export const colorArrayValueSourceSchema = {
         value: {
           type: 'array',
           minItems: 1,
-          items: { type: 'string', enum: COLOR_OPTIONS },
+          items: { type: 'string' },
         },
       },
     },
@@ -78,7 +82,7 @@ export const colorArrayValueSourceSchema = {
       },
     },
   ],
-} as unknown as JSONSchemaType<ValueSource>
+} as unknown as JSONSchemaType<ColorListValueSource>
 
 export const colorSchema: JSONSchemaType<{
   name: ValueSource
@@ -197,7 +201,12 @@ export const variableDefinitionSchema = {
   required: ['name', 'type', 'scope', 'initialValue'],
   additionalProperties: false,
   properties: {
-    name: { type: 'string', minLength: 1, pattern: '^[a-zA-Z_][a-zA-Z0-9_]*$' },
+    name: {
+      type: 'string',
+      minLength: 1,
+      pattern: VARIABLE_NAME_PATTERN.source,
+      not: { enum: [...RESERVED_VARIABLE_NAMES] },
+    },
     type: {
       type: 'string',
       enum: [
@@ -211,12 +220,42 @@ export const variableDefinitionSchema = {
         'event',
       ],
     },
-    scope: { type: 'string', enum: ['cue', 'cue-group'] },
+    scope: { type: 'string', enum: [...VARIABLE_SCOPES] },
     initialValue: { type: ['number', 'boolean', 'string', 'array'] },
     description: { type: 'string', nullable: true },
     isParameter: { type: 'boolean', nullable: true },
     validValues: { type: 'array', items: { type: 'string' }, nullable: true },
+    formerNames: { type: 'array', items: { type: 'string' }, nullable: true },
   },
+  // Each type starts as a value of that type, the same rule the editor applies before saving. An
+  // older file that breaks it is brought onto it as it loads. A colour name this build does not
+  // know passes here, and validation warns about it.
+  allOf: [
+    {
+      if: { properties: { type: { const: 'color-array' } } },
+      then: { properties: { initialValue: { type: 'array', items: { type: 'string' } } } },
+    },
+    {
+      if: { properties: { type: { const: 'light-array' } } },
+      then: { properties: { initialValue: { type: 'array', maxItems: 0 } } },
+    },
+    {
+      if: { properties: { type: { const: 'color' } } },
+      then: { properties: { initialValue: { type: 'string' } } },
+    },
+    {
+      if: { properties: { type: { const: 'number' } } },
+      then: { properties: { initialValue: { type: 'number' } } },
+    },
+    {
+      if: { properties: { type: { const: 'boolean' } } },
+      then: { properties: { initialValue: { type: 'boolean' } } },
+    },
+    {
+      if: { properties: { type: { enum: ['string', 'cue-type', 'event'] } } },
+      then: { properties: { initialValue: { type: 'string' } } },
+    },
+  ],
 } as unknown as JSONSchemaType<VariableDefinition>
 
 export const eventDefinitionSchema: JSONSchemaType<EventDefinition> = {
@@ -224,7 +263,7 @@ export const eventDefinitionSchema: JSONSchemaType<EventDefinition> = {
   required: ['name'],
   additionalProperties: false,
   properties: {
-    name: { type: 'string', minLength: 1, pattern: '^[a-zA-Z_][a-zA-Z0-9_]*$' },
+    name: { type: 'string', minLength: 1, pattern: VARIABLE_NAME_PATTERN.source },
     description: { type: 'string', nullable: true },
   },
 }

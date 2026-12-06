@@ -1,4 +1,6 @@
 import { createLogger } from '../../../shared/logger'
+import { CLOCK_RATE_MS_DEFAULT, clampClockRateMs } from '../../../shared/clockRate'
+import { monotonicNowMs } from '../../../shared/time'
 const log = createLogger('Clock')
 
 /** A tick whose callbacks run longer than this multiple of the interval is flagged as an overrun. */
@@ -8,13 +10,27 @@ const OVERRUN_FACTOR = 2
  * Lag beyond this many tick intervals counts as a stall rather than jitter: the clock resyncs to the
  * wall clock and drops the missed deadlines instead of firing one tick per missed interval at zero
  * delay. A multiple rather than a fixed millisecond value because the interval is user-configurable
- * (1-100ms), so a flat bound would be twitchy at one end and useless at the other. Five intervals is
- * 50ms at the default rate, well clear of ordinary GC and event-loop jitter.
+ * (1-50 ms), so a flat bound would be twitchy at one end and useless at the other. Five intervals
+ * is 50ms at the default rate, well clear of ordinary GC and event-loop jitter.
  */
 const MAX_CATCHUP_TICKS = 5
 
-/** Tick interval used when the caller supplies a non-finite one. */
-const DEFAULT_INTERVAL_MS = 10
+/**
+ * What a sequencer or rig chain needs from its clock, so the headless simulator's virtual time and
+ * a test's hand-driven clock can stand in for the real one.
+ */
+export interface ClockSource {
+  getIntervalMs(): number
+  onTick(callback: (deltaTime: number) => void): void
+  offTick(callback: (deltaTime: number) => void): void
+  start(): void
+  stop(): void
+  isActive(): boolean
+  getCurrentTimeMs(): number
+  getAbsoluteTimeMs(): number
+  getTickCount(): number
+  destroy(): void
+}
 
 /**
  * @class Clock
@@ -23,7 +39,7 @@ const DEFAULT_INTERVAL_MS = 10
  * Uses a self-correcting setTimeout loop instead of setInterval to reduce
  * cumulative drift and jitter.
  */
-export class Clock {
+export class Clock implements ClockSource {
   private timeoutId: NodeJS.Timeout | null = null
   private startTime: number
   private lastUpdateTime: number
@@ -44,15 +60,22 @@ export class Clock {
   private lastTickGapMs: number = 0
   /** Set once the coarse-timer notice has been logged, so it reports per clock rather than per resync. */
   private reportedCoarseTimer: boolean = false
+  /** Subscribers currently throwing, so a persistent fault reports once rather than per tick. */
+  private faultedCallbacks: Set<(deltaTime: number) => void> = new Set()
 
-  constructor(intervalMs: number = 10) {
+  constructor(intervalMs: number = CLOCK_RATE_MS_DEFAULT) {
     // Math.min/max propagate NaN, and a NaN interval makes setTimeout fire on its 1ms floor, so the
     // clock free-runs at roughly 840Hz and the overrun watchdog (a `>` against NaN) never reports it.
     // The interval comes from the clockRate preference, so a non-finite value has to land somewhere.
-    const requested = Number.isFinite(intervalMs) ? intervalMs : DEFAULT_INTERVAL_MS
-    this.intervalMs = Math.max(1, Math.min(100, requested)) // Clamp between 1-100ms
+    const requested = Number.isFinite(intervalMs) ? intervalMs : CLOCK_RATE_MS_DEFAULT
+    this.intervalMs = clampClockRateMs(requested)
     this.startTime = this.getCurrentTime()
     this.lastUpdateTime = this.startTime
+  }
+
+  /** Milliseconds between frames, which is the finest change anything downstream can show. */
+  getIntervalMs(): number {
+    return this.intervalMs
   }
 
   /**
@@ -72,6 +95,7 @@ export class Clock {
     if (index > -1) {
       this.updateCallbacks.splice(index, 1)
     }
+    this.faultedCallbacks.delete(callback)
   }
 
   /**
@@ -81,7 +105,8 @@ export class Clock {
     if (this.isRunning) return
 
     this.isRunning = true
-    this.nextTargetTime = this.getCurrentTime() + this.intervalMs
+    // The target holds the ideal time of the last tick, so the first lands one interval out.
+    this.nextTargetTime = this.getCurrentTime()
     this.scheduleNext()
   }
 
@@ -182,8 +207,8 @@ export class Clock {
    * Internal method to get current time with fallback for test environments
    */
   private getCurrentTime(): number {
-    const perfTime = performance.now()
-    // If performance.now() returns 0 (test environment), use tick count as fallback
+    const perfTime = monotonicNowMs()
+    // A clock that reads 0 (a test that stubs it) falls back to the tick count
     if (perfTime === 0) {
       return this.tickCount
     }
@@ -203,18 +228,25 @@ export class Clock {
     // Watchdog: the callbacks run synchronously inside the timer handler, so a slow tick directly
     // delays the next one and can stutter output. Measure the callback pass and warn once when an
     // overrun episode starts, staying quiet until a clean tick so a sustained stall logs once.
-    const tickStart = performance.now()
+    const tickStart = monotonicNowMs()
 
-    // Notify all registered callbacks
-    this.updateCallbacks.forEach((callback) => {
+    // Notify all registered callbacks. A subscriber that throws is isolated so the rest of the
+    // pipeline still runs, and reported once per fault rather than on every tick: at the default
+    // rate an unlatched log writes a hundred lines a second for as long as the fault lasts. The
+    // list is copied first, so a subscriber that unregisters during the pass cannot shift it.
+    Array.from(this.updateCallbacks).forEach((callback) => {
       try {
         callback(deltaTime)
+        this.faultedCallbacks.delete(callback)
       } catch (error) {
-        log.error('Error in timing update callback:', error)
+        if (!this.faultedCallbacks.has(callback)) {
+          this.faultedCallbacks.add(callback)
+          log.error('Error in timing update callback:', error)
+        }
       }
     })
 
-    const tickDurationMs = performance.now() - tickStart
+    const tickDurationMs = monotonicNowMs() - tickStart
     if (tickDurationMs > this.intervalMs * OVERRUN_FACTOR) {
       if (!this.overrunActive) {
         this.overrunActive = true

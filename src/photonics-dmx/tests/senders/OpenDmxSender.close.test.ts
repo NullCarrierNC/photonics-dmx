@@ -17,10 +17,10 @@ jest.mock('enttec-open-dmx-usb', () => {
         setChannels: jest.fn(),
         startSending: jest.fn(),
         stopSending: jest.fn(),
-        port: { isOpen: true, close: closeMock, drain: drainMock },
+        port: { isOpen: true, close: closeMock, drain: drainMock, on: jest.fn(), off: jest.fn() },
       })
       // Use Promise microtask (not setImmediate) so this fires even with jest.useFakeTimers()
-      Promise.resolve().then(() => dev.emit('ready'))
+      void Promise.resolve().then(() => dev.emit('ready'))
       return dev
     }),
   }

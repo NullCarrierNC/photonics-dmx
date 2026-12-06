@@ -1,0 +1,351 @@
+/**
+ * Refuses a jest.config.js, or a Jest command line in a script, hook or workflow, that loosens
+ * coverage against a base, with the rules in coverageThresholdCore.cjs. The working tree is held to
+ * the last commit and, outside a push, to its branch base, as workingTreeBases gives them. With
+ * `--pushed`, as the pre-push hook runs it, each pushed commit is held to what the remote has, a
+ * new release tag to the release before it, as CI holds it, and `COVERAGE_BASE_REF` adds a base.
+ */
+import { execFileSync } from 'node:child_process'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, dirname, relative, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { createRequire } from 'node:module'
+
+const require = createRequire(import.meta.url)
+const {
+  loosenedCoverage,
+  isMissingCommit,
+  readPushedFeed,
+  isReleaseTag,
+  releaseBases,
+  branchBase,
+  workingTreeBases,
+  namedBases,
+  commandLineOverrides,
+  narrowedCommandLines,
+  droppedCoverageRuns,
+  shellTextOf,
+  testCoverageScriptProblems,
+  jestViewProblems,
+  importsOfUncounted,
+  coverageIgnoreHints,
+} = require('./coverageThresholdCore.cjs')
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const CONFIG = 'jest.config.js'
+/** Script and TypeScript sources, in every module flavour. */
+const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx)$/
+
+/** @param {string[]} args @returns {string | null} git's output, or null when git fails */
+function git(args) {
+  try {
+    return execFileSync('git', args, {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim()
+  } catch {
+    return null
+  }
+}
+
+/** @param {string} ref @returns {string | null} the commit it names */
+const commitOf = (ref) => git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
+
+/** @param {string} commit @returns {string | null} the last release tag before it */
+const releaseBefore = (commit) =>
+  git(['describe', '--tags', '--abbrev=0', '--match', 'v*', `${commit}^`])
+
+/** Jest's own config reader and command, from the jest the repository runs. */
+const requireFromJest = createRequire(createRequire(join(root, 'package.json')).resolve('jest'))
+const jestConfig = createRequire(requireFromJest.resolve('jest-cli'))('jest-config')
+const jestBin = createRequire(join(root, 'package.json')).resolve('jest/bin/jest')
+
+/**
+ * @returns {Promise<string[]>} each setting the working tree's config reads differently when
+ *   `jest --coverage` loads it than when this process does
+ */
+async function jestViewRoutes() {
+  let printed
+  try {
+    printed = execFileSync(process.execPath, [jestBin, '--coverage', '--showConfig'], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 64 * 1024 * 1024,
+    })
+  } catch (error) {
+    return [`jest --coverage --showConfig fails: ${String(error?.stderr || error).trim()}`]
+  }
+  const guard = await jestConfig.readConfigs({ $0: 'jest', _: [], coverage: true }, [root])
+  return jestViewProblems(guard, JSON.parse(printed)).map((line) => `jest.config.js: ${line}`)
+}
+
+/** @param {string} file @returns {Promise<Record<string, unknown>>} the config Jest reads there */
+async function evaluate(file) {
+  const exported = (await import(pathToFileURL(file).href)).default
+  return typeof exported === 'function' ? await exported() : exported
+}
+
+const scratch = mkdtempSync(join(tmpdir(), 'coverage-check-'))
+/** @type {Map<string, Promise<Record<string, unknown> | null>>} */
+const evaluated = new Map()
+
+/**
+ * jest.config.js as `commit` has it, evaluated from a copy in a scratch directory beside a
+ * package.json carrying that commit's module type.
+ * @param {string} commit
+ * @returns {Promise<Record<string, unknown> | null>} null when the commit has no jest.config.js,
+ *   and rejected when git cannot read the commit or its config
+ */
+function configAt(commit) {
+  const sha = commitOf(commit)
+  if (sha === null) return Promise.reject(new Error(`git could not read the commit ${commit}`))
+  if (!evaluated.has(sha)) {
+    const unreadable = new Error(`git could not read ${CONFIG} at ${sha.slice(0, 8)}`)
+    const config = (async () => {
+      const listed = git(['ls-tree', '--name-only', sha, '--', CONFIG])
+      if (listed === null) throw unreadable
+      if (listed === '') return null
+      const text = git(['show', `${sha}:${CONFIG}`])
+      if (text === null) throw unreadable
+      const manifest = git(['show', `${sha}:package.json`])
+      const type = (manifest && JSON.parse(manifest).type) || 'commonjs'
+      const dir = join(scratch, sha)
+      mkdirSync(dir)
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({ type }))
+      writeFileSync(join(dir, CONFIG), text)
+      return evaluate(join(dir, CONFIG))
+    })()
+    // Comparisons await it in turn, so it can fail before anything awaits it.
+    config.catch(() => {})
+    evaluated.set(sha, config)
+  }
+  return evaluated.get(sha)
+}
+
+/**
+ * @param {string} ref a branch, `refs/heads/` ref or HEAD
+ * @returns {string | null} the ref it tracks
+ */
+function upstreamOf(ref) {
+  return git(['rev-parse', '--abbrev-ref', `${ref.replace(/^refs\/heads\//, '')}@{upstream}`])
+}
+
+/**
+ * @typedef {{
+ *   what: string,
+ *   at: string | null,
+ *   current: Promise<Record<string, unknown> | null>,
+ *   base: string | null,
+ *   against: string,
+ * }} Comparison
+ */
+
+/** How the bases in coverageThresholdCore.cjs read git. */
+const readers = {
+  mergeBase: (commit, other) => git(['merge-base', commit, other]),
+  commitOf,
+  releaseBefore,
+}
+
+const workingTree = evaluate(join(root, CONFIG))
+const named = process.env.COVERAGE_BASE_REF
+const [lastCommit, ...branch] = workingTreeBases({
+  ...readers,
+  upstream: upstreamOf('HEAD'),
+  named: Boolean(named),
+})
+/** @type {Comparison[]} */
+const comparisons = [{ what: 'the working tree', at: null, current: workingTree, ...lastCommit }]
+
+if (process.argv.includes('--pushed')) {
+  const feed = readPushedFeed(readFileSync(0, 'utf8'))
+  if (feed.problem) {
+    console.error(feed.problem)
+    process.exit(1)
+  }
+  for (const ref of feed.refs) {
+    const remote =
+      !isMissingCommit(ref.remoteSha) &&
+      git(['cat-file', '-e', `${ref.remoteSha}^{commit}`]) !== null
+    if (isMissingCommit(ref.remoteSha) && isReleaseTag(ref.localRef)) {
+      const current = configAt(ref.localSha)
+      for (const base of releaseBases({ ...readers, head: ref.localSha, name: 'it' })) {
+        comparisons.push({ what: ref.localRef, at: ref.localSha, current, ...base })
+      }
+      continue
+    }
+    const head = { ...readers, head: ref.localSha, name: 'it', upstream: upstreamOf(ref.localRef) }
+    comparisons.push({
+      what: ref.localRef,
+      at: ref.localSha,
+      current: configAt(ref.localSha),
+      ...(remote
+        ? { base: ref.remoteSha, against: `${ref.remoteRef} on the remote` }
+        : branchBase(head)),
+    })
+  }
+} else {
+  for (const base of branch) {
+    comparisons.push({ what: 'the working tree', at: null, current: workingTree, ...base })
+  }
+}
+
+if (named) {
+  const { bases, note } = namedBases({
+    named,
+    variable: 'COVERAGE_BASE_REF',
+    hasCommit: (sha) => commitOf(sha) !== null,
+    ...readers,
+  })
+  if (note) console.log(note)
+  for (const base of bases) {
+    const held = comparisons.some(({ at, base: compared }) => at === null && compared === base.base)
+    if (base.base === null || !held) {
+      comparisons.push({ what: 'the working tree', at: null, current: workingTree, ...base })
+    }
+  }
+}
+
+/** Where a git hook or a workflow lives, the places beside package.json that run Jest. */
+const HOOKS_AND_WORKFLOWS = /^(?:\.husky\/[^/]+|\.github\/workflows\/[^/]+\.ya?ml)$/
+
+/**
+ * @param {string} dir
+ * @returns {string[]} the files directly inside it, from the repository root
+ */
+function filesIn(dir) {
+  const full = join(root, dir)
+  if (!existsSync(full)) return []
+  return readdirSync(full, { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => `${dir}/${entry.name}`)
+}
+
+/** @type {Map<string, Map<string, string>>} */
+const commandTexts = new Map()
+
+/**
+ * The shell text that can run Jest, as a commit or the working tree has it.
+ * @param {string | null} at a commit, or null for the working tree
+ * @returns {Map<string, string>} each package.json script by `package.json <name>`, each git hook
+ *   by its path, and each workflow's run steps by its path
+ */
+function commandTextsAt(at) {
+  const key = at ?? ''
+  const cached = commandTexts.get(key)
+  if (cached !== undefined) return cached
+  const read = (/** @type {string} */ path) =>
+    at === null ? readFileSync(join(root, path), 'utf8') : git(['show', `${at}:${path}`])
+  const listed =
+    at === null
+      ? [...filesIn('.husky'), ...filesIn('.github/workflows')]
+      : (git(['ls-tree', '--name-only', at, '--', '.husky/', '.github/workflows/']) ?? '')
+          .split('\n')
+          .filter((path) => git(['cat-file', '-t', `${at}:${path}`]) === 'blob')
+
+  /** @type {Map<string, string>} */
+  const texts = new Map()
+  const manifest = read('package.json')
+  /** @type {Record<string, string>} */
+  const scripts = manifest ? JSON.parse(manifest).scripts ?? {} : {}
+  for (const [name, command] of Object.entries(scripts)) texts.set(`package.json ${name}`, command)
+  for (const path of listed.filter((file) => HOOKS_AND_WORKFLOWS.test(file))) {
+    const text = read(path)
+    if (text !== null) texts.set(path, shellTextOf(path, text))
+  }
+  commandTexts.set(key, texts)
+  return texts
+}
+
+let failed = false
+let unfound = false
+/** @type {string[]} */
+const compared = []
+try {
+  for (const { what, at, current, base, against } of comparisons) {
+    if (!base) {
+      console.error(`${what}: found no commit at ${against} to compare with`)
+      unfound = true
+      continue
+    }
+    let baseConfig
+    let currentConfig
+    try {
+      baseConfig = await configAt(base)
+      currentConfig = await current
+    } catch (error) {
+      console.error(
+        `${what}: ${error instanceof Error ? error.message : error}, against ${against}`,
+      )
+      failed = true
+      continue
+    }
+    if (baseConfig === null) {
+      console.log(`Coverage settings: ${against} has no ${CONFIG} to compare ${what} with, skipped`)
+      continue
+    }
+    compared.push(against)
+    const lines = [
+      ...loosenedCoverage(currentConfig ?? {}, baseConfig),
+      ...narrowedCommandLines(commandTextsAt(at), commandTextsAt(base)),
+      ...droppedCoverageRuns(commandTextsAt(at), commandTextsAt(base)),
+    ]
+    for (const line of lines) {
+      console.error(`${what}: ${line}, against ${against} (${base.slice(0, 8)})`)
+      failed = true
+    }
+  }
+} finally {
+  rmSync(scratch, { recursive: true, force: true })
+}
+
+if (compared.length === 0 && !failed && !unfound) {
+  console.error(`Coverage settings: no base has a ${CONFIG} to compare with`)
+  unfound = true
+}
+
+/** @type {string[]} */
+const routes = []
+const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts ?? {}
+routes.push(...testCoverageScriptProblems(scripts))
+for (const [where, text] of commandTextsAt(null)) {
+  for (const line of commandLineOverrides(text)) routes.push(`${where}: ${line}`)
+}
+
+/** @type {Map<string, string>} */
+const sources = new Map()
+for (const entry of readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true })) {
+  if (!entry.isFile() || !SOURCE.test(entry.name)) continue
+  const path = join(entry.parentPath ?? entry.path, entry.name)
+  sources.set(relative(root, path).split(sep).join('/'), readFileSync(path, 'utf8'))
+}
+const config = (await workingTree) ?? {}
+routes.push(...importsOfUncounted(sources, config), ...coverageIgnoreHints(sources, config))
+routes.push(...(await jestViewRoutes()))
+
+for (const line of routes) {
+  console.error(`the working tree: ${line}`)
+  failed = true
+}
+
+if (unfound) {
+  console.error('A check with no base holds nothing. Fetch the history that holds the base.')
+}
+if (failed) {
+  console.error(
+    'Coverage only ratchets up. Add tests rather than lowering a threshold or measuring less.',
+  )
+}
+if (failed || unfound) process.exit(1)
+console.log(`Coverage settings: nothing loosened against ${[...new Set(compared)].join(', ')}`)

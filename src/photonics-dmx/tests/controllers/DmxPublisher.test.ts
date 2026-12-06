@@ -2,42 +2,32 @@
  * DmxPublisher tests: publish calls sender, updateActiveRigs, empty light map,
  * and home fallback mirroring for inverted moving-head fixtures.
  */
-import { beforeEach, describe, expect, it, jest } from '@jest/globals'
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
-import { SenderManager } from '../../controllers/SenderManager'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
+import { StrobeStateManager } from '../../controllers/StrobeStateManager'
+import { fakeSenderManager, type FakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
-import { createMockRGBIP, createMockLightingConfig } from '../helpers/testFixtures'
+import { rgbLight, createMockRGBIP, createMockLightingConfig } from '../helpers/testFixtures'
+import { createRecordingPublisher, type RecordingPublisher } from '../helpers/recordingPublisher'
 import type { DmxRig, FixtureConfig, LightingConfiguration, RGBIO } from '../../types'
-import { FixtureTypes } from '../../types'
+import { ConfigStrobeType, DEFAULT_STROBE_CHANNEL_VALUES, FixtureTypes } from '../../types'
 import { mirrorDmxForMovingHeadInvert, percentToDmx } from '../../helpers/dmxHelpers'
-
-/**
- * Minimal SenderManager stub: one wire sender ('sacn'), no IPC. With routing in place the
- * publisher dispatches per slot, so tests assert against the single 'sacn' send call.
- */
-function makeMockSenderManager(): {
-  send: ReturnType<typeof jest.fn>
-  getEnabledWireSenders: ReturnType<typeof jest.fn>
-  isIpcEnabled: ReturnType<typeof jest.fn>
-} {
-  return {
-    send: jest.fn().mockImplementation(() => Promise.resolve()),
-    getEnabledWireSenders: jest.fn(() => ['sacn']),
-    isIpcEnabled: jest.fn(() => false),
-  }
-}
+import { OutputPacing } from '../../controllers/outputPacing'
 
 describe('DmxPublisher', () => {
-  let mockSenderManager: ReturnType<typeof makeMockSenderManager>
+  let mockSenderManager: FakeSenderManager
   let mockLightStateManager: LightStateManager
   let publisher: DmxPublisher
 
   beforeEach(() => {
-    mockSenderManager = makeMockSenderManager()
+    mockSenderManager = fakeSenderManager()
     mockLightStateManager = new LightStateManager()
     publisher = new DmxPublisher(
-      mockSenderManager as unknown as SenderManager,
+      mockSenderManager,
       mockLightStateManager,
+      new StrobeStateManager(),
+      { outputPacing: new OutputPacing(), faultHold: new OutputFaultHold() },
     )
   })
 
@@ -65,19 +55,21 @@ describe('DmxPublisher', () => {
     expect(mockSenderManager.send).toHaveBeenCalled()
   })
 
-  it('handles empty light map gracefully', () => {
+  it('sends nothing for an empty light map', () => {
     const config = createMockLightingConfig()
     publisher.updateActiveRigs([{ id: 'r1', name: 'R1', active: true, config }])
     publisher.publish(new Map())
-    expect(() => publisher.publish(new Map())).not.toThrow()
+    publisher.publish(new Map())
+
+    expect(mockSenderManager.send).not.toHaveBeenCalled()
   })
 
   it('skips out-of-range channel numbers instead of writing unbounded buffer keys', () => {
-    const { createMockDmxLight } =
+    const { rgbLight } =
       jest.requireActual<typeof import('../helpers/testFixtures')>('../helpers/testFixtures')
     // A bad config already on disk: red at DMX 5000, masterDimmer negative, green NaN. Blue is the
     // only valid channel and must still publish.
-    const badLight = createMockDmxLight({
+    const badLight = rgbLight({
       channels: { red: 5000, green: NaN, blue: 3, masterDimmer: -4 },
     })
     const config = createMockLightingConfig({ frontLights: [badLight] })
@@ -143,8 +135,10 @@ describe('DmxPublisher', () => {
 
     function publishWithNoPanTilt(rig: DmxRig): Record<number, number> {
       const pub = new DmxPublisher(
-        mockSenderManager as unknown as SenderManager,
+        mockSenderManager,
         mockLightStateManager,
+        new StrobeStateManager(),
+        { outputPacing: new OutputPacing(), faultHold: new OutputFaultHold() },
       )
       pub.updateActiveRigs([rig])
       const lights = new Map<string, RGBIO>()
@@ -187,9 +181,12 @@ describe('DmxPublisher', () => {
       const rig = makeMhRig({ invertPan: true, invertTilt: true, panHome, tiltHome })
       const bufFallback = publishWithNoPanTilt(rig)
 
+      const liveSender = fakeSenderManager()
       const pubLive = new DmxPublisher(
-        makeMockSenderManager() as unknown as SenderManager,
+        liveSender,
         new LightStateManager(),
+        new StrobeStateManager(),
+        { outputPacing: new OutputPacing(), faultHold: new OutputFaultHold() },
       )
       pubLive.updateActiveRigs([rig])
       const lightsLive = new Map<string, RGBIO>()
@@ -204,9 +201,7 @@ describe('DmxPublisher', () => {
         tilt: tiltHome,
       })
       pubLive.publish(lightsLive)
-      const [, liveBuf] = jest.mocked(
-        (pubLive as unknown as { _sender: { send: jest.Mock } })._sender.send,
-      ).mock.calls[0]
+      const [, liveBuf] = liveSender.send.mock.calls[0]
 
       expect(bufFallback[5]).toBe((liveBuf as Record<number, number>)[5])
       expect(bufFallback[6]).toBe((liveBuf as Record<number, number>)[6])
@@ -253,9 +248,12 @@ describe('DmxPublisher', () => {
       const rig = makeMhRig({ invertPan: true, invertTilt: false, panHome, tiltHome })
       const bufFallback = publishWithNoPanTilt(rig)
 
+      const liveSender = fakeSenderManager()
       const pubLive = new DmxPublisher(
-        makeMockSenderManager() as unknown as SenderManager,
+        liveSender,
         new LightStateManager(),
+        new StrobeStateManager(),
+        { outputPacing: new OutputPacing(), faultHold: new OutputFaultHold() },
       )
       pubLive.updateActiveRigs([rig])
       const lightsLive = new Map<string, RGBIO>()
@@ -270,9 +268,7 @@ describe('DmxPublisher', () => {
         tilt: tiltHome,
       })
       pubLive.publish(lightsLive)
-      const [, liveBuf] = jest.mocked(
-        (pubLive as unknown as { _sender: { send: jest.Mock } })._sender.send,
-      ).mock.calls[0]
+      const [, liveBuf] = liveSender.send.mock.calls[0]
 
       expect(bufFallback[5]).toBe((liveBuf as Record<number, number>)[5])
       expect(bufFallback[6]).toBe((liveBuf as Record<number, number>)[6])
@@ -281,7 +277,7 @@ describe('DmxPublisher', () => {
 
   it('setManualBuffer with empty map sends full-universe blackout (512 channels at 0)', () => {
     mockSenderManager.send.mockClear()
-    publisher.setManualBuffer({})
+    publisher.setManualBuffer({}, { outputs: undefined })
     // Console mode broadcasts to every enabled slot; our mock advertises one ('sacn').
     expect(mockSenderManager.send).toHaveBeenCalledTimes(1)
     const [slotId, sent] = jest.mocked(mockSenderManager.send).mock.calls[0]
@@ -298,7 +294,7 @@ describe('DmxPublisher', () => {
     publisher.updateActiveRigs([{ id: 'r1', name: 'R1', active: true, config }])
     mockSenderManager.send.mockClear()
 
-    publisher.setManualBuffer({ 1: 128, 2: 64 })
+    publisher.setManualBuffer({ 1: 128, 2: 64 }, { outputs: undefined })
     expect(mockSenderManager.send).toHaveBeenCalledWith(
       'sacn',
       expect.objectContaining({ 1: 128, 2: 64 }),
@@ -314,5 +310,93 @@ describe('DmxPublisher', () => {
     mockSenderManager.send.mockClear()
     publisher.publish(lights)
     expect(mockSenderManager.send).toHaveBeenCalled()
+  })
+
+  it('shuts down from the console with one frame, the blackout', () => {
+    const config = createMockLightingConfig()
+    publisher.updateActiveRigs([{ id: 'r1', name: 'R1', active: true, config }])
+    const lights = new Map<string, RGBIO>()
+    lights.set('test-fixture-1', createMockRGBIP({ red: 255, green: 0, blue: 0 }))
+    publisher.publish(lights)
+    publisher.setManualBuffer({ 10: 50 }, { outputs: undefined })
+    mockSenderManager.send.mockClear()
+
+    publisher.shutdown()
+
+    expect(mockSenderManager.send.mock.calls).toHaveLength(1)
+    const [, frame] = mockSenderManager.send.mock.calls[0]
+    expect(Object.keys(frame)).toHaveLength(512)
+    expect(Object.values(frame).every((value) => value === 0)).toBe(true)
+  })
+
+  it('setManualBuffer stays quiet once the publisher has shut down', () => {
+    // The publisher is torn down first now, so the rest of the app shutdown is a window in which a
+    // late console message could otherwise re-light the rig after its final blackout.
+    const config = createMockLightingConfig()
+    publisher.updateActiveRigs([{ id: 'r1', name: 'R1', active: true, config }])
+    publisher.shutdown()
+    mockSenderManager.send.mockClear()
+
+    publisher.setManualBuffer({ 1: 255, 2: 255 }, { outputs: undefined })
+
+    expect(mockSenderManager.send).not.toHaveBeenCalled()
+  })
+})
+
+describe('DmxPublisher strobe slot before any light state', () => {
+  let recording: RecordingPublisher | null = null
+  afterEach(() => {
+    recording?.shutdown()
+    recording = null
+    jest.restoreAllMocks()
+  })
+
+  function setup(strobeEnabled: boolean): RecordingPublisher {
+    const light = rgbLight({
+      id: 'f1',
+      fixtureId: 'f1',
+      isStrobeEnabled: strobeEnabled,
+      channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 5 },
+    })
+    const config = createMockLightingConfig({
+      numLights: 1,
+      strobeType: ConfigStrobeType.AllCapable,
+      frontLights: [light],
+      strobeLights: strobeEnabled ? [light] : [],
+    })
+    return createRecordingPublisher({
+      rigs: [{ id: 'rig-a', name: 'A', active: true, config }],
+      chains: [{ rigId: 'rig-a', lightStateManager: new LightStateManager() }],
+      outputPacing: new OutputPacing(),
+    })
+  }
+
+  it('sends the strobe channel on the publish the slot starts', async () => {
+    recording = setup(true)
+
+    recording.strobeState.setActive('medium', 'net')
+    await Promise.resolve()
+
+    expect(recording.last()?.[5]).toBe(DEFAULT_STROBE_CHANNEL_VALUES.medium)
+  })
+
+  it('zeroes the strobe channel when the slot releases', async () => {
+    recording = setup(true)
+    recording.strobeState.setActive('fast', 'net')
+    await Promise.resolve()
+
+    recording.strobeState.setActive(null, 'net')
+    await Promise.resolve()
+
+    expect(recording.last()?.[5]).toBe(0)
+  })
+
+  it('leaves a fixture that is not strobe-enabled off the wire', async () => {
+    recording = setup(false)
+
+    recording.strobeState.setActive('medium', 'net')
+    await Promise.resolve()
+
+    expect(recording.frames).toHaveLength(0)
   })
 })

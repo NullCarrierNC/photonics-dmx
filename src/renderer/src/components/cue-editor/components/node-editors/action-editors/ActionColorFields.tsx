@@ -2,19 +2,15 @@ import React from 'react'
 import type {
   ActionNode,
   NodeEffectType,
+  VariableScope,
 } from '../../../../../../../photonics-dmx/cues/types/nodeCueTypes'
-import {
-  BLEND_MODE_OPTIONS,
-  BRIGHTNESS_OPTIONS,
-  COLOR_OPTIONS,
-} from '../../../../../../../photonics-dmx/constants/options'
 import ValueSourceEditor from '../../shared/ValueSourceEditor'
 
 const EFFECT_TYPES_WITH_COLOR: NodeEffectType[] = ['set-color']
 
 type ActionColorFieldsProps = {
   node: ActionNode
-  availableVariables: { name: string; type: string; scope: 'cue' | 'cue-group' }[]
+  availableVariables: { name: string; type: string; scope: VariableScope }[]
   updateNode: (updates: Partial<ActionNode>) => void
 }
 
@@ -37,7 +33,7 @@ const ActionColorFields: React.FC<ActionColorFieldsProps> = ({
           })
         }
         expected="string"
-        validLiterals={COLOR_OPTIONS}
+        rule="color"
         availableVariables={availableVariables}
       />
       <ValueSourceEditor
@@ -49,7 +45,7 @@ const ActionColorFields: React.FC<ActionColorFieldsProps> = ({
           })
         }
         expected="string"
-        validLiterals={BRIGHTNESS_OPTIONS}
+        rule="brightness"
         availableVariables={availableVariables}
       />
       <ValueSourceEditor
@@ -61,7 +57,8 @@ const ActionColorFields: React.FC<ActionColorFieldsProps> = ({
           })
         }
         expected="string"
-        validLiterals={BLEND_MODE_OPTIONS}
+        rule="blend-mode"
+        optional
         availableVariables={availableVariables}
       />
       <ValueSourceEditor

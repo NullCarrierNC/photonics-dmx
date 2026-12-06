@@ -1,17 +1,33 @@
+import { handleInvoke } from './handleInvoke'
 import { IpcMain } from 'electron'
 import { ControllerManager } from '../controllers/ControllerManager'
 import type { CueRegistry } from '../../photonics-dmx/cues/registries/CueRegistry'
 import { getCueRegistry } from '../../photonics-dmx/cues/registries/cueRegistries'
-import { applyCueConsistencyWindow } from '../controllers/cueDomainBindings'
+import { cueDomainBinding } from '../controllers/cueDomainBindings'
 import { ipcError } from './ipcResult'
 import { LIGHT } from '../../shared/ipcChannels'
+import {
+  CUE_CONSISTENCY_WINDOW_MS_MAX,
+  CUE_CONSISTENCY_WINDOW_MS_MIN,
+} from '../../shared/cueConsistencyWindow'
+import {
+  YARG_CUE_MAX_LIFETIME_MS_DEFAULT,
+  YARG_CUE_MAX_LIFETIME_MS_MAX,
+} from '../../shared/yargCueLifetime'
 import { validateCueGroupSelectionMode, validateNumberInRange } from './inputValidation'
 import type { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
 import {
-  createDefaultCueDomainPrefs,
+  consistencyWindowOf,
   type CueDomain,
+  type MotionCueDomain,
 } from '../../services/configuration/cueDomainTypes'
+import {
+  readMotionDomainPrefs,
+  readSwitchTimerRange,
+  type SwitchTimerDomain,
+} from '../controllers/cueRuntimeDomains'
 import { createLogger } from '../../shared/logger'
+import { RB3_SWITCH_TIMER_SEC_MAX, RB3_SWITCH_TIMER_SEC_MIN } from '../../shared/rb3SwitchTimer'
 const log = createLogger('cue-selection-prefs-handlers')
 
 /**
@@ -31,30 +47,38 @@ interface MotionNumberPrefSpec {
   channels: { get: string; set: string }
 }
 
+/** One motion domain's minimum hold, stored on that domain alone. */
+function minimumHoldPref(
+  prefsDomain: MotionCueDomain,
+  label: string,
+  validationLabel: string,
+  channels: { get: string; set: string },
+): MotionNumberPrefSpec {
+  return {
+    label,
+    prefsDomain,
+    field: 'minimumHoldMs',
+    resultKey: 'minHoldMs',
+    max: 600000,
+    validationLabel,
+    persist: (config, value) => config.setMotionCueMinimumHoldMs(prefsDomain, value),
+    channels,
+  }
+}
+
 const MOTION_NUMBER_PREFS: readonly MotionNumberPrefSpec[] = [
-  {
-    label: 'motion cue min hold',
-    prefsDomain: 'yargMotion',
-    field: 'minimumHoldMs',
-    resultKey: 'minHoldMs',
-    max: 600000,
-    validationLabel: 'motionCueMinimumHoldMs',
-    persist: (config, value) => config.setMotionCueMinimumHoldMs(value),
-    channels: { get: LIGHT.GET_MOTION_CUE_MIN_HOLD_MS, set: LIGHT.SET_MOTION_CUE_MIN_HOLD_MS },
-  },
-  {
-    label: 'RB3 motion cue min hold',
-    prefsDomain: 'rb3Motion',
-    field: 'minimumHoldMs',
-    resultKey: 'minHoldMs',
-    max: 600000,
-    validationLabel: 'rb3MotionCueMinimumHoldMs',
-    persist: (config, value) => config.updateCueDomain('rb3Motion', { minimumHoldMs: value }),
-    channels: {
-      get: LIGHT.GET_RB3_MOTION_CUE_MIN_HOLD_MS,
-      set: LIGHT.SET_RB3_MOTION_CUE_MIN_HOLD_MS,
-    },
-  },
+  minimumHoldPref('yargMotion', 'YARG motion cue min hold', 'motionCueMinimumHoldMs', {
+    get: LIGHT.GET_MOTION_CUE_MIN_HOLD_MS,
+    set: LIGHT.SET_MOTION_CUE_MIN_HOLD_MS,
+  }),
+  minimumHoldPref('audioMotion', 'audio motion cue min hold', 'audioMotionCueMinimumHoldMs', {
+    get: LIGHT.GET_AUDIO_MOTION_CUE_MIN_HOLD_MS,
+    set: LIGHT.SET_AUDIO_MOTION_CUE_MIN_HOLD_MS,
+  }),
+  minimumHoldPref('rb3Motion', 'RB3 motion cue min hold', 'rb3MotionCueMinimumHoldMs', {
+    get: LIGHT.GET_RB3_MOTION_CUE_MIN_HOLD_MS,
+    set: LIGHT.SET_RB3_MOTION_CUE_MIN_HOLD_MS,
+  }),
   {
     label: 'motion cue probability percent',
     prefsDomain: 'yargMotion',
@@ -135,153 +159,173 @@ const LIGHTING_SELECTION_MODES: readonly LightingSelectionModeSpec[] = [
 ]
 
 /**
- * IPC handlers for cue selection preferences (consistency window, motion min-hold, group selection mode).
+ * One RB3 switch timer range: the lighting group rotation or the motion re-roll. Each is stored on
+ * its own domain and read, validated and persisted the same way.
+ */
+interface SwitchTimerSpec {
+  prefsDomain: SwitchTimerDomain
+  /** Prefix of the validation labels, which name the bound that failed. */
+  validationLabel: string
+  channels: { get: string; set: string }
+}
+
+const SWITCH_TIMERS: readonly SwitchTimerSpec[] = [
+  {
+    prefsDomain: 'rb3',
+    validationLabel: 'rb3LightingSwitchTimer',
+    channels: {
+      get: LIGHT.GET_RB3_LIGHTING_SWITCH_TIMER,
+      set: LIGHT.SET_RB3_LIGHTING_SWITCH_TIMER,
+    },
+  },
+  {
+    prefsDomain: 'rb3Motion',
+    validationLabel: 'rb3MotionCueDuration',
+    channels: { get: LIGHT.GET_RB3_MOTION_CUE_DURATION, set: LIGHT.SET_RB3_MOTION_CUE_DURATION },
+  },
+]
+
+/** The get and set handlers for one switch timer range, each bound 1-600 s and stored ordered. */
+function registerSwitchTimerHandlers(
+  ipcMain: IpcMain,
+  controllerManager: ControllerManager,
+  spec: SwitchTimerSpec,
+): void {
+  // The runtime's own reader, so the preferences UI and the runtime report the same range for a
+  // missing key.
+  handleInvoke(ipcMain, spec.channels.get, log, async () => {
+    return {
+      success: true,
+      ...readSwitchTimerRange(controllerManager.getConfig(), spec.prefsDomain),
+    }
+  })
+
+  handleInvoke(ipcMain, spec.channels.set, log, async (_, range: unknown) => {
+    const r = range as { min?: unknown; max?: unknown }
+    const [lo, hi] = [RB3_SWITCH_TIMER_SEC_MIN, RB3_SWITCH_TIMER_SEC_MAX]
+    const minV = validateNumberInRange(r?.min, lo, hi, `${spec.validationLabel}Min`)
+    const maxV = validateNumberInRange(r?.max, lo, hi, `${spec.validationLabel}Max`)
+    if (!minV.ok) return ipcError(new Error(minV.error))
+    if (!maxV.ok) return ipcError(new Error(maxV.error))
+    // Keep the range ordered so the countdown draw never inverts.
+    const min = Math.min(minV.value, maxV.value)
+    const max = Math.max(minV.value, maxV.value)
+    await controllerManager
+      .getConfig()
+      .updateCueDomain(spec.prefsDomain, { cueDurationMin: min, cueDurationMax: max })
+    return { success: true, min, max }
+  })
+}
+
+/**
+ * IPC handlers for cue selection preferences (the YARG consistency window, motion min-holds, RB3
+ * switch timers, group selection modes), each stored on its own domain.
  * Persists via ConfigurationManager and propagates to CueRegistry where applicable.
  */
 export function setupCueSelectionPrefsHandlers(
   ipcMain: IpcMain,
   controllerManager: ControllerManager,
 ): void {
-  ipcMain.handle(LIGHT.SET_CUE_CONSISTENCY_WINDOW, async (_, windowMs: unknown) => {
-    try {
-      const validated = validateNumberInRange(windowMs, 0, 600000, 'cueConsistencyWindow')
-      if (!validated.ok) {
-        return ipcError(new Error(validated.error))
-      }
-      const rounded = Math.round(validated.value)
-      await controllerManager.getConfig().setPreference('cueConsistencyWindow', rounded)
-      applyCueConsistencyWindow(rounded)
-      return { success: true, windowMs: rounded }
-    } catch (error) {
-      log.error('Error setting cue consistency window:', error)
-      return ipcError(error)
+  // The consistency window is stored on the YARG lighting domain and applied to the YARG registry.
+  handleInvoke(ipcMain, LIGHT.SET_CUE_CONSISTENCY_WINDOW, log, async (_, windowMs: unknown) => {
+    const validated = validateNumberInRange(
+      windowMs,
+      CUE_CONSISTENCY_WINDOW_MS_MIN,
+      CUE_CONSISTENCY_WINDOW_MS_MAX,
+      'cueConsistencyWindow',
+    )
+    if (!validated.ok) {
+      return ipcError(new Error(validated.error))
     }
+    const rounded = Math.round(validated.value)
+    await controllerManager.getConfig().updateCueDomain('yarg', { consistencyWindowMs: rounded })
+    cueDomainBinding('yarg').applyConsistencyWindow?.(rounded)
+    return { success: true, windowMs: rounded }
   })
 
-  ipcMain.handle(LIGHT.GET_CUE_CONSISTENCY_WINDOW, async () => {
-    try {
-      const windowMs = controllerManager.getConfig().getPreference('cueConsistencyWindow')
-      return { success: true, windowMs }
-    } catch (error) {
-      log.error('Error getting cue consistency window:', error)
-      return ipcError(error)
-    }
+  handleInvoke(ipcMain, LIGHT.GET_CUE_CONSISTENCY_WINDOW, log, async () => {
+    const yarg = controllerManager.getConfig().getPreference('cueDomains').yarg
+    return { success: true, windowMs: consistencyWindowOf(yarg) }
   })
 
   for (const spec of MOTION_NUMBER_PREFS) {
-    // An unset tunable reads back as whatever a fresh install would have been seeded with, so the
-    // preferences UI and the runtime never report different values for the same missing key.
+    // The runtime's own reader, so the preferences UI and the runtime report the same value for a
+    // missing key.
     const read = () =>
-      controllerManager.getConfig().getPreference('cueDomains')[spec.prefsDomain][spec.field] ??
-      createDefaultCueDomainPrefs(spec.prefsDomain)[spec.field] ??
-      0
+      readMotionDomainPrefs(controllerManager.getConfig(), spec.prefsDomain)[spec.field]
 
-    ipcMain.handle(spec.channels.get, async () => {
-      try {
-        return { success: true, [spec.resultKey]: read() }
-      } catch (error) {
-        log.error(`Error getting ${spec.label}:`, error)
-        return ipcError(error)
-      }
+    handleInvoke(ipcMain, spec.channels.get, log, async () => {
+      return { success: true, [spec.resultKey]: read() }
     })
 
-    ipcMain.handle(spec.channels.set, async (_, value: unknown) => {
-      try {
-        const validated = validateNumberInRange(value, 0, spec.max, spec.validationLabel)
-        if (!validated.ok) {
-          return ipcError(new Error(validated.error))
-        }
-        await spec.persist(controllerManager.getConfig(), validated.value)
-        return { success: true, [spec.resultKey]: read() }
-      } catch (error) {
-        log.error(`Error setting ${spec.label}:`, error)
-        return ipcError(error)
-      }
-    })
-  }
-
-  ipcMain.handle(LIGHT.GET_YARG_FALLBACK_CUE_TIME_MS, async () => {
-    try {
-      const fallbackMs =
-        controllerManager.getConfig().getPreference('yargFallbackCueTimeMs') ?? 20000
-      return { success: true, fallbackMs }
-    } catch (error) {
-      log.error('Error getting YARG fallback cue time:', error)
-      return ipcError(error)
-    }
-  })
-
-  ipcMain.handle(LIGHT.SET_YARG_FALLBACK_CUE_TIME_MS, async (_, ms: unknown) => {
-    try {
-      const validated = validateNumberInRange(ms, 0, 600000, 'yargFallbackCueTimeMs')
+    handleInvoke(ipcMain, spec.channels.set, log, async (_, value: unknown) => {
+      const validated = validateNumberInRange(value, 0, spec.max, spec.validationLabel)
       if (!validated.ok) {
         return ipcError(new Error(validated.error))
       }
-      await controllerManager.getConfig().setYargFallbackCueTimeMs(validated.value)
-      const fallbackMs =
-        controllerManager.getConfig().getPreference('yargFallbackCueTimeMs') ?? 20000
-      return { success: true, fallbackMs }
-    } catch (error) {
-      log.error('Error setting YARG fallback cue time:', error)
-      return ipcError(error)
-    }
+      await spec.persist(controllerManager.getConfig(), validated.value)
+      return { success: true, [spec.resultKey]: read() }
+    })
+  }
+
+  handleInvoke(ipcMain, LIGHT.GET_YARG_FALLBACK_CUE_TIME_MS, log, async () => {
+    const fallbackMs = controllerManager.getConfig().getPreference('yargFallbackCueTimeMs') ?? 20000
+    return { success: true, fallbackMs }
   })
 
-  ipcMain.handle(LIGHT.GET_RB3_MOTION_CUE_DURATION, async () => {
-    try {
-      const domain = controllerManager.getConfig().getPreference('cueDomains').rb3Motion
-      return { success: true, min: domain.cueDurationMin ?? 5, max: domain.cueDurationMax ?? 20 }
-    } catch (error) {
-      log.error('Error getting RB3 motion cue duration:', error)
-      return ipcError(error)
+  handleInvoke(ipcMain, LIGHT.SET_YARG_FALLBACK_CUE_TIME_MS, log, async (_, ms: unknown) => {
+    const validated = validateNumberInRange(ms, 0, 600000, 'yargFallbackCueTimeMs')
+    if (!validated.ok) {
+      return ipcError(new Error(validated.error))
     }
+    await controllerManager.getConfig().setYargFallbackCueTimeMs(validated.value)
+    const fallbackMs = controllerManager.getConfig().getPreference('yargFallbackCueTimeMs') ?? 20000
+    return { success: true, fallbackMs }
   })
 
-  ipcMain.handle(LIGHT.SET_RB3_MOTION_CUE_DURATION, async (_, range: unknown) => {
-    try {
-      const r = range as { min?: unknown; max?: unknown }
-      const minV = validateNumberInRange(r?.min, 0, 600, 'rb3MotionCueDurationMin')
-      const maxV = validateNumberInRange(r?.max, 0, 600, 'rb3MotionCueDurationMax')
-      if (!minV.ok) return ipcError(new Error(minV.error))
-      if (!maxV.ok) return ipcError(new Error(maxV.error))
-      // Keep the range ordered so the countdown draw never inverts.
-      const min = Math.min(minV.value, maxV.value)
-      const max = Math.max(minV.value, maxV.value)
-      await controllerManager
-        .getConfig()
-        .updateCueDomain('rb3Motion', { cueDurationMin: min, cueDurationMax: max })
-      return { success: true, min, max }
-    } catch (error) {
-      log.error('Error setting RB3 motion cue duration:', error)
-      return ipcError(error)
-    }
+  const readCueMaxLifetimeMs = () =>
+    controllerManager.getConfig().getPreference('yargCueMaxLifetimeMs') ??
+    YARG_CUE_MAX_LIFETIME_MS_DEFAULT
+
+  handleInvoke(ipcMain, LIGHT.GET_YARG_CUE_MAX_LIFETIME_MS, log, async () => {
+    return { success: true, lifetimeMs: readCueMaxLifetimeMs() }
   })
+
+  handleInvoke(ipcMain, LIGHT.SET_YARG_CUE_MAX_LIFETIME_MS, log, async (_, ms: unknown) => {
+    const validated = validateNumberInRange(
+      ms,
+      0,
+      YARG_CUE_MAX_LIFETIME_MS_MAX,
+      'yargCueMaxLifetimeMs',
+    )
+    if (!validated.ok) {
+      return ipcError(new Error(validated.error))
+    }
+    await controllerManager
+      .getConfig()
+      .setPreference('yargCueMaxLifetimeMs', Math.round(validated.value))
+    return { success: true, lifetimeMs: readCueMaxLifetimeMs() }
+  })
+
+  for (const spec of SWITCH_TIMERS) {
+    registerSwitchTimerHandlers(ipcMain, controllerManager, spec)
+  }
 
   for (const spec of LIGHTING_SELECTION_MODES) {
-    ipcMain.handle(spec.channels.get, async () => {
-      try {
-        return { success: true, mode: spec.read(controllerManager.getConfig()) }
-      } catch (error) {
-        log.error(`Error getting ${spec.label} cue group selection mode:`, error)
-        return ipcError(error)
-      }
+    handleInvoke(ipcMain, spec.channels.get, log, async () => {
+      return { success: true, mode: spec.read(controllerManager.getConfig()) }
     })
 
-    ipcMain.handle(spec.channels.set, async (_, mode: unknown) => {
-      try {
-        const validated = validateCueGroupSelectionMode(mode)
-        if (!validated.ok) {
-          return ipcError(new Error(validated.error))
-        }
-        await controllerManager
-          .getConfig()
-          .updateCueDomain(spec.prefsDomain, { selectionMode: validated.value })
-        spec.registry().setCueGroupSelectionMode(validated.value)
-        return { success: true, mode: validated.value }
-      } catch (error) {
-        log.error(`Error setting ${spec.label} cue group selection mode:`, error)
-        return ipcError(error)
+    handleInvoke(ipcMain, spec.channels.set, log, async (_, mode: unknown) => {
+      const validated = validateCueGroupSelectionMode(mode)
+      if (!validated.ok) {
+        return ipcError(new Error(validated.error))
       }
+      await controllerManager
+        .getConfig()
+        .updateCueDomain(spec.prefsDomain, { selectionMode: validated.value })
+      spec.registry().setCueGroupSelectionMode(validated.value)
+      return { success: true, mode: validated.value }
     })
   }
 }

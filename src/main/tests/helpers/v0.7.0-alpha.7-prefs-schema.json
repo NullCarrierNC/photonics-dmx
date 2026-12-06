@@ -1,0 +1,57 @@
+{
+  "type": "object",
+  "required": ["effectDebounce", "complex", "cueDomains", "cueConsistencyWindow", "clockRate"],
+  "properties": {
+    "effectDebounce": { "type": "number" },
+    "complex": { "type": "boolean" },
+    "cueDomains": {
+      "type": "object",
+      "required": ["yarg", "audio", "rb3", "yargMotion", "audioMotion", "rb3Motion"],
+      "properties": {
+        "yarg": { "$ref": "#/definitions/cueDomain" },
+        "audio": { "$ref": "#/definitions/cueDomain" },
+        "rb3": { "$ref": "#/definitions/cueDomain" },
+        "yargMotion": { "$ref": "#/definitions/cueDomain" },
+        "audioMotion": { "$ref": "#/definitions/cueDomain" },
+        "rb3Motion": { "$ref": "#/definitions/cueDomain" }
+      },
+      "additionalProperties": true
+    },
+    "cueConsistencyWindow": { "type": "number" },
+    "clockRate": { "type": "number" },
+    "yargFallbackCueTimeMs": { "type": "number" }
+  },
+  "additionalProperties": true,
+  "definitions": {
+    "cueDomain": {
+      "type": "object",
+      "required": ["enabledGroups", "knownGroups", "disabledCues"],
+      "properties": {
+        "enabledGroups": { "type": "array", "items": { "type": "string" } },
+        "knownGroups": { "type": "array", "items": { "type": "string" } },
+        "disabledCues": {
+          "type": "object",
+          "additionalProperties": { "type": "array", "items": { "type": "string" } }
+        },
+        "selectionMode": {
+          "type": "string",
+          "enum": ["oncePerSong", "perCueChange", "withinSong", "none"]
+        },
+        "activeCueRef": {
+          "anyOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["groupId", "cueId"],
+              "properties": { "groupId": { "type": "string" }, "cueId": { "type": "string" } },
+              "additionalProperties": true
+            }
+          ]
+        },
+        "probabilityPercent": { "type": "number" },
+        "minimumHoldMs": { "type": "number" }
+      },
+      "additionalProperties": true
+    }
+  }
+}

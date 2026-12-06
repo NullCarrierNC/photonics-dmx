@@ -18,6 +18,7 @@ import { DmxLightManager } from '../../../controllers/DmxLightManager'
 import { createMockLightingConfig } from '../../helpers/testFixtures'
 import type { ILightingController } from '../../../controllers/sequencer/interfaces'
 import type { CueData } from '../../../cues/types/cueTypes'
+import { fakeLightingController } from '../../helpers/fakeLightingController'
 
 type RecordedCall = {
   method: 'addEffect' | 'setEffect' | 'removeEffect'
@@ -27,7 +28,7 @@ type RecordedCall = {
 
 function createRecordingSequencer(): { sequencer: ILightingController; recorded: RecordedCall[] } {
   const recorded: RecordedCall[] = []
-  const sequencer = {
+  const sequencer = fakeLightingController({
     addEffect: (name: string) => {
       recorded.push({ method: 'addEffect', name })
     },
@@ -37,27 +38,24 @@ function createRecordingSequencer(): { sequencer: ILightingController; recorded:
     removeEffect: (name: string, layer?: number) => {
       recorded.push({ method: 'removeEffect', name, layer })
     },
-    addEffectWithCallback: (name: string, _e: unknown, cb: () => void) => {
+    addEffectUnblockedNameWithCallback: (
+      name: string,
+      _e: unknown,
+      cb: (cancelled: boolean) => void,
+    ) => {
       recorded.push({ method: 'addEffect', name })
-      cb()
+      cb(false)
+      return true
     },
-    setEffectWithCallback: (name: string, _e: unknown, cb: () => void) => {
+    setEffectUnblockedNameWithCallback: (
+      name: string,
+      _e: unknown,
+      cb: (cancelled: boolean) => void,
+    ) => {
       recorded.push({ method: 'setEffect', name })
-      cb()
+      cb(false)
+      return true
     },
-    addEffectUnblockedNameWithCallback: (name: string, _e: unknown, cb: () => void) => {
-      recorded.push({ method: 'addEffect', name })
-      cb()
-    },
-    setEffectUnblockedNameWithCallback: (name: string, _e: unknown, cb: () => void) => {
-      recorded.push({ method: 'setEffect', name })
-      cb()
-    },
-    removeEffectCallback: () => {},
-    blackout: () => Promise.resolve(),
-    onBeat: () => {},
-    onMeasure: () => {},
-    onKeyframe: () => {},
     addEffectUnblockedName: (name: string) => {
       recorded.push({ method: 'addEffect', name })
       return true
@@ -66,9 +64,8 @@ function createRecordingSequencer(): { sequencer: ILightingController; recorded:
       recorded.push({ method: 'setEffect', name })
       return true
     },
-    removeEffectByLayer: () => {},
-  }
-  return { sequencer: sequencer as unknown as ILightingController, recorded }
+  })
+  return { sequencer: sequencer, recorded }
 }
 
 function minimalCueDefinition(): NetNodeCueDefinition {
@@ -131,7 +128,7 @@ describe('Sequencer behavior', () => {
     compiledCue = NodeCueCompiler.compileCue(cueDefinition, 'yarg')
   })
 
-  it('cue produces expected sequencer call sequence', async () => {
+  it('cue produces expected sequencer call sequence', () => {
     const { sequencer, recorded } = createRecordingSequencer()
     const noopCallbacks: NodeRuntimeCallbacks = { emit: () => {} }
     const cue = new LightingNodeCue('group1', compiledCue, new EffectRegistry(), noopCallbacks)
@@ -139,20 +136,20 @@ describe('Sequencer behavior', () => {
       beat: 'Strong',
       strobeState: 'Strobe_Off',
     } as CueData
-    await cue.execute(params, sequencer, lightManager)
+    cue.execute(params, sequencer, lightManager)
     expect(recorded.length).toBeGreaterThan(0)
     const methods = recorded.map((c) => c.method)
     expect(methods.some((m) => m === 'setEffect' || m === 'addEffect')).toBe(true)
   })
 
-  it('cue-called-only cue produces expected sequencer call sequence', async () => {
+  it('cue-called-only cue produces expected sequencer call sequence', () => {
     const def = cueCalledOnlyDefinition()
     const compiled = NodeCueCompiler.compileCue(def, 'yarg')
     const { sequencer, recorded } = createRecordingSequencer()
     const noopCallbacks: NodeRuntimeCallbacks = { emit: () => {} }
     const cue = new LightingNodeCue('group1', compiled, new EffectRegistry(), noopCallbacks)
     const params: CueData = { beat: 'Strong', strobeState: 'Strobe_Off' } as CueData
-    await cue.execute(params, sequencer, lightManager)
+    cue.execute(params, sequencer, lightManager)
     expect(recorded.length).toBeGreaterThan(0)
     const methods = recorded.map((c) => c.method)
     expect(methods.some((m) => m === 'setEffect' || m === 'addEffect')).toBe(true)

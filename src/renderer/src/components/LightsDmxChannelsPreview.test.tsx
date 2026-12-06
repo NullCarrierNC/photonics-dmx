@@ -11,12 +11,14 @@ import {
   type DmxLight,
   type ExtraChannel,
   type LightingConfiguration,
+  type RgbDmxChannels,
 } from '../../../photonics-dmx/types'
+import { rgbMovingHeadLight } from '../../../photonics-dmx/tests/helpers/testFixtures'
 import LightsDmxChannelsPreview from './LightsDmxChannelsPreview'
 
 afterEach(() => cleanup())
 
-function light(channels: Record<string, number>, extraChannels?: ExtraChannel[]): DmxLight {
+function light(channels: RgbDmxChannels, extraChannels?: ExtraChannel[]): DmxLight {
   return {
     id: 'l1',
     fixtureId: 't1',
@@ -28,7 +30,7 @@ function light(channels: Record<string, number>, extraChannels?: ExtraChannel[])
     group: 'front',
     universe: 1,
     mount: 'floor',
-    channels: channels as unknown as DmxLight['channels'],
+    channels,
     ...(extraChannels ? { extraChannels } : {}),
   }
 }
@@ -54,31 +56,43 @@ describe('LightsDmxChannelsPreview extra channels', () => {
     const amberRow = within(card)
       .getByText(/^Amber/)
       .closest('li') as HTMLElement
-    expect(within(amberRow).getByText('200')).toBeTruthy()
+    expect(within(amberRow).getByText('200')).toBeInTheDocument()
   })
 
   it('shows a fixed channel with its pinned live value', () => {
     const l = light(RGB, [{ type: 'fixed', channel: 5, value: 42 }])
     render(<LightsDmxChannelsPreview lightingConfig={config(l)} dmxValues={{ 5: 42 }} />)
     const row = screen.getByText(/^Fixed value/).closest('li') as HTMLElement
-    expect(within(row).getByText('42')).toBeTruthy()
+    expect(within(row).getByText('42')).toBeInTheDocument()
+  })
+
+  it('shows a channel at 0 as not used, with no live value', () => {
+    const l = light({ ...RGB, green: 0 }, [{ type: 'white', channel: 0 }])
+    render(<LightsDmxChannelsPreview lightingConfig={config(l)} dmxValues={{ 2: 100 }} />)
+
+    expect(screen.getAllByText('(not used)')).toHaveLength(2)
+    const greenRow = screen.getByText(/^green/).closest('li') as HTMLElement
+    expect(greenRow).toHaveTextContent(/^green \(not used\):$/)
   })
 
   it('renders only base channels for a fixture with no extras', () => {
     const l = light(RGB)
     render(<LightsDmxChannelsPreview lightingConfig={config(l)} dmxValues={{}} />)
     expect(screen.queryByText('Amber:')).toBeNull()
-    expect(screen.getByText(/^red/)).toBeTruthy()
+    expect(screen.getByText(/^red/)).toBeInTheDocument()
   })
 
   it('lists Master Dimmer before the other base channels', () => {
-    const rgbmh = light({
-      masterDimmer: 124,
-      red: 126,
-      green: 127,
-      blue: 128,
-      pan: 121,
-      tilt: 122,
+    const rgbmh = rgbMovingHeadLight({
+      name: 'PAR',
+      channels: {
+        masterDimmer: 124,
+        red: 126,
+        green: 127,
+        blue: 128,
+        pan: 121,
+        tilt: 122,
+      },
     })
     render(<LightsDmxChannelsPreview lightingConfig={config(rgbmh)} dmxValues={{}} />)
     const card = screen.getByText(/PAR/).closest('div') as HTMLElement

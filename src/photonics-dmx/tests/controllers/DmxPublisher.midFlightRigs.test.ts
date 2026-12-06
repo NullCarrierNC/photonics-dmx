@@ -6,9 +6,10 @@
  *  - `updateActiveRigs` removing a rig stops its channels from being published, even if
  *    its chain subscription is still attached (e.g. transient state during a config update).
  */
-import { describe, expect, it, jest } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
-import { SenderManager } from '../../controllers/SenderManager'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
+import { fakeSenderManager, type FakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import {
@@ -19,27 +20,22 @@ import {
   type RGBIO,
   type WireSenderId,
 } from '../../types'
-import type { DmxValuesPayload } from '../../../shared/ipcTypes'
+import { OutputPacing } from '../../controllers/outputPacing'
 
-interface MockSender {
-  send: jest.Mock<(slotId: WireSenderId, buffer: Record<number, number>) => Promise<void>>
-  sendIpc: jest.Mock<(payload: DmxValuesPayload) => void>
-  getEnabledWireSenders: jest.Mock<() => WireSenderId[]>
-  isIpcEnabled: jest.Mock<() => boolean>
+function makeMockSender(opts: {
+  wireSenders: WireSenderId[]
+  ipcEnabled?: boolean
+}): FakeSenderManager {
+  return fakeSenderManager({
+    getEnabledWireSenders: () => [...opts.wireSenders],
+    isIpcEnabled: () => opts.ipcEnabled === true,
+  })
 }
 
-function makeMockSender(opts: { wireSenders: WireSenderId[]; ipcEnabled?: boolean }): MockSender {
-  return {
-    send: jest.fn<(slotId: WireSenderId, buffer: Record<number, number>) => Promise<void>>(() =>
-      Promise.resolve(),
-    ),
-    sendIpc: jest.fn<(payload: DmxValuesPayload) => void>(),
-    getEnabledWireSenders: jest.fn<() => WireSenderId[]>(() => [...opts.wireSenders]),
-    isIpcEnabled: jest.fn<() => boolean>(() => opts.ipcEnabled === true),
-  }
-}
-
-function lastBufferFor(sender: MockSender, slotId: WireSenderId): Record<number, number> | null {
+function lastBufferFor(
+  sender: FakeSenderManager,
+  slotId: WireSenderId,
+): Record<number, number> | null {
   const calls = sender.send.mock.calls.filter((c) => (c[0] as WireSenderId) === slotId)
   return calls.length === 0 ? null : (calls[calls.length - 1]![1] as Record<number, number>)
 }
@@ -66,7 +62,7 @@ function makeRig(id: string, lightId: string, channelBase: number): DmxRig {
           red: channelBase + 1,
           green: channelBase + 2,
           blue: channelBase + 3,
-        } as unknown as DmxRig['config']['frontLights'][number]['channels'],
+        },
       },
     ],
     backLights: [],
@@ -87,11 +83,10 @@ async function flushMicrotasks(): Promise<void> {
 describe('DmxPublisher mid-flight rig add/remove', () => {
   it('adding a rig: new chain subscription drives publish after setRigChains', async () => {
     const sender = makeMockSender({ wireSenders: ['sacn'] })
-    const publisher = new DmxPublisher(
-      sender as unknown as SenderManager,
-      null,
-      new StrobeStateManager(),
-    )
+    const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
+      faultHold: new OutputFaultHold(),
+    })
     const rigA = makeRig('A', 'la', 1)
     const lsmA = new LightStateManager()
     publisher.updateActiveRigs([rigA])
@@ -124,11 +119,10 @@ describe('DmxPublisher mid-flight rig add/remove', () => {
 
   it('removing a rig: chain unsubscribed, aggregated state cleared, no further publishes from old LSM', async () => {
     const sender = makeMockSender({ wireSenders: ['sacn'] })
-    const publisher = new DmxPublisher(
-      sender as unknown as SenderManager,
-      null,
-      new StrobeStateManager(),
-    )
+    const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
+      faultHold: new OutputFaultHold(),
+    })
     const rigA = makeRig('A', 'la', 1)
     const rigB = makeRig('B', 'lb', 10)
     const lsmA = new LightStateManager()
@@ -158,14 +152,14 @@ describe('DmxPublisher mid-flight rig add/remove', () => {
     await flushMicrotasks()
     expect(sender.send).not.toHaveBeenCalled()
 
-    // Rig A's next emission carries only Rig A's channels — Rig B's stale aggregated state
-    // was cleared by setRigChains.
+    // Rig A's next emission carries Rig A's values, and Rig B's channels are driven to zero
+    // rather than dropped, so its fixtures go dark instead of holding their last frame.
     lsmA.setLightState('la', rgbio({ red: 250, intensity: 200 }))
     lsmA.publishLightStates()
     await flushMicrotasks()
     const buf = lastBufferFor(sender, 'sacn')!
-    expect(Object.keys(buf).sort()).toEqual(['1', '2', '3', '4'])
     expect(buf).toMatchObject({ 1: 200, 2: 250 })
+    expect(buf).toMatchObject({ 10: 0, 11: 0, 12: 0, 13: 0 })
   })
 
   it('updateActiveRigs alone (without setRigChains) stops a removed rig from reaching the wire', async () => {
@@ -174,11 +168,10 @@ describe('DmxPublisher mid-flight rig add/remove', () => {
     // chain may still emit (e.g. mid-tick), but its channels must not land on the wire
     // because its DmxLightManager is no longer in `_rigManagers`.
     const sender = makeMockSender({ wireSenders: ['sacn'] })
-    const publisher = new DmxPublisher(
-      sender as unknown as SenderManager,
-      null,
-      new StrobeStateManager(),
-    )
+    const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
+      faultHold: new OutputFaultHold(),
+    })
     const rigA = makeRig('A', 'la', 1)
     const rigB = makeRig('B', 'lb', 10)
     const lsmA = new LightStateManager()
@@ -208,16 +201,15 @@ describe('DmxPublisher mid-flight rig add/remove', () => {
 
   it('shutdown drops all chain subscriptions and clears aggregated state', async () => {
     const sender = makeMockSender({ wireSenders: ['sacn'] })
-    const publisher = new DmxPublisher(
-      sender as unknown as SenderManager,
-      null,
-      new StrobeStateManager(),
-    )
+    const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
+      faultHold: new OutputFaultHold(),
+    })
     const lsmA = new LightStateManager()
     publisher.updateActiveRigs([makeRig('A', 'la', 1)])
     publisher.setRigChains([{ rigId: 'A', lightStateManager: lsmA }])
 
-    await publisher.shutdown()
+    publisher.shutdown()
 
     sender.send.mockClear()
     lsmA.setLightState('la', rgbio({ red: 99, intensity: 99 }))

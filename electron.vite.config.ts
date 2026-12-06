@@ -24,7 +24,8 @@ export default defineConfig({
       },
       rollupOptions: {
         input: {
-          index: resolve('src/main/index.ts'),
+          'index': resolve('src/main/index.ts'),
+          'workers/hangWatchdog': resolve('src/main/diagnostics/hangWatchdogWorker.ts'),
         },
         output: {
           entryFileNames: (chunkInfo) => {

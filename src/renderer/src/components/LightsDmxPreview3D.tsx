@@ -4,38 +4,26 @@ import { Billboard, Center, Grid, OrbitControls, SpotLight, Text3D } from '@reac
 import helvetikerFontUrl from 'three/examples/fonts/helvetiker_regular.typeface.json?url'
 import { Bloom, EffectComposer } from '@react-three/postprocessing'
 import * as THREE from 'three'
-import {
-  LightingConfiguration,
-  DmxFixture,
-  FixtureTypes,
-  RgbMovingHeadDmxChannels,
-  ConfigStrobeType,
-} from '../../../photonics-dmx/types'
+import { LightingConfiguration, isMovingHead, type DmxLight } from '../../../photonics-dmx/types'
 import { getDmxPreviewLightColor } from './dmxPreviewLightColor'
+import { previewStrobeLights } from './previewStrobeLights'
 import {
   panTiltDmxToStageVector,
   staticWashBeamDirection,
   type StageVector3,
 } from './lightsDmxPreview3DMath'
+import {
+  beamPropsEqual,
+  bodyPropsEqual,
+  fixtureMount,
+  masterDimmer01,
+  type FixtureBeamProps,
+  type FixtureBodyProps,
+} from './lightsDmxPreview3DProps'
 
 export interface LightsDmxPreview3DProps {
   lightingConfig: LightingConfiguration
   dmxValues: Record<number, number>
-}
-
-const MH_TYPES = new Set([FixtureTypes.RGBMH])
-
-function isMovingHead(light: DmxFixture): boolean {
-  return MH_TYPES.has(light.fixture)
-}
-
-function masterDimmer01(light: DmxFixture, dmxValues: Record<number, number>): number {
-  const d = dmxValues[light.channels.masterDimmer] ?? 0
-  return Math.max(0, Math.min(1, d / 255))
-}
-
-function fixtureMount(light: DmxFixture): 'floor' | 'ceiling' {
-  return light.mount === 'ceiling' ? 'ceiling' : 'floor'
 }
 
 function rgbToThreeColor(rgb: { r: number; g: number; b: number }): THREE.Color {
@@ -165,34 +153,6 @@ const LensFlareBillboard: React.FC<{
   </Billboard>
 )
 
-type FixtureBeamProps = {
-  position: [number, number, number]
-  direction: StageVector3
-  rgb: { r: number; g: number; b: number }
-  dimmer01: number
-  isMovingHead: boolean
-  flareTexture: THREE.Texture
-}
-
-/**
- * Value-equality for the beam props. The parent recomputes rgb/direction/position arrays every
- * DMX frame, so reference comparison never matches; comparing by value lets a fixture whose
- * channels did not change skip re-rendering (and re-allocating its THREE objects) that frame.
- */
-const beamPropsEqual = (a: FixtureBeamProps, b: FixtureBeamProps): boolean =>
-  a.isMovingHead === b.isMovingHead &&
-  a.flareTexture === b.flareTexture &&
-  a.dimmer01 === b.dimmer01 &&
-  a.position[0] === b.position[0] &&
-  a.position[1] === b.position[1] &&
-  a.position[2] === b.position[2] &&
-  a.direction.x === b.direction.x &&
-  a.direction.y === b.direction.y &&
-  a.direction.z === b.direction.z &&
-  a.rgb.r === b.rgb.r &&
-  a.rgb.g === b.rgb.g &&
-  a.rgb.b === b.rgb.b
-
 const FixtureBeam = React.memo(function FixtureBeam({
   position,
   direction,
@@ -206,14 +166,13 @@ const FixtureBeam = React.memo(function FixtureBeam({
   const { x: dx, y: dy, z: dz } = direction
   const color = useMemo(() => rgbToThreeColor({ r, g, b }), [r, g, b])
   const dir = useMemo(() => vec3({ x: dx, y: dy, z: dz }).normalize(), [dx, dy, dz])
+  // Keyed on the coordinates, since the parent builds a new position array every render. A colour
+  // or dimmer change then leaves the target, and its place in the scene, as it is.
+  const [px, py, pz] = position
   const targetPos = useMemo(() => {
     const d = 12
-    return new THREE.Vector3(
-      position[0] + dir.x * d,
-      position[1] + dir.y * d,
-      position[2] + dir.z * d,
-    )
-  }, [position, dir])
+    return new THREE.Vector3(px + dir.x * d, py + dir.y * d, pz + dir.z * d)
+  }, [px, py, pz, dir])
 
   const lightRef = useRef<THREE.SpotLight>(null)
 
@@ -227,6 +186,10 @@ const FixtureBeam = React.memo(function FixtureBeam({
     }
   }, [scene, targetPos])
 
+  // Beams stay mounted at zero rather than unmounting. Adding and removing a light changes the
+  // scene's light count, which invalidates cached shader programs, so a steady count leaves them
+  // valid through a blackout or a strobe.
+  const lit = dimmer01 > 0
   const intensity =
     (isMovingHead ? 2.2 : 1.4) * dimmer01 * Math.max(0.12, (rgb.r + rgb.g + rgb.b) / (3 * 255))
   const flareOpacity = 0.55 * dimmer01 * Math.min(1, (rgb.r + rgb.g + rgb.b) / (3 * 255))
@@ -246,7 +209,7 @@ const FixtureBeam = React.memo(function FixtureBeam({
         penumbra={0.35}
         castShadow={false}
         volumetric
-        opacity={0.35 * dimmer01 + 0.08}
+        opacity={lit ? 0.35 * dimmer01 + 0.08 : 0}
         attenuation={12}
         anglePower={4}
       />
@@ -356,12 +319,13 @@ function StageContent({ lightingConfig, dmxValues }: LightsDmxPreview3DProps) {
   const audienceLabelZ = audienceZ + 0.8
   const downstageLabelZ = audienceZ - 1.5
   const flareTex = useMemo(() => getFlareTexture(), [])
+  const strobes = useMemo(() => previewStrobeLights(lightingConfig), [lightingConfig])
 
   const items = useMemo(() => {
     type RowKey = 'front' | 'back' | 'top' | 'bottom'
     type Item = {
       key: string
-      light: DmxFixture
+      light: DmxLight
       position: [number, number, number]
       rowKey: RowKey
       stacked: 'top' | 'bottom' | null
@@ -384,7 +348,7 @@ function StageContent({ lightingConfig, dmxValues }: LightsDmxPreview3DProps) {
       const back = [...lightingConfig.backLights].reverse()
       front.forEach((light, i) => {
         out.push({
-          key: `top-${light.id ?? i}`,
+          key: `top-${light.id}`,
           light,
           position: [spreadX(front.length, i), topY, BAR_Z],
           rowKey: 'top',
@@ -393,7 +357,7 @@ function StageContent({ lightingConfig, dmxValues }: LightsDmxPreview3DProps) {
       })
       back.forEach((light, i) => {
         out.push({
-          key: `bottom-${light.id ?? i}`,
+          key: `bottom-${light.id}`,
           light,
           position: [spreadX(back.length, i), botY, BAR_Z],
           rowKey: 'bottom',
@@ -407,7 +371,7 @@ function StageContent({ lightingConfig, dmxValues }: LightsDmxPreview3DProps) {
       const back = [...lightingConfig.backLights].reverse()
       front.forEach((light, i) => {
         out.push({
-          key: `front-${light.id ?? i}`,
+          key: `front-${light.id}`,
           light,
           position: [spreadX(front.length, i), 0.2, frontZ],
           rowKey: 'front',
@@ -416,7 +380,7 @@ function StageContent({ lightingConfig, dmxValues }: LightsDmxPreview3DProps) {
       })
       back.forEach((light, i) => {
         out.push({
-          key: `back-${light.id ?? i}`,
+          key: `back-${light.id}`,
           light,
           position: [spreadX(back.length, i), 0.2, backZ],
           rowKey: 'back',
@@ -458,7 +422,7 @@ function StageContent({ lightingConfig, dmxValues }: LightsDmxPreview3DProps) {
         const dim = masterDimmer01(it.light, dmxValues)
         let dir: StageVector3
         if (isMovingHead(it.light)) {
-          const ch = it.light.channels as RgbMovingHeadDmxChannels
+          const ch = it.light.channels
           const pan = dmxValues[ch.pan] ?? 0
           const tilt = dmxValues[ch.tilt] ?? 0
           dir = panTiltDmxToStageVector(pan, tilt, it.light.config)
@@ -482,65 +446,66 @@ function StageContent({ lightingConfig, dmxValues }: LightsDmxPreview3DProps) {
               movingHead={isMovingHead(it.light)}
               fixtureOrientation={it.fixtureOrientation}
             />
-            {dim > 0 && (
-              <FixtureBeam
-                position={beamPosition}
-                direction={dir}
-                rgb={rgb}
-                dimmer01={dim}
-                isMovingHead={isMovingHead(it.light)}
-                flareTexture={flareTex}
-              />
-            )}
+            <FixtureBeam
+              position={beamPosition}
+              direction={dir}
+              rgb={rgb}
+              dimmer01={dim}
+              isMovingHead={isMovingHead(it.light)}
+              flareTexture={flareTex}
+            />
           </group>
         )
       })}
 
-      {lightingConfig.strobeType === ConfigStrobeType.Dedicated &&
-        lightingConfig.strobeLights.map((sl, i) => {
-          const rgb = getDmxPreviewLightColor(sl, dmxValues, true)
-          const dim = masterDimmer01(sl, dmxValues)
-          const pos: [number, number, number] = [2.4 + (i % 3) * 0.4, 0.35, 2.2]
-          return (
-            <group key={sl.id ?? `strobe-${i}`} position={pos}>
-              <mesh castShadow>
-                <boxGeometry args={[0.55, 0.28, 0.2]} />
-                <meshStandardMaterial
-                  color={rgbToThreeColor(rgb)}
-                  emissive={rgbToThreeColor(rgb)}
-                  emissiveIntensity={0.4 * dim}
-                />
-              </mesh>
-              <LensFlareBillboard
+      {adjustedItems
+        .filter((it) => strobes.ids.has(it.light.id))
+        .map((it) => (
+          <StrobeTag
+            key={`strobe-${it.key}`}
+            position={[
+              it.position[0],
+              it.position[1] + (it.fixtureOrientation === 'down' ? -0.42 : 0.42),
+              it.position[2],
+            ]}
+          />
+        ))}
+
+      {strobes.strobeRow.map((sl, i) => {
+        const rgb = getDmxPreviewLightColor(sl, dmxValues, true)
+        const dim = masterDimmer01(sl, dmxValues)
+        const pos: [number, number, number] = [2.4 + (i % 3) * 0.4, 0.35, 2.2]
+        return (
+          <group key={sl.id} position={pos}>
+            <mesh castShadow>
+              <boxGeometry args={[0.55, 0.28, 0.2]} />
+              <meshStandardMaterial
                 color={rgbToThreeColor(rgb)}
-                opacity={0.4 * dim}
-                texture={flareTex}
+                emissive={rgbToThreeColor(rgb)}
+                emissiveIntensity={0.4 * dim}
               />
-            </group>
-          )
-        })}
+            </mesh>
+            <LensFlareBillboard
+              color={rgbToThreeColor(rgb)}
+              opacity={0.4 * dim}
+              texture={flareTex}
+            />
+          </group>
+        )
+      })}
     </>
   )
 }
 
-type FixtureBodyProps = {
-  position: [number, number, number]
-  rgb: { r: number; g: number; b: number }
-  movingHead: boolean
-  /** Upside-down for truss / bottom-of-bar so the body reads as hanging. */
-  fixtureOrientation?: 'up' | 'down'
+/** Marks a front or back fixture that strobes on strobe cues. */
+function StrobeTag({ position }: { position: [number, number, number] }) {
+  return (
+    <mesh position={position}>
+      <boxGeometry args={[0.22, 0.05, 0.05]} />
+      <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.6} />
+    </mesh>
+  )
 }
-
-/** Value-equality for the fixture body; see {@link beamPropsEqual} for why reference compare is insufficient. */
-const bodyPropsEqual = (a: FixtureBodyProps, b: FixtureBodyProps): boolean =>
-  a.movingHead === b.movingHead &&
-  (a.fixtureOrientation ?? 'up') === (b.fixtureOrientation ?? 'up') &&
-  a.position[0] === b.position[0] &&
-  a.position[1] === b.position[1] &&
-  a.position[2] === b.position[2] &&
-  a.rgb.r === b.rgb.r &&
-  a.rgb.g === b.rgb.g &&
-  a.rgb.b === b.rgb.b
 
 const FixtureBody = React.memo(function FixtureBody({
   position,

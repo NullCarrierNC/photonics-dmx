@@ -18,7 +18,10 @@ export class MotionNodeCue extends BaseNodeCue {
     return motionCueGraphPolicy(this.groupId, cueId)
   }
 
-  /** Motion state is private to the cue, so its session starts from an empty store. */
+  /**
+   * Motion state is private to the cue, so its session starts from an empty group store. Its
+   * cross-group variables share the lighting cues' store on the same sequencer.
+   */
   protected sessionStoreFor(
     _sequencer: ILightingController,
   ): Map<string, VariableValue> | undefined {

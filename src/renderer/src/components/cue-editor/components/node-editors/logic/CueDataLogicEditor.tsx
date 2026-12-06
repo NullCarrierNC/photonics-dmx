@@ -2,6 +2,7 @@ import React, { useEffect } from 'react'
 import type {
   CueDataLogicNode,
   CueDataProperty,
+  VariableScope,
 } from '../../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import type { NodeCueMode } from '../../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import {
@@ -12,15 +13,12 @@ import {
   getAudioCueDataPropertyMeta,
 } from '../../../../../../../photonics-dmx/constants/cueDataPropertyMeta'
 import type { LogicEditorCommonProps } from './LogicNodeEditorShared'
+import VariableSelect from './VariableSelect'
 
 export interface CueDataLogicEditorProps extends LogicEditorCommonProps {
   node: CueDataLogicNode
   activeMode: NodeCueMode
-  onSyncVariableValidValues?: (
-    varName: string,
-    scope: 'cue' | 'cue-group',
-    validValues: string[],
-  ) => void
+  onSyncVariableValidValues?: (varName: string, scope: VariableScope, validValues: string[]) => void
 }
 
 const CueDataLogicEditor: React.FC<CueDataLogicEditorProps> = ({
@@ -57,7 +55,7 @@ const CueDataLogicEditor: React.FC<CueDataLogicEditorProps> = ({
       <label className="flex flex-col font-medium">
         Data Property
         <select
-          className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={node.dataProperty ?? ''}
           onChange={(event) =>
             updateNode({ dataProperty: (event.target.value as CueDataProperty) || undefined })
@@ -70,20 +68,14 @@ const CueDataLogicEditor: React.FC<CueDataLogicEditorProps> = ({
           ))}
         </select>
       </label>
-      <label className="flex flex-col font-medium">
-        Assign To Variable (optional)
-        <select
-          className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
-          value={node.assignTo ?? ''}
-          onChange={(event) => updateNode({ assignTo: event.target.value || undefined })}>
-          <option value="">-- None --</option>
-          {availableVariables.map((v) => (
-            <option key={v.name} value={v.name}>
-              {v.name} ({v.type}, {v.scope})
-            </option>
-          ))}
-        </select>
-      </label>
+      <VariableSelect
+        label="Assign To Variable (optional)"
+        value={node.assignTo ?? ''}
+        onChange={(name) => updateNode({ assignTo: name || undefined })}
+        variables={availableVariables}
+        placeholder="-- None --"
+        showType
+      />
     </div>
   )
 }

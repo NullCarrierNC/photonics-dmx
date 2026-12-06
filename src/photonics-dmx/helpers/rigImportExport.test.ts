@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals'
 import { ConfigStrobeType, FixtureTypes } from '../types'
 import type { DmxFixture, DmxLight, DmxRig } from '../types'
+import { CURRENT_RIGS_SCHEMA_VERSION } from './lightingConfigMigration'
 import {
   RIG_EXPORT_FORMAT_VERSION,
   RIG_EXPORT_TYPE,
@@ -9,11 +10,12 @@ import {
   countOrphanLights,
   duplicateRig,
   mapLightsToNewIdsForSave,
-  migrateRigExportFixtures,
+  loadRigExportFixtures,
   prepareImportedRig,
   reconcileImportedTemplates,
   suggestUniqueName,
   validateRigExportFile,
+  type RigExportEnvelope,
 } from './rigImportExport'
 
 // Deterministic id factory for assertions.
@@ -34,7 +36,7 @@ const rgbTemplate: DmxFixture = {
   channels: { masterDimmer: 0, red: 1, green: 2, blue: 3 },
 }
 
-/** An RGB fixture carrying a white extra — what the discrete RGBW archetype migrates to. */
+/** An RGB fixture carrying a white extra, the shape a discrete RGBW fixture type migrates to. */
 const rgbwTemplate: DmxFixture = {
   id: 'tpl-rgbw',
   position: 0,
@@ -122,11 +124,78 @@ describe('buildRigExportFile', () => {
     const file = buildRigExportFile(rig, [rgbTemplate, rgbwTemplate, strobeTemplate])
 
     expect(file.type).toBe(RIG_EXPORT_TYPE)
-    expect(file.formatVersion).toBe(RIG_EXPORT_FORMAT_VERSION)
+    expect(file.formatVersion).toBe(1)
+    expect(file.rigsSchemaVersion).toBe(CURRENT_RIGS_SCHEMA_VERSION)
     expect(file.rig.active).toBe(true)
     expect(file.rig.outputs).toBeUndefined()
     expect(file.templates.map((t) => t.id)).toEqual(['tpl-rgb', 'tpl-rgbw'])
   })
+
+  it.each([
+    ['a light', true, false],
+    ['a bundled template', false, true],
+  ])(
+    'exports at format 2 once %s holds an added dimmer channel, and reads it back',
+    (_where, onLight, onTemplate) => {
+      const dimmer = (tpl: DmxFixture): DmxFixture => ({
+        ...tpl,
+        extraChannels: [{ type: 'dimmer', channel: 9 }],
+      })
+      const rig = makeRig()
+      if (onLight) rig.config.frontLights[0] = lightFrom(dimmer(rgbTemplate), 'l1', 1, 'front')
+      const templates = [onTemplate ? dimmer(rgbTemplate) : rgbTemplate, rgbwTemplate]
+
+      const file = buildRigExportFile(rig, templates)
+
+      expect(file.formatVersion).toBe(2)
+      expect(validateRigExportFile(JSON.parse(JSON.stringify(file)))).toMatchObject({ ok: true })
+    },
+  )
+
+  it.each([
+    ['a light', true, false],
+    ['a bundled template', false, true],
+  ])(
+    'exports at format 2 once %s is a single channel light, and reads it back',
+    (_where, onLight, onTemplate) => {
+      const single = (tpl: DmxFixture): DmxFixture => ({
+        ...tpl,
+        fixture: FixtureTypes.SINGLE,
+        channels: { masterDimmer: 0 },
+      })
+      const rig = makeRig()
+      if (onLight) rig.config.frontLights[0] = lightFrom(single(rgbTemplate), 'l1', 1, 'front')
+      const templates = [onTemplate ? single(rgbTemplate) : rgbTemplate, rgbwTemplate]
+
+      const file = buildRigExportFile(rig, templates)
+
+      expect(file.formatVersion).toBe(2)
+      expect(validateRigExportFile(JSON.parse(JSON.stringify(file)))).toMatchObject({ ok: true })
+    },
+  )
+
+  it.each([
+    ['a light', true, false],
+    ['a bundled template', false, true],
+  ])(
+    'exports at format 3 once %s is a custom light, and reads it back',
+    (_where, onLight, onTemplate) => {
+      const custom = (tpl: DmxFixture): DmxFixture => ({
+        ...tpl,
+        fixture: FixtureTypes.CUSTOM,
+        channels: {},
+        extraChannels: [{ type: 'red', channel: 1 }],
+      })
+      const rig = makeRig()
+      if (onLight) rig.config.frontLights[0] = lightFrom(custom(rgbTemplate), 'l1', 1, 'front')
+      const templates = [onTemplate ? custom(rgbTemplate) : rgbTemplate, rgbwTemplate]
+
+      const file = buildRigExportFile(rig, templates)
+
+      expect(file.formatVersion).toBe(3)
+      expect(validateRigExportFile(JSON.parse(JSON.stringify(file)))).toMatchObject({ ok: true })
+    },
+  )
 
   it('produces a file that passes envelope validation (round-trip)', () => {
     const file = buildRigExportFile(makeRig(), [rgbTemplate, rgbwTemplate])
@@ -136,51 +205,111 @@ describe('buildRigExportFile', () => {
   })
 })
 
-describe('migrateRigExportFixtures', () => {
-  /** A rig file as an older build wrote it: discrete rgbw templates and rig lights. */
-  const legacyFile = () => {
-    const file = buildRigExportFile(makeRig(), [rgbTemplate, rgbwTemplate])
-    const legacy = JSON.parse(JSON.stringify(file)) as typeof file
-    legacy.templates = legacy.templates.map((t) =>
-      t.id === 'tpl-rgbw'
-        ? ({
-            ...t,
-            fixture: 'rgbw',
-            channels: { masterDimmer: 0, red: 1, green: 2, blue: 3, white: 4 },
-            extraChannels: undefined,
-          } as unknown as DmxFixture)
-        : t,
-    )
-    legacy.rig.config.frontLights = legacy.rig.config.frontLights.map((l) => {
-      if (l.fixtureId !== 'tpl-rgbw') return l
-      const legacyLight = {
-        ...l,
-        fixture: 'rgbw',
-        channels: { masterDimmer: 10, red: 11, green: 12, blue: 13, white: 14 },
-      } as unknown as DmxLight
-      // A file written before extras existed carries none.
-      delete legacyLight.extraChannels
-      return legacyLight
-    })
-    return legacy
+describe('loadRigExportFixtures', () => {
+  const rig = makeRig()
+  /** A rig file as an older build wrote it: a discrete rgbw template and rig light. */
+  const legacyFile = (): RigExportEnvelope => {
+    const { extraChannels: _templateExtras, ...rgbw } = rgbwTemplate
+    const { extraChannels: _lightExtras, ...rgbwLight } = rig.config.frontLights[1]!
+    return {
+      formatVersion: RIG_EXPORT_FORMAT_VERSION,
+      rig: {
+        ...rig,
+        config: {
+          ...rig.config,
+          frontLights: [
+            rig.config.frontLights[0],
+            {
+              ...rgbwLight,
+              fixture: 'rgbw',
+              channels: { masterDimmer: 10, red: 11, green: 12, blue: 13, white: 14 },
+            },
+          ],
+        },
+      },
+      templates: [
+        rgbTemplate,
+        {
+          ...rgbw,
+          fixture: 'rgbw',
+          channels: { masterDimmer: 0, red: 1, green: 2, blue: 3, white: 4 },
+        },
+      ],
+    }
   }
 
   it('brings legacy rgbw templates and rig lights onto the current fixture schema', () => {
-    const migrated = migrateRigExportFixtures(legacyFile())
+    const faults: string[] = []
+    const loaded = loadRigExportFixtures(legacyFile(), faults)
+    if (!loaded.ok) throw new Error(loaded.error)
 
-    const template = migrated.templates.find((t) => t.id === 'tpl-rgbw')!
-    expect(template.fixture).toBe(FixtureTypes.RGB)
-    expect(template.extraChannels).toEqual([{ type: 'white', channel: 4 }])
-
-    const light = migrated.rig.config.frontLights.find((l) => l.fixtureId === 'tpl-rgbw')!
-    expect(light.fixture).toBe(FixtureTypes.RGB)
-    expect(light.extraChannels).toEqual([{ type: 'white', channel: 14 }])
-    expect((light.channels as unknown as Record<string, number>).white).toBeUndefined()
+    expect(loaded.templates[1]).toMatchObject({
+      fixture: FixtureTypes.RGB,
+      channels: { masterDimmer: 0, red: 1, green: 2, blue: 3 },
+      extraChannels: [{ type: 'white', channel: 4 }],
+    })
+    expect(loaded.rig.config).toMatchObject({
+      frontLights: [
+        expect.anything(),
+        expect.objectContaining({
+          fixture: FixtureTypes.RGB,
+          channels: { masterDimmer: 10, red: 11, green: 12, blue: 13 },
+          extraChannels: [{ type: 'white', channel: 14 }],
+        }),
+      ],
+    })
+    expect(faults).toEqual([])
   })
 
-  it('returns the same reference for a file already on the current schema', () => {
-    const file = buildRigExportFile(makeRig(), [rgbTemplate, rgbwTemplate])
-    expect(migrateRigExportFixtures(file)).toBe(file)
+  it('gives a rig light stored without an id one new id in each list that holds it', () => {
+    const { id: _id, ...stored } = lightFrom(rgbTemplate, 'unused', 1, 'front')
+    const file = buildRigExportFile(rig, [rgbTemplate])
+    const loaded = loadRigExportFixtures(
+      {
+        ...file,
+        rig: {
+          ...file.rig,
+          config: {
+            ...file.rig.config,
+            strobeType: ConfigStrobeType.AllCapable,
+            frontLights: [stored],
+            strobeLights: [stored],
+          },
+        },
+      },
+      [],
+    )
+    if (!loaded.ok) throw new Error(loaded.error)
+
+    const config = loaded.rig.config as Record<'frontLights' | 'strobeLights', DmxLight[]>
+    expect(config.frontLights[0].id).toEqual(expect.any(String))
+    expect(config.strobeLights[0].id).toBe(config.frontLights[0].id)
+  })
+
+  it('loads a rig light as the fixture type of the template it names', () => {
+    const file = buildRigExportFile(rig, [rgbTemplate, rgbwTemplate])
+    const [first, ...rest] = rig.config.frontLights
+    const stored = { ...first, fixture: FixtureTypes.STROBE }
+    const faults: string[] = []
+    const loaded = loadRigExportFixtures(
+      { ...file, rig: { ...file.rig, config: { ...rig.config, frontLights: [stored, ...rest] } } },
+      faults,
+    )
+    if (!loaded.ok) throw new Error(loaded.error)
+
+    expect(loaded.rig.config).toMatchObject({ frontLights: [first, ...rest] })
+    expect(faults).toEqual([
+      "rig.config.frontLights[0].fixture 'strobe' is now its template's 'rgb'",
+    ])
+  })
+
+  it('loads a file on the current schema as it is', () => {
+    const file = buildRigExportFile(rig, [rgbTemplate, rgbwTemplate])
+    const faults: string[] = []
+    const loaded = loadRigExportFixtures({ ...file, rig: { ...file.rig } }, faults)
+
+    expect(loaded).toEqual({ ok: true, rig: file.rig, templates: file.templates })
+    expect(faults).toEqual([])
   })
 })
 
@@ -207,6 +336,17 @@ describe('validateRigExportFile', () => {
       formatVersion: RIG_EXPORT_FORMAT_VERSION + 1,
     })
     expect(result.ok).toBe(false)
+  })
+
+  it('reads the rig schema the exporting build stamped', () => {
+    const result = validateRigExportFile({ ...valid(), rigsSchemaVersion: 9 })
+    expect(result).toMatchObject({ ok: true, value: { rigsSchemaVersion: 9 } })
+  })
+
+  it.each([['9'], [-1], [2.5], [null]])('rejects a rig schema stamp of %p', (stamp) => {
+    expect(validateRigExportFile({ ...valid(), rigsSchemaVersion: stamp })).toMatchObject({
+      ok: false,
+    })
   })
 
   it('rejects a missing templates array', () => {

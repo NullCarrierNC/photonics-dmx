@@ -1,13 +1,23 @@
 /** @jest-environment jsdom */
 import { renderHook, waitFor } from '@testing-library/react'
+import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
+import * as ipcApi from '../../../ipcApi'
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 
-const readEffectFile = jest.fn()
-jest.mock('../../../ipcApi', () => ({
-  readEffectFile: (...args: unknown[]) => readEffectFile(...args),
-}))
+jest.mock(
+  '../../../ipcApi',
+  () =>
+    jest.requireActual<typeof import('@renderer/tests/helpers/ipcApiMock')>(
+      '@renderer/tests/helpers/ipcApiMock',
+    ).ipcApiMock,
+)
+
+const readEffectFile = jest.mocked(ipcApi.readEffectFile)
 
 import { useEffectDefinitions } from './useEffectDefinitions'
+import { buildEffectRegistry } from '../../../../../photonics-dmx/cues/node/loader/effectRegistryBuilder'
+import type { EffectFile } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
+import { effectSummary } from '@renderer/tests/helpers/cueEditorFiles'
 import type { EditorDocument } from '../lib/types'
 
 const cueDoc = (effects: Array<{ effectId: string; effectFileId: string }>): EditorDocument =>
@@ -28,7 +38,7 @@ const groupedEffectFiles = {
 
 describe('useEffectDefinitions', () => {
   beforeEach(() => {
-    readEffectFile.mockReset()
+    resetIpcApiMock()
   })
 
   it('starts empty and loads the definitions a cue references', async () => {
@@ -223,7 +233,7 @@ describe('useEffectDefinitions', () => {
           new Promise((resolve) => {
             resolveFirst = (value) => {
               firstSettled = true
-              resolve(value)
+              resolve(value as never)
             }
           }),
       )
@@ -374,5 +384,59 @@ describe('useEffectDefinitions', () => {
     expect(result.current.size).toBe(0)
 
     await waitFor(() => expect(result.current.get('fx-1')).toMatchObject({ name: 'Pulse v2' }))
+  })
+
+  it('gives a shared effect id the definition the cue runs when two files hold it', async () => {
+    const fileWith = (groupId: string, name: string): EffectFile => ({
+      version: 1,
+      mode: 'yarg',
+      group: { id: groupId, name: groupId },
+      effects: [
+        {
+          id: 'fx',
+          name,
+          mode: 'yarg',
+          events: [{ name: 'go' }],
+          nodes: {
+            events: [],
+            actions: [],
+            eventListeners: [{ id: 'listen', type: 'event-listener', eventName: 'go' }],
+            effectListeners: [{ id: 'entry', type: 'effect-listener', outputs: [] }],
+          },
+          connections: [],
+        },
+      ],
+    })
+    const fileA = fileWith('effects-a', 'From A')
+    const fileB = fileWith('effects-b', 'From B')
+    const files = new Map([
+      ['effects-a', fileA],
+      ['effects-b', fileB],
+    ])
+    readEffectFile.mockImplementation(async (path) => (path === '/effects/a.json' ? fileA : fileB))
+    const refs = [
+      { effectId: 'fx', effectFileId: 'effects-a', name: 'fx' },
+      { effectId: 'fx', effectFileId: 'effects-b', name: 'fx' },
+    ]
+    const bothFiles = {
+      yarg: [
+        effectSummary({ mode: 'yarg', groupId: 'effects-a', path: '/effects/a.json' }),
+        effectSummary({ mode: 'yarg', groupId: 'effects-b', path: '/effects/b.json' }),
+      ],
+      audio: [],
+    }
+
+    const { result } = renderHook(() =>
+      useEffectDefinitions(cueDoc(refs), 'cue-1', 'yarg', bothFiles),
+    )
+    const runtime = await buildEffectRegistry(
+      { readEffectFilesByGroupId: async () => files },
+      refs,
+      'yarg',
+      new Map(),
+    )
+
+    await waitFor(() => expect(result.current.size).toBe(1))
+    expect(result.current.get('fx')?.name).toBe(runtime.getEffect('fx')?.definition.name)
   })
 })

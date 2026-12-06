@@ -1,9 +1,17 @@
 /**
  * Forward-gating for YARG frames passed to cue handlers.
- * Pulses, note/vocal edges, and lighting-level changes forward immediately; inert frames
- * cap at ~30 Hz for cue-called keepalive. Bonus frames forward but coalesce like other cue-called ticks.
+ * Pulses, note/vocal edges, lighting-level changes and star power going on or off forward
+ * immediately, and inert frames cap at ~30 Hz for cue-called keepalive. Bonus frames forward but
+ * coalesce like other cue-called ticks.
+ * A datagram the network delivers twice is dropped before it is parsed.
  */
-import { CueData, DrumNoteType, InstrumentNoteType, isVocalActive } from '../../cues/types/cueTypes'
+import {
+  CueData,
+  DrumNoteType,
+  InstrumentNoteType,
+  isVocalActive,
+  starPowerActiveEqual,
+} from '../../cues/types/cueTypes'
 
 export const FRAME_KEEPALIVE_MS = 1000 / 30
 
@@ -90,7 +98,8 @@ export function levelFieldsChanged(prev: CueData | null, curr: CueData): boolean
     (prev.singalong ?? 0) !== (curr.singalong ?? 0) ||
     (prev.cameraCutConstraint ?? 0) !== (curr.cameraCutConstraint ?? 0) ||
     (prev.cameraCutPriority ?? 0) !== (curr.cameraCutPriority ?? 0) ||
-    (prev.cameraCutSubject ?? 0) !== (curr.cameraCutSubject ?? 0)
+    (prev.cameraCutSubject ?? 0) !== (curr.cameraCutSubject ?? 0) ||
+    !starPowerActiveEqual(prev, curr)
   )
 }
 
@@ -119,4 +128,33 @@ export function shouldForwardFrame(
     return true
   }
   return false
+}
+
+/**
+ * YARG datagrams carry no sequence number, so a host receiving YARG on two interfaces gets each
+ * one twice. A byte-identical datagram this soon after the one accepted is that copy.
+ */
+const DUPLICATE_DATAGRAM_WINDOW_MS = 5
+
+/** Recognises a byte-identical copy of the last datagram accepted, within the duplicate window. */
+export class DuplicateDatagramFilter {
+  private last: Buffer | null = null
+  private lastAt = 0
+
+  public isDuplicate(datagram: Buffer, nowMs: number): boolean {
+    if (
+      this.last !== null &&
+      nowMs - this.lastAt <= DUPLICATE_DATAGRAM_WINDOW_MS &&
+      datagram.equals(this.last)
+    ) {
+      return true
+    }
+    this.last = Buffer.from(datagram)
+    this.lastAt = nowMs
+    return false
+  }
+
+  public reset(): void {
+    this.last = null
+  }
 }

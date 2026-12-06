@@ -11,11 +11,12 @@ jest.mock('../../utils/windowUtils', () => ({
   mainRuntimeBroadcaster: { emit: jest.fn() },
 }))
 
-import { ControllerManager } from '../../controllers/ControllerManager'
+import { ControllerManager, LifecycleAbortedError } from '../../controllers/ControllerManager'
 import type { ControllerGraph } from '../../controllers/ControllerGraph'
 import type { SenderLifecycleController } from '../../controllers/SenderLifecycleController'
 import type { ListenerLifecycleController } from '../../controllers/ListenerLifecycleController'
 import type { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
+import { listenerStub, restartGraph, senderLifecycleStub, stubbedManager } from './lifecycleStub'
 
 /** Preferences a freshly constructed manager reads while wiring its sub-controllers. */
 function stubConfig(): ConfigurationManager {
@@ -46,8 +47,8 @@ function makeManager(overrides: Partial<ShutdownMocks> = {}): {
     disableYarg: overrides.disableYarg ?? resolved(),
     disableRb3: overrides.disableRb3 ?? resolved(),
     disableAudio: overrides.disableAudio ?? resolved(),
-    disposeChains: overrides.disposeChains ?? resolved(),
-    publisherShutdown: overrides.publisherShutdown ?? resolved(),
+    disposeChains: overrides.disposeChains ?? jest.fn(),
+    publisherShutdown: overrides.publisherShutdown ?? jest.fn(),
     senderShutdown: overrides.senderShutdown ?? resolved(),
   }
   const graph = {
@@ -118,11 +119,37 @@ describe('ControllerManager.shutdown idempotency', () => {
     expect(manager.getLifecyclePhase()).toBe('stopped')
   })
 
+  it('darkens the rig before the listener teardown that might hang', async () => {
+    // Application.shutdown arms a hard exit over the whole sequence, and the listener disables are
+    // network and audio work. The publisher marks itself shut down before it blacks out, so
+    // running it first is what keeps a slow teardown from leaving the rig lit.
+    const order: string[] = []
+    const track = (name: string): jest.Mock =>
+      (jest.fn() as jest.Mock).mockImplementation(() => {
+        order.push(name)
+        return Promise.resolve()
+      })
+    const { manager } = makeManager({
+      publisherShutdown: track('publisher'),
+      disableYarg: track('yarg'),
+      disableRb3: track('rb3'),
+      disableAudio: track('audio'),
+      senderShutdown: track('senders'),
+    })
+
+    await manager.shutdown()
+
+    expect(order[0]).toBe('publisher')
+    expect(order).toEqual(['publisher', 'yarg', 'rb3', 'audio', 'senders'])
+  })
+
   it('a rejected teardown stays retryable, and a retry that succeeds completes the shutdown', async () => {
     const disposeChains = jest
       .fn()
-      .mockImplementationOnce(() => Promise.reject(new Error('teardown failed')))
-      .mockImplementation(() => Promise.resolve())
+      .mockImplementationOnce(() => {
+        throw new Error('teardown failed')
+      })
+      .mockImplementation(() => {})
     const { manager, mocks } = makeManager({ disposeChains })
 
     await expect(manager.shutdown()).rejects.toThrow(/teardown failed/)
@@ -132,4 +159,110 @@ describe('ControllerManager.shutdown idempotency', () => {
     expect(mocks.disposeChains).toHaveBeenCalledTimes(2)
     expect(manager.getLifecyclePhase()).toBe('stopped')
   })
+})
+
+describe('ControllerManager.shutdown during an input enable', () => {
+  const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
+  it('blacks out, then disables the listener once the enable in flight has bound it', async () => {
+    const { manager, listeners, graph } = stubbedManager()
+    const order: string[] = []
+    let bind!: () => void
+    listeners.yargRb3.enableYarg.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          bind = () => {
+            order.push('enabled')
+            resolve()
+          }
+        }),
+    )
+    listeners.yargRb3.disableYarg.mockImplementation(async () => {
+      order.push('disabled')
+    })
+
+    const enabling = manager.enableYarg()
+    await settle()
+    const shutdown = manager.shutdown()
+    await settle()
+
+    expect(graph.shutdownPublisherSafe).toHaveBeenCalledTimes(1)
+    expect(order).toEqual([])
+
+    bind()
+    await Promise.all([enabling, shutdown])
+
+    expect(order).toEqual(['enabled', 'disabled'])
+    expect(manager.getLifecyclePhase()).toBe('stopped')
+  })
+})
+
+describe('ControllerManager.shutdown with a sender op queued behind it', () => {
+  it('refuses the op and leaves no sender open after the shutdown', async () => {
+    const open = new Set<string>()
+    const senderManager = {
+      isSenderEnabled: (id: string) => open.has(id),
+      enableSender: async (id: string) => {
+        open.add(id)
+      },
+    }
+    const senders = senderLifecycleStub()
+    senders.getSenderManager.mockReturnValue(senderManager)
+    senders.shutdownSenderOnAppExit.mockImplementation(async () => {
+      open.clear()
+    })
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const graph = restartGraph()
+    jest.mocked(graph.disposeLoaders).mockImplementation(() => held)
+    const { manager } = stubbedManager({ graph, senders })
+
+    const stopping = manager.shutdown()
+    const toggled = manager.runSenderOp(async (m) => {
+      if (!m.isSenderEnabled('ipc')) {
+        await m.enableSender('ipc', 'ipc', { sender: 'ipc' })
+      }
+    })
+    release()
+    await stopping
+
+    await expect(toggled).rejects.toThrow(LifecycleAbortedError)
+    expect([...open]).toEqual([])
+  })
+})
+
+describe('ControllerManager.shutdown that fails with an input enable queued behind it', () => {
+  it.each(['enableYarg', 'enableRb3', 'enableAudio'] as const)(
+    'refuses %s and leaves the input off',
+    async (enable) => {
+      const on = { yarg: false, rb3: false, audio: false }
+      const listeners = listenerStub()
+      listeners.yargRb3.enableYarg.mockImplementation(async () => {
+        on.yarg = true
+      })
+      listeners.yargRb3.enableRb3.mockImplementation(async () => {
+        on.rb3 = true
+      })
+      listeners.audio.enableAudio.mockImplementation(async () => {
+        on.audio = true
+      })
+      const graph = restartGraph()
+      jest.mocked(graph.disposeLoaders).mockRejectedValue(new Error('loader dispose failed'))
+      const { manager } = stubbedManager({ graph, listeners })
+
+      const stopping = manager.shutdown()
+      const enabling = manager[enable]()
+
+      await expect(stopping).rejects.toThrow('loader dispose failed')
+      const refusal = await enabling.then(
+        () => null,
+        (error: unknown) => error,
+      )
+
+      expect(on).toEqual({ yarg: false, rb3: false, audio: false })
+      expect(refusal).toBeInstanceOf(LifecycleAbortedError)
+    },
+  )
 })

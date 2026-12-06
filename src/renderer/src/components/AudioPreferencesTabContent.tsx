@@ -1,7 +1,8 @@
 import React from 'react'
-import AudioToggle from './AudioToggle'
+import HeldAudioToggle from './HeldAudioToggle'
 import AudioDeviceSelector from './AudioDeviceSelector'
 import AudioSensitivityControls from './AudioSensitivityControls'
+import CuePreviewAudio from './CuePreviewAudio'
 import AudioStrobeSettings from './AudioStrobeSettings'
 import AudioBandSettings from './AudioBandSettings'
 import AudioBeatDetection from './AudioBeatDetection'
@@ -21,7 +22,7 @@ const AudioPreferencesTabContent: React.FC = () => {
           Enable audio-reactive lighting to make your DMX lights respond to music from your
           microphone or audio input device.
         </p>
-        <AudioToggle />
+        <HeldAudioToggle />
       </div>
 
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 dark:border-gray-700">
@@ -36,8 +37,8 @@ const AudioPreferencesTabContent: React.FC = () => {
           Game Mode
         </h2>
         <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-          Randomly selects an audio cue from your enabled audio cue groups. Each cue runs for a
-          random duration between the minimum and maximum values.
+          When in Game Mode, Photonics will randomly select an audio cue from your enabled audio cue
+          groups. Each cue runs for a random duration between the minimum and maximum values.
         </p>
         <AudioGameModeSettings />
         <div className="mt-8 pt-6 border-t border-gray-200 dark:border-gray-600">
@@ -46,6 +47,13 @@ const AudioPreferencesTabContent: React.FC = () => {
           </h3>
           <AudioIdleDetectionSettings />
         </div>
+      </div>
+
+      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 dark:border-gray-700">
+        <h2 className="text-xl font-semibold mb-4 border-b pb-2 text-gray-800 dark:text-gray-200 border-gray-200 dark:border-gray-600">
+          Spectrum Analyzer
+        </h2>
+        <CuePreviewAudio showTitle={false} />
       </div>
 
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 dark:border-gray-700">

@@ -25,6 +25,14 @@ export interface CueSelectionInvokeMap {
     request: number
     response: { success: true; minHoldMs: number } | IpcErrorResult
   }
+  [LIGHT.GET_AUDIO_MOTION_CUE_MIN_HOLD_MS]: {
+    request: void
+    response: { success: true; minHoldMs: number } | IpcErrorResult
+  }
+  [LIGHT.SET_AUDIO_MOTION_CUE_MIN_HOLD_MS]: {
+    request: number
+    response: { success: true; minHoldMs: number } | IpcErrorResult
+  }
   [LIGHT.GET_YARG_FALLBACK_CUE_TIME_MS]: {
     request: void
     response: { success: true; fallbackMs: number } | IpcErrorResult
@@ -32,6 +40,14 @@ export interface CueSelectionInvokeMap {
   [LIGHT.SET_YARG_FALLBACK_CUE_TIME_MS]: {
     request: number
     response: { success: true; fallbackMs: number } | IpcErrorResult
+  }
+  [LIGHT.GET_YARG_CUE_MAX_LIFETIME_MS]: {
+    request: void
+    response: { success: true; lifetimeMs: number } | IpcErrorResult
+  }
+  [LIGHT.SET_YARG_CUE_MAX_LIFETIME_MS]: {
+    request: number
+    response: { success: true; lifetimeMs: number } | IpcErrorResult
   }
   [LIGHT.GET_MOTION_CUE_PROBABILITY_PERCENT]: {
     request: void
@@ -73,6 +89,14 @@ export interface CueSelectionInvokeMap {
     request: { min: number; max: number }
     response: { success: true; min: number; max: number } | IpcErrorResult
   }
+  [LIGHT.GET_RB3_LIGHTING_SWITCH_TIMER]: {
+    request: void
+    response: { success: true; min: number; max: number } | IpcErrorResult
+  }
+  [LIGHT.SET_RB3_LIGHTING_SWITCH_TIMER]: {
+    request: { min: number; max: number }
+    response: { success: true; min: number; max: number } | IpcErrorResult
+  }
   [LIGHT.SET_CUE_GROUP_SELECTION_MODE]: {
     request: 'oncePerSong' | 'withinSong'
     response: { success: true; mode: 'oncePerSong' | 'withinSong' } | IpcErrorResult
@@ -95,31 +119,39 @@ export interface CueSelectionInvokeMap {
   }
   [LIGHT.GET_YARG_MOTION_CUE_GROUPS]: {
     request: void
-    response: Array<{ id: string; name: string; description?: string; cueCount: number }>
+    response:
+      | Array<{ id: string; name: string; description?: string; cueCount: number }>
+      | IpcErrorResult
   }
   [LIGHT.GET_AUDIO_MOTION_CUE_GROUPS]: {
     request: void
-    response: Array<{ id: string; name: string; description?: string; cueCount: number }>
+    response:
+      | Array<{ id: string; name: string; description?: string; cueCount: number }>
+      | IpcErrorResult
   }
   [LIGHT.GET_RB3_CUE_GROUPS]: {
     request: void
-    response: Array<{ id: string; name: string; description: string; cueTypes: CueType[] }>
+    response:
+      | Array<{ id: string; name: string; description: string; cueTypes: CueType[] }>
+      | IpcErrorResult
   }
   [LIGHT.GET_RB3_MOTION_CUE_GROUPS]: {
     request: void
-    response: Array<{ id: string; name: string; description?: string; cueCount: number }>
+    response:
+      | Array<{ id: string; name: string; description?: string; cueCount: number }>
+      | IpcErrorResult
   }
   [LIGHT.GET_AVAILABLE_YARG_MOTION_CUES]: {
     request: string | undefined
-    response: Array<{ id: string; name: string; description: string }>
+    response: Array<{ id: string; name: string; description: string }> | IpcErrorResult
   }
   [LIGHT.GET_AVAILABLE_AUDIO_MOTION_CUES]: {
     request: string | undefined
-    response: Array<{ id: string; name: string; description: string }>
+    response: Array<{ id: string; name: string; description: string }> | IpcErrorResult
   }
   [LIGHT.GET_AVAILABLE_RB3_MOTION_CUES]: {
     request: string | undefined
-    response: Array<{ id: string; name: string; description: string }>
+    response: Array<{ id: string; name: string; description: string }> | IpcErrorResult
   }
   [LIGHT.GET_YARG_MOTION_GROUP_SELECTION_MODE]: {
     request: void

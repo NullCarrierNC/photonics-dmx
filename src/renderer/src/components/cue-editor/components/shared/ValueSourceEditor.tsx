@@ -1,17 +1,25 @@
-import React from 'react'
+import React, { useId } from 'react'
 import type {
   ValueSource,
   NodeCueMode,
 } from '../../../../../../photonics-dmx/cues/types/nodeCueTypes'
-import { isVariableSource } from './nodeEditorUtils'
-import ColorListEditor from './ColorListEditor'
-import type { Color } from '../../../../../../photonics-dmx/types'
 import {
-  COLOR_OPTIONS,
-  AUDIO_EVENT_OPTIONS,
-} from '../../../../../../photonics-dmx/constants/options'
+  choiceIssue,
+  isNumberRule,
+  literalChoices,
+  literalDefault,
+  literalIssue,
+  variableIssue,
+  variableTypeFits,
+} from '../../../../../../photonics-dmx/cues/node/cueValueRules'
+import type { ValueIssue, ValueRule } from '../../../../../../photonics-dmx/cues/node/cueValueRules'
+import { isVariableSource } from './nodeEditorUtils'
+import VariableSourceSelect, { SELECT_CLASS, type VariableOption } from './VariableSourceSelect'
+import FieldIssue, { issueAttributes } from './FieldIssue'
+import { AUDIO_EVENT_OPTIONS } from '../../../../../../photonics-dmx/constants/options'
 import { CueType } from '../../../../../../photonics-dmx/cues/types/cueTypes'
 import { YARG_EVENT_TYPES, RB3_EVENT_OPTIONS } from '../../lib/options'
+import type { ReservedLayerUse } from '../../../../../../photonics-dmx/controllers/sequencer/reservedLayers'
 
 const CUE_TYPE_VALUES = Object.values(CueType) as string[]
 // Per-mode event value lists: YARG (RB3 conditions filtered out) and the curated RB3 set.
@@ -32,18 +40,26 @@ interface ValueSourceEditorProps {
     | 'color-array'
     | 'event'
     | 'either'
-  validLiterals?: string[]
+  /**
+   * The cue value rule a literal here must meet, which also gives a text rule its choices. A colour
+   * field meets the colour rule unless it names another.
+   */
+  rule?: ValueRule
+  /** The field may be left out of the file, and the runtime then uses the rule's default. */
+  optional?: boolean
+  /** Names what an optional field left out of the file holds, when not the rule's default. */
+  defaultLabel?: string
+  /** An issue the caller judged from the cue value rules, shown in place of the field's own. */
+  issue?: ValueIssue | null
+  validLiterals?: readonly string[]
   /** When set, constrained literal dropdown uses these labels instead of repeating the stored value as the label (takes precedence over {@link validLiterals}). */
   validLiteralOptions?: ReadonlyArray<{ value: string; label: string }>
-  availableVariables: {
-    name: string
-    type: string
-    scope: 'cue' | 'cue-group'
-    validValues?: string[]
-  }[]
+  availableVariables: VariableOption[]
   integerOnly?: boolean // For number fields that should only accept integers
   /** When set, enables built-in event-option fallback for expected="event" (yarg vs audio). */
   activeMode?: NodeCueMode
+  /** The band of kept layers the cue draws on by design, for a layer field. */
+  ownedLayer?: ReservedLayerUse
 }
 
 const ValueSourceEditor: React.FC<ValueSourceEditorProps> = ({
@@ -51,17 +67,24 @@ const ValueSourceEditor: React.FC<ValueSourceEditorProps> = ({
   value,
   onChange,
   expected = 'either',
+  rule: namedRule,
+  optional = false,
+  defaultLabel,
+  issue: callerIssue,
   validLiterals,
   validLiteralOptions,
   availableVariables,
   integerOnly = false,
   activeMode,
+  ownedLayer,
 }) => {
+  const issueId = useId()
+  const rule = namedRule ?? (expected === 'color' ? 'color' : undefined)
   const isLightArray = expected === 'light-array'
   const isColorArray = expected === 'color-array'
   const effectiveValidLiterals = (() => {
     if (validLiterals) return validLiterals
-    if (expected === 'color') return COLOR_OPTIONS
+    if (rule && !isNumberRule(rule)) return literalChoices(rule, activeMode)
     if (expected === 'cue-type') return CUE_TYPE_VALUES
     if (expected === 'event' && activeMode) {
       if (activeMode === 'audio') return [...AUDIO_EVENT_OPTIONS]
@@ -77,6 +100,8 @@ const ValueSourceEditor: React.FC<ValueSourceEditorProps> = ({
       ? effectiveValidLiterals.map((v) => ({ value: v, label: v }))
       : undefined)
 
+  // An optional field left out of the file holds the runtime's default, shown as its own choice.
+  const isDefaulted = value === undefined && optional
   const source = value ?? {
     source: 'literal',
     value:
@@ -95,10 +120,50 @@ const ValueSourceEditor: React.FC<ValueSourceEditorProps> = ({
   const isString =
     expected === 'string' || expected === 'color' || expected === 'event' || expected === 'cue-type'
   const allowTextInput = isString || expected === 'either'
+  // A stored literal the choices do not include (from a hand-edited file, say) is shown as it is
+  // and flagged.
+  const literalText = isLiteral ? String(source.value) : ''
+  const isListedLiteral =
+    constrainedLiteralChoices?.some((opt) => opt.value === literalText) ?? false
+  const literalProblem = ((): ValueIssue | null => {
+    if (!isLiteral || isDefaulted) return null
+    if (rule && !validLiterals && !validLiteralOptions) {
+      return literalIssue(rule, source.value, activeMode, ownedLayer)
+    }
+    return constrainedLiteralChoices
+      ? choiceIssue(
+          literalText,
+          constrainedLiteralChoices.map((opt) => opt.value),
+        )
+      : null
+  })()
+  const literalShown: ValueIssue | null =
+    literalProblem && literalText === ''
+      ? { ...literalProblem, message: 'Select a value' }
+      : literalProblem
 
-  if (isLightArray) {
-    const lightArrayVars = availableVariables.filter((v) => v.type === 'light-array')
-    const selectedName = isVariableSource(source) ? source.name ?? '' : ''
+  const selectedName = isVariableSource(source) ? source.name ?? '' : ''
+  const variableProblem = isLiteral
+    ? null
+    : variableIssue(selectedName, expected, availableVariables)
+  const issue = callerIssue !== undefined ? callerIssue : isLiteral ? literalShown : variableProblem
+
+  const variableSelect = (candidates: readonly VariableOption[], placeholder: string) => (
+    <VariableSourceSelect
+      label={label}
+      selectedName={selectedName}
+      candidates={candidates}
+      availableVariables={availableVariables}
+      placeholder={placeholder}
+      listByScope={isLightArray || isColorArray}
+      onSelect={(name) => onChange({ source: 'variable', name })}
+      issue={issue}
+      issueId={issueId}
+    />
+  )
+
+  if (isLightArray || isColorArray) {
+    const arrayVars = availableVariables.filter((v) => v.type === expected)
 
     return (
       <div className="space-y-1">
@@ -107,111 +172,32 @@ const ValueSourceEditor: React.FC<ValueSourceEditorProps> = ({
         </label>
         <label className="flex flex-col font-medium text-xs">
           Variable
-          <select
-            className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
-            value={selectedName}
-            onChange={(event) =>
-              onChange({
-                source: 'variable',
-                name: event.target.value || '',
-              })
-            }>
-            <option value="">-- Select light-array --</option>
-            {lightArrayVars.map((v) => (
-              <option key={v.name} value={v.name}>
-                {v.name} ({v.scope})
-              </option>
-            ))}
-          </select>
+          {variableSelect(arrayVars, `-- Select ${expected} --`)}
         </label>
-        <p className="text-[10px] text-gray-500">Light arrays must be provided by variables.</p>
+        <FieldIssue issue={issue} id={issueId} />
+        <p className="text-[10px] text-gray-500">
+          {isLightArray
+            ? 'Light arrays must be provided by variables.'
+            : 'A colour list here must come from a color-array variable.'}
+        </p>
       </div>
     )
   }
 
-  if (isColorArray) {
-    const colorArrayVars = availableVariables.filter((v) => v.type === 'color-array')
-    const useVariable = isVariableSource(source)
-    const literalColors =
-      !useVariable && Array.isArray(source.value) ? (source.value as Color[]) : []
-
-    return (
-      <div className="space-y-1">
-        <label className="flex items-center justify-between font-medium text-xs">
-          <span>{label}</span>
-          <label className="flex items-center gap-2 cursor-pointer">
-            <span className="text-xs text-gray-600 dark:text-gray-400">Use Variable</span>
-            <input
-              type="checkbox"
-              checked={useVariable}
-              onChange={(e) =>
-                e.target.checked
-                  ? onChange({
-                      source: 'variable',
-                      name: isVariableSource(source) ? source.name ?? '' : '',
-                    })
-                  : onChange({ source: 'literal', value: literalColors })
-              }
-              className="w-4 h-4 rounded border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500 dark:focus:ring-blue-600 dark:bg-gray-700"
-            />
-          </label>
-        </label>
-        {useVariable ? (
-          <label className="flex flex-col font-medium text-xs">
-            Variable
-            <select
-              className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
-              value={isVariableSource(source) ? source.name ?? '' : ''}
-              onChange={(event) =>
-                onChange({ source: 'variable', name: event.target.value || '' })
-              }>
-              <option value="">-- Select color-array --</option>
-              {colorArrayVars.map((v) => (
-                <option key={v.name} value={v.name}>
-                  {v.name} ({v.scope})
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : (
-          <ColorListEditor
-            colors={literalColors}
-            onColorsChange={(colors) => onChange({ source: 'literal', value: colors })}
-          />
-        )}
-      </div>
-    )
-  }
-
-  // Filter variables by expected type (color and string are compatible, cue-type and string are compatible)
-  const compatibleVariables =
-    expected === 'either'
-      ? availableVariables
-      : availableVariables.filter(
-          (v) =>
-            v.type === expected ||
-            (expected === 'color' && v.type === 'string') ||
-            (expected === 'string' &&
-              (v.type === 'color' || v.type === 'cue-type' || v.type === 'event')) ||
-            (expected === 'cue-type' && (v.type === 'string' || v.type === 'cue-type')) ||
-            (expected === 'event' && v.type === 'event'),
-        )
+  const compatibleVariables = availableVariables.filter((v) => variableTypeFits(expected, v.type))
 
   const handleToggleVar = (checked: boolean) => {
     if (checked) {
       // Switch to variable mode. Default to an empty (unselected) name rather than a phantom "var1"
       // that references a variable which usually doesn't exist — the empty state is shown as invalid
       // so the author must pick a real variable before saving.
-      onChange({
-        source: 'variable',
-        name: isVariableSource(source) ? source.name ?? '' : '',
-      })
+      onChange({ source: 'variable', name: selectedName })
     } else {
       // Switch to literal mode
       const defaultValue = isBoolean
         ? false
         : isString
-          ? constrainedLiteralChoices?.[0]?.value ?? ''
+          ? (rule && literalDefault(rule)) ?? constrainedLiteralChoices?.[0]?.value ?? ''
           : 0
       onChange({ source: 'literal', value: defaultValue })
     }
@@ -227,7 +213,7 @@ const ValueSourceEditor: React.FC<ValueSourceEditorProps> = ({
             type="checkbox"
             checked={!isLiteral}
             onChange={(e) => handleToggleVar(e.target.checked)}
-            className="w-4 h-4 rounded border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500 dark:focus:ring-blue-600 dark:bg-gray-700"
+            className="w-4 h-4 rounded-sm border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500 dark:focus:ring-blue-600 dark:bg-gray-700"
           />
         </label>
       </label>
@@ -236,7 +222,8 @@ const ValueSourceEditor: React.FC<ValueSourceEditorProps> = ({
         <div className="mt-1">
           {isBoolean ? (
             <select
-              className="w-full rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+              aria-label={label}
+              className={`w-full ${SELECT_CLASS}`}
               value={source.value === true ? 'true' : 'false'}
               onChange={(event) => onChange({ ...source, value: event.target.value === 'true' })}>
               <option value="true">true</option>
@@ -245,9 +232,21 @@ const ValueSourceEditor: React.FC<ValueSourceEditorProps> = ({
           ) : constrainedLiteralChoices ? (
             // Show dropdown for constrained literals (e.g., colours, bearing directions)
             <select
-              className="w-full rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
-              value={String(source.value)}
-              onChange={(event) => onChange({ ...source, value: event.target.value })}>
+              aria-label={label}
+              className={`w-full ${SELECT_CLASS}`}
+              value={isDefaulted ? '' : literalText}
+              onChange={(event) => onChange({ source: 'literal', value: event.target.value })}
+              {...issueAttributes(issue, issueId)}>
+              {isDefaulted && (
+                <option value="" disabled>
+                  {defaultLabel ?? `Default (${(rule && literalDefault(rule)) ?? 'none'})`}
+                </option>
+              )}
+              {!isDefaulted && !isListedLiteral && (
+                <option value={literalText} disabled>
+                  {literalText || '-- Select --'}
+                </option>
+              )}
               {constrainedLiteralChoices.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
@@ -256,16 +255,20 @@ const ValueSourceEditor: React.FC<ValueSourceEditorProps> = ({
             </select>
           ) : (
             <input
+              aria-label={label}
               type={allowTextInput ? 'text' : 'number'}
               step={allowTextInput ? undefined : integerOnly ? '1' : '0.1'}
-              className="w-full rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+              className={`w-full ${SELECT_CLASS}`}
               value={
                 allowTextInput
                   ? String(source.value ?? '')
-                  : typeof source.value === 'number'
-                    ? source.value
-                    : 0
+                  : isDefaulted
+                    ? ''
+                    : typeof source.value === 'number'
+                      ? source.value
+                      : 0
               }
+              placeholder={isDefaulted ? defaultLabel ?? 'Default' : undefined}
               onChange={(event) => {
                 if (allowTextInput) {
                   // For string or either type, store as string (allows comma-separated values)
@@ -279,6 +282,7 @@ const ValueSourceEditor: React.FC<ValueSourceEditorProps> = ({
                   onChange({ ...source, value: newValue })
                 }
               }}
+              {...issueAttributes(issue, issueId)}
             />
           )}
         </div>
@@ -287,28 +291,11 @@ const ValueSourceEditor: React.FC<ValueSourceEditorProps> = ({
         <div className="mt-1">
           <label className="flex flex-col font-medium text-xs">
             Variable
-            <select
-              className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
-              value={isVariableSource(source) ? source.name ?? '' : ''}
-              onChange={(event) =>
-                onChange({
-                  source: 'variable',
-                  name: event.target.value,
-                })
-              }>
-              <option value="">-- Select --</option>
-              {compatibleVariables.map((v) => (
-                <option key={v.name} value={v.name}>
-                  {v.name} ({v.type})
-                </option>
-              ))}
-            </select>
-            {!(isVariableSource(source) && source.name) && (
-              <span className="text-[10px] text-red-500">Select a variable</span>
-            )}
+            {variableSelect(compatibleVariables, '-- Select --')}
           </label>
         </div>
       )}
+      <FieldIssue issue={issue} id={issueId} />
     </div>
   )
 }

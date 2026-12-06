@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react'
-import { useAtom } from 'jotai'
+import React, { useCallback, useState, useEffect } from 'react'
+import { useAtom, useStore } from 'jotai'
 import {
   senderArtNetEnabledAtom,
   senderSacnEnabledAtom,
@@ -11,8 +11,8 @@ import {
   openDmxComPortAtom,
   lightingPrefsAtom,
 } from '../atoms'
-import DmxOutputEnabledModes from './DmxOutputSettings/DmxOutputEnabledModes'
-import SacnConfigCard from './DmxOutputSettings/SacnConfigCard'
+import DmxOutputEnabledModes, { type SenderName } from './DmxOutputSettings/DmxOutputEnabledModes'
+import SacnConfigCard, { type SacnInterfaceOption } from './DmxOutputSettings/SacnConfigCard'
 import ArtNetConfigCard from './DmxOutputSettings/ArtNetConfigCard'
 import EnttecProConfigCard from './DmxOutputSettings/EnttecProConfigCard'
 import OpenDmxConfigCard from './DmxOutputSettings/OpenDmxConfigCard'
@@ -20,20 +20,38 @@ import {
   getNetworkInterfaces,
   enableSender,
   disableSender,
-  savePrefs,
   updateSacnConfig,
   updateArtNetConfig,
+  updateEnttecConfig,
 } from '../ipcApi'
 import {
-  clampDmxOutputRefreshRateHz,
-  DMX_OUTPUT_REFRESH_RATE_HZ_DEFAULT,
   DMX_OUTPUT_REFRESH_RATE_HZ_MAX,
   DMX_OUTPUT_REFRESH_RATE_HZ_MIN,
+  ENTTEC_PRO_DEFAULT_REFRESH_RATE_HZ,
+  normalizeEnttecProDmxSpeedHz,
   OPEN_DMX_DEFAULT_REFRESH_RATE_HZ,
 } from '../../../shared/dmxOutputRefresh'
+import {
+  clampRefreshRateValue,
+  nextOutputConfig,
+  parseGlobalPublishingRate,
+  parseOpenDmxSpeed,
+  type DmxOutputFlag,
+} from './DmxOutputSettings/outputConfig'
+import { useSerializedConfigCommit } from './DmxOutputSettings/useSerializedConfigCommit'
+import { useWriteQueue } from '../hooks/useWriteQueue'
+import { applySenderRunState } from '../ipc/senderSwitch'
+import { persistPrefs } from '../ipc/persistPrefs'
+import { wasRefused } from '../ipc/ipcResult'
+import { useToast } from '../hooks/useToast'
+import type { AppPreferences } from '../../../shared/ipcTypes'
+import { DraftNumberField } from './controls/DraftField'
 import { createLogger } from '../../../shared/logger'
 
 const log = createLogger('DmxOutputSettings')
+
+const ENTTEC_PRO_DEFAULT_CONFIG = { port: '', dmxSpeed: ENTTEC_PRO_DEFAULT_REFRESH_RATE_HZ }
+const OPEN_DMX_DEFAULT_CONFIG = { port: '', dmxSpeed: OPEN_DMX_DEFAULT_REFRESH_RATE_HZ }
 
 const DmxOutputSettings: React.FC = () => {
   const [isArtNetEnabled, setIsArtNetEnabled] = useAtom(senderArtNetEnabledAtom)
@@ -45,6 +63,10 @@ const DmxOutputSettings: React.FC = () => {
   const [comPort, setComPort] = useAtom(enttecProComPortAtom)
   const [openDmxComPort, setOpenDmxComPort] = useAtom(openDmxComPortAtom)
   const [prefs, setPrefs] = useAtom(lightingPrefsAtom)
+  const store = useStore()
+  // Flag saves run one at a time, each built from the config the one before it saved.
+  const { enqueue: queueFlagSave } = useWriteQueue()
+  const enttecProSpeed = prefs.enttecProConfig?.dmxSpeed ?? ENTTEC_PRO_DEFAULT_REFRESH_RATE_HZ
   const openDmxSpeed = prefs.openDmxConfig?.dmxSpeed ?? OPEN_DMX_DEFAULT_REFRESH_RATE_HZ
   const globalDmxPublishingRate = prefs.globalDmxPublishingRateHz ?? DMX_OUTPUT_REFRESH_RATE_HZ_MAX
   const advancedModeEnabled = prefs.advancedModeEnabled ?? false
@@ -53,35 +75,141 @@ const DmxOutputSettings: React.FC = () => {
   const [sacnExpanded, setSacnExpanded] = useState(false)
   const [enttecProExpanded, setEnttecProExpanded] = useState(false)
   const [openDmxExpanded, setOpenDmxExpanded] = useState(false)
-  const [networkInterfaces, setNetworkInterfaces] = useState<
-    Array<{ name: string; value: string; family: string }>
-  >([])
+  const [savingSenders, setSavingSenders] = useState<ReadonlySet<SenderName>>(() => new Set())
+  const [networkInterfaces, setNetworkInterfaces] = useState<SacnInterfaceOption[] | null>(null)
+  const storedInterface = sacnConfig.networkInterface ?? ''
+  /** Main's label for a stored interface, kept with the value it labels. */
+  const [storedLabel, setStoredLabel] = useState<{ stored: string; label: string } | null>(null)
+  const { showToast } = useToast()
 
-  // Load other preferences (ArtNet config, COM port, etc.)
+  /** Writes preferences, reporting a refusal on screen. */
+  const persist = useCallback(
+    (updates: Partial<AppPreferences>, what: string) =>
+      persistPrefs(updates, what, (message) => showToast(message, 'error', 5000)),
+    [showToast],
+  )
+
+  /**
+   * Hands a committed configuration to the sender that is already running, reporting on screen
+   * when it will not take it. A refused change leaves that sender stopped, so silence here reads
+   * as output that simply went away.
+   */
+  const applyToRunningSender = useCallback(
+    async (apply: () => Promise<unknown>, what: string) => {
+      try {
+        const result = await apply()
+        if (wasRefused(result)) {
+          showToast(`Could not apply ${what}. ${result.error ?? ''}`.trim(), 'error', 5000)
+        }
+      } catch (error) {
+        log.error(`Failed to apply ${what}:`, error)
+        showToast(`Could not apply ${what}.`, 'error', 5000)
+      }
+    },
+    [showToast],
+  )
+
+  /**
+   * Persists Enttec port/rate atomically and pushes the merged config to main. The port atom the
+   * Status toggle starts the sender from takes the port once it is stored. The push goes out
+   * whether or not this render thinks the sender runs, because a sender enabled a moment ago may
+   * not show as running here yet. Main applies it to a running or starting sender and ignores it
+   * otherwise.
+   */
+  const commitEnttecConfig = useSerializedConfigCommit({
+    stored: prefs.enttecProConfig ?? ENTTEC_PRO_DEFAULT_CONFIG,
+    persist: (config, what) => persist({ enttecProConfig: config }, what),
+    setStored: (config) => {
+      setPrefs((prev) => ({ ...prev, enttecProConfig: config }))
+      setComPort(config.port)
+    },
+    applyToRunningSender: (config, what) =>
+      applyToRunningSender(
+        () => updateEnttecConfig({ devicePath: config.port, dmxSpeed: config.dmxSpeed }),
+        what,
+      ),
+  })
+
+  /**
+   * Persists OpenDMX port/rate atomically, and hands the port atom the port once it is stored.
+   * OpenDMX has no live-update channel to push to.
+   */
+  const commitOpenDmxConfig = useSerializedConfigCommit({
+    stored: prefs.openDmxConfig ?? OPEN_DMX_DEFAULT_CONFIG,
+    persist: (config, what) => persist({ openDmxConfig: config }, what),
+    setStored: (config) => {
+      setPrefs((prev) => ({ ...prev, openDmxConfig: config }))
+      setOpenDmxComPort(config.port)
+    },
+  })
+
+  /**
+   * Persists the whole resolved ArtNet config and hands it to the sender if it runs once the write
+   * lands. The running state is read then, since the sender may have started during the write.
+   */
+  const commitArtNetConfig = useSerializedConfigCommit({
+    stored: artNetConfig,
+    persist: (config, what) => persist({ artNetConfig: config }, what),
+    setStored: (config) => setPrefs((prev) => ({ ...prev, artNetConfig: config })),
+    applyToRunningSender: async (config, what) => {
+      if (store.get(senderArtNetEnabledAtom)) {
+        await applyToRunningSender(() => updateArtNetConfig(config), what)
+      }
+    },
+  })
+
+  /**
+   * Persists the whole resolved sACN config and hands it to the sender if it runs once the write
+   * lands, reading the running state then.
+   */
+  const commitSacnConfig = useSerializedConfigCommit({
+    stored: sacnConfig,
+    persist: (config, what) => persist({ sacnConfig: config }, what),
+    setStored: (config) => setPrefs((prev) => ({ ...prev, sacnConfig: config })),
+    applyToRunningSender: async (config, what) => {
+      if (store.get(senderSacnEnabledAtom)) {
+        await applyToRunningSender(() => updateSacnConfig(config), what)
+      }
+    },
+  })
+
+  // The port fields hold their own text while they are being edited and report on blur, so the
+  // atoms can simply follow what is stored.
+  const storedEnttecPort = prefs.enttecProConfig?.port ?? ''
+  const storedOpenDmxPort = prefs.openDmxConfig?.port ?? ''
+
   useEffect(() => {
-    log.info('Loading other preferences')
+    setComPort(storedEnttecPort)
+  }, [storedEnttecPort, setComPort])
 
-    setComPort(prefs.enttecProConfig?.port ?? '')
-    setOpenDmxComPort(prefs.openDmxConfig?.port ?? '')
+  useEffect(() => {
+    setOpenDmxComPort(storedOpenDmxPort)
+  }, [storedOpenDmxPort, setOpenDmxComPort])
 
-    // Load DMX settings UI preferences
-    if (prefs.dmxSettingsPrefs) {
-      /* eslint-disable react-hooks/set-state-in-effect -- sync expansion state from prefs */
-      setArtNetExpanded(prefs.dmxSettingsPrefs.artNetExpanded || false)
-      setSacnExpanded(prefs.dmxSettingsPrefs.sacnExpanded || false)
-      setEnttecProExpanded(prefs.dmxSettingsPrefs.enttecProExpanded || false)
-      setOpenDmxExpanded(prefs.dmxSettingsPrefs.openDmxExpanded || false)
-      /* eslint-enable react-hooks/set-state-in-effect */
+  // Which cards are open is stored too, so it follows preferences on its own.
+  const dmxSettingsPrefs = prefs.dmxSettingsPrefs
+  useEffect(() => {
+    if (!dmxSettingsPrefs) {
+      return
     }
-  }, [prefs, setComPort, setOpenDmxComPort])
+    /* eslint-disable react-hooks/set-state-in-effect -- sync expansion state from prefs */
+    setArtNetExpanded(dmxSettingsPrefs.artNetExpanded || false)
+    setSacnExpanded(dmxSettingsPrefs.sacnExpanded || false)
+    setEnttecProExpanded(dmxSettingsPrefs.enttecProExpanded || false)
+    setOpenDmxExpanded(dmxSettingsPrefs.openDmxExpanded || false)
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [dmxSettingsPrefs])
 
-  // Load network interfaces for sACN configuration
+  // Load network interfaces for sACN configuration, with the label for the stored one
   useEffect(() => {
+    let current = true
     const loadNetworkInterfaces = async () => {
       try {
-        const result = await getNetworkInterfaces()
+        const result = await getNetworkInterfaces(storedInterface)
+        if (!current) return
         if (result.success) {
           setNetworkInterfaces(result.interfaces)
+          setStoredLabel({ stored: storedInterface, label: result.storedLabel })
         } else {
           log.error('Failed to load network interfaces:', result.error)
         }
@@ -90,383 +218,171 @@ const DmxOutputSettings: React.FC = () => {
       }
     }
 
-    loadNetworkInterfaces()
-  }, [])
+    void loadNetworkInterfaces()
+    return () => {
+      current = false
+    }
+  }, [storedInterface])
 
-  // Load DMX output configuration independently
-  useEffect(() => {
-    log.info('Checking DMX output configuration state')
-    log.info('Preferences dmxOutputConfig:', prefs.dmxOutputConfig)
+  /** What one sender needs to be turned on or off: its saved flag and its backend state. */
+  type SenderToggle = {
+    flag: DmxOutputFlag
+    isRunning: boolean
+    setRunning: (value: boolean) => void
+    start: () => Promise<unknown>
+    stop: () => Promise<unknown>
+  }
 
-    // Check if preferences need to be initialized
-    if (!prefs.dmxOutputConfig) {
-      log.info('No DMX output config in preferences, initializing from sender states')
+  const senderToggles: Record<SenderName, SenderToggle> = {
+    sacn: {
+      flag: 'sacnEnabled',
+      isRunning: isSacnEnabled,
+      setRunning: setIsSacnEnabled,
+      start: () => enableSender({ sender: 'sacn', ...sacnConfig }),
+      stop: () => disableSender({ sender: 'sacn' }),
+    },
+    artnet: {
+      flag: 'artNetEnabled',
+      isRunning: isArtNetEnabled,
+      setRunning: setIsArtNetEnabled,
+      start: () => enableSender({ sender: 'artnet', ...artNetConfig }),
+      stop: () => disableSender({ sender: 'artnet' }),
+    },
+    enttecpro: {
+      flag: 'enttecProEnabled',
+      isRunning: isEnttecProEnabled,
+      setRunning: setIsEnttecProEnabled,
+      start: () =>
+        enableSender({ sender: 'enttecpro', devicePath: comPort, dmxSpeed: enttecProSpeed }),
+      stop: () => disableSender({ sender: 'enttecpro' }),
+    },
+    opendmx: {
+      flag: 'openDmxEnabled',
+      isRunning: isOpenDmxEnabled,
+      setRunning: setIsOpenDmxEnabled,
+      start: () =>
+        enableSender({
+          sender: 'opendmx',
+          devicePath: openDmxComPort,
+          dmxSpeed: openDmxSpeed,
+        }),
+      stop: () => disableSender({ sender: 'opendmx' }),
+    },
+  }
 
-      // Initialize from current sender states
-      const initialConfig = {
-        sacnEnabled: isSacnEnabled,
-        artNetEnabled: isArtNetEnabled,
-        enttecProEnabled: isEnttecProEnabled,
-        openDmxEnabled: isOpenDmxEnabled,
-      }
+  /**
+   * Flips one sender in the saved config and brings the backend into line with it. The checkbox
+   * follows the saved config while starting and stopping follows what the backend reports, so a
+   * sender already in the state being asked for is left running, or stopped, as it is.
+   */
+  const saveSenderFlag = async (name: SenderName) => {
+    const toggle = senderToggles[name]
+    const current = store.get(lightingPrefsAtom).dmxOutputConfig
+    const enabled = !(current?.[toggle.flag] ?? false)
+    const newConfig = nextOutputConfig(current, toggle.flag, enabled)
+    log.info('Sender toggled:', name, enabled, newConfig)
 
-      log.info('Initializing dmxOutputConfig from sender states:', initialConfig)
+    if (!(await persist({ dmxOutputConfig: newConfig }, 'the DMX output configuration'))) {
+      return
+    }
 
-      // Save the initial configuration to preferences
-      setPrefs((prev) => ({
-        ...prev,
-        dmxOutputConfig: initialConfig,
-      }))
+    setPrefs((prev) => ({
+      ...prev,
+      dmxOutputConfig: newConfig,
+    }))
 
-      savePrefs({ dmxOutputConfig: initialConfig }).catch((error) => {
-        log.error('Failed to save initial DMX output configuration:', error)
+    if (enabled !== toggle.isRunning) {
+      await applySenderRunState(name, enabled, toggle.setRunning, () =>
+        enabled ? toggle.start() : toggle.stop(),
+      )
+    }
+  }
+
+  /** Holds the sender's box while its flag saves, so a second click cannot ask again. */
+  const handleSenderToggle = async (name: SenderName) => {
+    if (savingSenders.has(name)) return
+    const markSaving = (saving: boolean) =>
+      setSavingSenders((current) => {
+        const next = new Set(current)
+        if (saving) next.add(name)
+        else next.delete(name)
+        return next
       })
-    }
-  }, [
-    prefs.dmxOutputConfig,
-    isSacnEnabled,
-    isArtNetEnabled,
-    isEnttecProEnabled,
-    isOpenDmxEnabled,
-    setPrefs,
-  ])
-
-  const handleSacnToggle = async () => {
-    const currentState = prefs.dmxOutputConfig?.sacnEnabled || false
-    log.info('sACN toggle clicked, current state:', currentState)
-    const newState = !currentState
-    const newConfig = {
-      ...prefs.dmxOutputConfig,
-      sacnEnabled: newState,
-      artNetEnabled: prefs.dmxOutputConfig?.artNetEnabled || false,
-      enttecProEnabled: prefs.dmxOutputConfig?.enttecProEnabled || false,
-      openDmxEnabled: prefs.dmxOutputConfig?.openDmxEnabled || false,
-    }
-
-    // Update the global preferences
-    setPrefs((prev) => ({
-      ...prev,
-      dmxOutputConfig: newConfig,
-    }))
-
-    // If enabling sACN, start the sender
-    if (newState && !isSacnEnabled) {
-      enableSender({ sender: 'sacn', ...sacnConfig })
-      setIsSacnEnabled(true) // Turn on the toggle state
-    }
-
-    // If disabling sACN, stop the sender if it's running and turn off the toggle
-    if (!newState && isSacnEnabled) {
-      log.info('Disabling sACN checkbox - stopping sACN sender and turning off toggle')
-      disableSender({ sender: 'sacn' })
-      setIsSacnEnabled(false) // Turn off the toggle state
-    }
-
-    try {
-      const result = await savePrefs({ dmxOutputConfig: newConfig })
-      log.info('Save result:', result)
-    } catch (error) {
-      log.error('Failed to save DMX output configuration:', error)
-    }
+    markSaving(true)
+    await queueFlagSave(() => saveSenderFlag(name)).finally(() => markSaving(false))
   }
 
-  const handleArtNetToggle = async () => {
-    const currentState = prefs.dmxOutputConfig?.artNetEnabled || false
-    log.info('ArtNet toggle clicked, current state:', currentState)
-    const newState = !currentState
-    const newConfig = {
-      ...prefs.dmxOutputConfig,
-      artNetEnabled: newState,
-      sacnEnabled: prefs.dmxOutputConfig?.sacnEnabled || false,
-      enttecProEnabled: prefs.dmxOutputConfig?.enttecProEnabled || false,
-      openDmxEnabled: prefs.dmxOutputConfig?.openDmxEnabled || false,
-    }
-
-    log.info('Setting new config:', newConfig)
-
-    // Update the global preferences
-    setPrefs((prev) => ({
-      ...prev,
-      dmxOutputConfig: newConfig,
-    }))
-
-    // If enabling ArtNet, start the sender
-    if (newState && !isArtNetEnabled) {
-      log.info('Enabling ArtNet checkbox - starting ArtNet sender')
-      enableSender({ sender: 'artnet', ...artNetConfig })
-      setIsArtNetEnabled(true) // Turn on the toggle state
-    }
-
-    // If disabling ArtNet, stop the sender if it's running and turn off the toggle
-    if (!newState && isArtNetEnabled) {
-      log.info('Disabling ArtNet checkbox - stopping ArtNet sender and turning off toggle')
-      disableSender({ sender: 'artnet' })
-      setIsArtNetEnabled(false) // Turn off the toggle state
-    }
-
-    try {
-      const result = await savePrefs({ dmxOutputConfig: newConfig })
-      log.info('Save result:', result)
-    } catch (error) {
-      log.error('Failed to save DMX output configuration:', error)
-    }
-  }
-
-  const handleEnttecProToggle = async () => {
-    const currentState = prefs.dmxOutputConfig?.enttecProEnabled || false
-    log.info('Enttec Pro toggle clicked, current state:', currentState)
-    const newState = !currentState
-    const newConfig = {
-      ...prefs.dmxOutputConfig,
-      enttecProEnabled: newState,
-      sacnEnabled: prefs.dmxOutputConfig?.sacnEnabled || false,
-      artNetEnabled: prefs.dmxOutputConfig?.artNetEnabled || false,
-      openDmxEnabled: prefs.dmxOutputConfig?.openDmxEnabled || false,
-    }
-
-    log.info('Setting new config:', newConfig)
-
-    // Update the global preferences
-    setPrefs((prev) => ({
-      ...prev,
-      dmxOutputConfig: newConfig,
-    }))
-
-    // If enabling Enttec Pro, start the sender
-    if (newState && !isEnttecProEnabled) {
-      log.info('Enabling Enttec Pro checkbox - starting Enttec Pro sender')
-      enableSender({ sender: 'enttecpro', devicePath: comPort })
-      setIsEnttecProEnabled(true) // Turn on the toggle state
-    }
-
-    // If disabling Enttec Pro, stop the sender if it's running and turn off the toggle
-    if (!newState && isEnttecProEnabled) {
-      log.info('Disabling Enttec Pro checkbox - stopping Enttec Pro sender and turning off toggle')
-      disableSender({ sender: 'enttecpro' })
-      setIsEnttecProEnabled(false) // Turn off the toggle state
-    }
-
-    try {
-      const result = await savePrefs({ dmxOutputConfig: newConfig })
-      log.info('Save result:', result)
-    } catch (error) {
-      log.error('Failed to save DMX output configuration:', error)
-    }
-  }
-
-  const handleOpenDmxToggle = async () => {
-    const currentState = prefs.dmxOutputConfig?.openDmxEnabled || false
-    log.info('OpenDMX toggle clicked, current state:', currentState)
-    const newState = !currentState
-    const newConfig = {
-      ...prefs.dmxOutputConfig,
-      openDmxEnabled: newState,
-      sacnEnabled: prefs.dmxOutputConfig?.sacnEnabled || false,
-      artNetEnabled: prefs.dmxOutputConfig?.artNetEnabled || false,
-      enttecProEnabled: prefs.dmxOutputConfig?.enttecProEnabled || false,
-    }
-
-    log.info('Setting new config:', newConfig)
-
-    setPrefs((prev) => ({
-      ...prev,
-      dmxOutputConfig: newConfig,
-    }))
-
-    if (newState && !isOpenDmxEnabled) {
-      log.info('Enabling OpenDMX checkbox - starting OpenDMX sender')
-      enableSender({ sender: 'opendmx', devicePath: openDmxComPort, dmxSpeed: openDmxSpeed })
-      setIsOpenDmxEnabled(true)
-    }
-
-    if (!newState && isOpenDmxEnabled) {
-      log.info('Disabling OpenDMX checkbox - stopping OpenDMX sender and turning off toggle')
-      disableSender({ sender: 'opendmx' })
-      setIsOpenDmxEnabled(false)
-    }
-
-    try {
-      const result = await savePrefs({ dmxOutputConfig: newConfig })
-      log.info('Save result:', result)
-    } catch (error) {
-      log.error('Failed to save DMX output configuration:', error)
-    }
-  }
-
-  const handleArtNetConfigChange = async (
+  const handleArtNetConfigChange = (
     field: keyof typeof artNetConfig,
     value: string | number,
-  ) => {
-    const parsed =
-      field === 'refreshRateHz'
-        ? clampDmxOutputRefreshRateHz(
-            typeof value === 'number' && Number.isFinite(value)
-              ? value
-              : DMX_OUTPUT_REFRESH_RATE_HZ_DEFAULT,
-          )
-        : value
-    const newConfig = {
-      ...artNetConfig,
-      [field]: parsed,
-    }
-
-    try {
-      await savePrefs({ artNetConfig: newConfig })
-
-      setPrefs((prev) => ({
-        ...prev,
-        artNetConfig: newConfig,
-      }))
-
-      if (isArtNetEnabled) {
-        await updateArtNetConfig(newConfig)
-      }
-    } catch (error) {
-      log.error('Failed to save ArtNet configuration:', error)
-    }
+  ): Promise<boolean> => {
+    const parsed = field === 'refreshRateHz' ? clampRefreshRateValue(value) : value
+    return commitArtNetConfig({ [field]: parsed }, 'the ArtNet configuration')
   }
 
-  const handleComPortChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newPort = e.target.value
-    setComPort(newPort)
+  const handleComPortChange = (newPort: string): Promise<boolean> =>
+    commitEnttecConfig({ port: newPort }, 'the Enttec Pro port')
 
-    const newConfig = {
-      ...(prefs.enttecProConfig ?? { port: '' }),
-      port: newPort,
-    }
-
-    try {
-      await savePrefs({ enttecProConfig: newConfig })
-
-      // Update the preferences atom to reflect the change
-      setPrefs((prev) => ({
-        ...prev,
-        enttecProConfig: newConfig,
-      }))
-    } catch (error) {
-      log.error('Failed to save EnttecPro port configuration:', error)
-    }
-  }
-
-  const handleOpenDmxComPortChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newPort = e.target.value
-    setOpenDmxComPort(newPort)
-
-    const newConfig = {
-      ...(prefs.openDmxConfig ?? { port: '', dmxSpeed: OPEN_DMX_DEFAULT_REFRESH_RATE_HZ }),
-      port: newPort,
-    }
-
-    try {
-      await savePrefs({ openDmxConfig: newConfig })
-
-      setPrefs((prev) => ({
-        ...prev,
-        openDmxConfig: newConfig,
-      }))
-    } catch (error) {
-      log.error('Failed to save OpenDMX port configuration:', error)
-    }
-  }
-
-  const handleOpenDmxSpeedChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const parsed = parseInt(e.target.value, 10)
-    const sanitized =
-      Number.isFinite(parsed) && parsed > 0
-        ? Math.min(44, Math.max(1, parsed))
-        : OPEN_DMX_DEFAULT_REFRESH_RATE_HZ
-
-    const newConfig = {
-      ...(prefs.openDmxConfig ?? { port: '', dmxSpeed: OPEN_DMX_DEFAULT_REFRESH_RATE_HZ }),
-      dmxSpeed: sanitized,
-    }
-
-    try {
-      await savePrefs({ openDmxConfig: newConfig })
-
-      setPrefs((prev) => ({
-        ...prev,
-        openDmxConfig: newConfig,
-      }))
-    } catch (error) {
-      log.error('Failed to save OpenDMX speed configuration:', error)
-    }
-  }
-
-  const handleGlobalDmxRateChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const parsed = parseInt(e.target.value, 10)
-    const sanitized = clampDmxOutputRefreshRateHz(
-      Number.isFinite(parsed) ? parsed : DMX_OUTPUT_REFRESH_RATE_HZ_MAX,
+  const handleEnttecProSpeedChange = (hz: number): Promise<boolean> =>
+    commitEnttecConfig(
+      { dmxSpeed: normalizeEnttecProDmxSpeedHz(hz) },
+      'the Enttec Pro refresh rate',
     )
 
-    try {
-      await savePrefs({ globalDmxPublishingRateHz: sanitized })
-      setPrefs((prev) => ({ ...prev, globalDmxPublishingRateHz: sanitized }))
-    } catch (error) {
-      log.error('Failed to save Global DMX Publishing Rate:', error)
-    }
+  const handleOpenDmxComPortChange = (newPort: string): Promise<boolean> =>
+    commitOpenDmxConfig({ port: newPort }, 'the OpenDMX port')
+
+  /** Saves the rate, answering with the one stored, since 0 stores the default. */
+  const handleOpenDmxSpeedChange = async (hz: number): Promise<number | false> => {
+    const dmxSpeed = parseOpenDmxSpeed(String(hz))
+    return (await commitOpenDmxConfig({ dmxSpeed }, 'the OpenDMX rate')) && dmxSpeed
   }
 
-  const handleSacnConfigChange = async (
+  const handleGlobalDmxRateChange = async (hz: number): Promise<boolean> => {
+    const sanitized = parseGlobalPublishingRate(String(hz))
+
+    if (!(await persist({ globalDmxPublishingRateHz: sanitized }, 'the DMX publishing rate'))) {
+      return false
+    }
+
+    setPrefs((prev) => ({ ...prev, globalDmxPublishingRateHz: sanitized }))
+    return true
+  }
+
+  const handleSacnConfigChange = (
     field: keyof typeof sacnConfig,
     value: string | number | boolean,
-  ) => {
-    const parsed =
-      field === 'refreshRateHz'
-        ? clampDmxOutputRefreshRateHz(
-            typeof value === 'number' && Number.isFinite(value)
-              ? value
-              : DMX_OUTPUT_REFRESH_RATE_HZ_DEFAULT,
-          )
-        : value
-    const newConfig = {
-      ...sacnConfig,
-      [field]: parsed,
-    }
-
-    try {
-      // Save to preferences
-      await savePrefs({ sacnConfig: newConfig })
-
-      // Update the preferences atom to reflect the change
-      setPrefs((prev) => ({
-        ...prev,
-        sacnConfig: newConfig,
-      }))
-
-      // Update the running sender if sACN is enabled
-      if (isSacnEnabled) {
-        await updateSacnConfig(newConfig)
-      }
-    } catch (error) {
-      log.error('Failed to save sACN configuration:', error)
-    }
+  ): Promise<boolean> => {
+    const parsed = field === 'refreshRateHz' ? clampRefreshRateValue(value) : value
+    return commitSacnConfig({ [field]: parsed }, 'the sACN configuration')
   }
 
-  // Save expanded state changes
-  const saveExpandedStates = async (
-    artNet: boolean,
-    sacn: boolean,
-    enttecPro: boolean,
-    openDmx: boolean,
-  ) => {
+  const panelSetters = {
+    artNetExpanded: setArtNetExpanded,
+    sacnExpanded: setSacnExpanded,
+    enttecProExpanded: setEnttecProExpanded,
+    openDmxExpanded: setOpenDmxExpanded,
+  }
+
+  /** Opens or closes one sender's panel and saves the layout all four share. */
+  const toggleExpanded = async (panel: keyof typeof panelSetters): Promise<void> => {
     const newDmxSettingsPrefs = {
-      artNetExpanded: artNet,
-      sacnExpanded: sacn,
-      enttecProExpanded: enttecPro,
-      openDmxExpanded: openDmx,
+      artNetExpanded,
+      sacnExpanded,
+      enttecProExpanded,
+      openDmxExpanded,
+    }
+    newDmxSettingsPrefs[panel] = !newDmxSettingsPrefs[panel]
+    panelSetters[panel](newDmxSettingsPrefs[panel])
+
+    if (!(await persist({ dmxSettingsPrefs: newDmxSettingsPrefs }, 'the panel layout'))) {
+      return
     }
 
-    try {
-      await savePrefs({ dmxSettingsPrefs: newDmxSettingsPrefs })
-
-      setPrefs((prev) => ({
-        ...prev,
-        dmxSettingsPrefs: newDmxSettingsPrefs,
-      }))
-    } catch (error) {
-      log.error('Failed to save DMX settings preferences:', error)
-    }
+    setPrefs((prev) => ({
+      ...prev,
+      dmxSettingsPrefs: newDmxSettingsPrefs,
+    }))
   }
 
   return (
@@ -481,31 +397,30 @@ const DmxOutputSettings: React.FC = () => {
             Global DMX Publishing Rate
           </h3>
           <div className="flex items-center gap-2">
-            <input
-              type="number"
+            <DraftNumberField
+              aria-label="Global DMX Publishing Rate"
               value={globalDmxPublishingRate}
-              onChange={handleGlobalDmxRateChange}
-              className="border border-gray-300 dark:border-gray-600 rounded px-3 py-2 w-20 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+              onCommit={handleGlobalDmxRateChange}
+              className="border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 w-20 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
               min={DMX_OUTPUT_REFRESH_RATE_HZ_MIN}
               max={DMX_OUTPUT_REFRESH_RATE_HZ_MAX}
             />
             <span className="text-xs text-gray-500 dark:text-gray-400">
-              Hz ({DMX_OUTPUT_REFRESH_RATE_HZ_MIN}–{DMX_OUTPUT_REFRESH_RATE_HZ_MAX})
+              Hz ({DMX_OUTPUT_REFRESH_RATE_HZ_MIN} to {DMX_OUTPUT_REFRESH_RATE_HZ_MAX})
             </span>
           </div>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-2 leading-snug">
-            Caps how often the publisher hands frames to all enabled DMX outputs. This sits upstream
-            of the individual outputs - each enabled adapter can still be set lower by its own
-            refresh rate. Lower this if you see flicker, dropouts, or sluggishness on cheap USB or
-            low-end sACN/ArtNet adapters that can&apos;t keep up. The default (
-            {DMX_OUTPUT_REFRESH_RATE_HZ_MAX} Hz) is the DMX-512 ceiling.
+            Caps how often updates are sent to all enabled DMX outputs. This sits upstream of the
+            individual outputs - each enabled adapter can still be set lower by its own refresh
+            rate. If you are seeing flicker on a particular adapter type, try updating that adapters
+            settings first.
           </p>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-2 leading-snug">
             NOTE: This should always be the same or higher than the fastest refresh rate of the
             individual DMX outputs.{' '}
             <em>
               Lower this only as a last resort after lowering the DMX Output you&apos;re
-              using&apos;s refresh rate
+              using&apos;s refresh rate.
             </em>
             .
           </p>
@@ -518,14 +433,15 @@ const DmxOutputSettings: React.FC = () => {
       )}
 
       <DmxOutputEnabledModes
+        saving={savingSenders}
         sacnEnabled={prefs.dmxOutputConfig?.sacnEnabled || false}
-        onSacnToggle={handleSacnToggle}
+        onSacnToggle={() => void handleSenderToggle('sacn')}
         artNetEnabled={prefs.dmxOutputConfig?.artNetEnabled || false}
-        onArtNetToggle={handleArtNetToggle}
+        onArtNetToggle={() => void handleSenderToggle('artnet')}
         enttecProEnabled={prefs.dmxOutputConfig?.enttecProEnabled || false}
-        onEnttecProToggle={handleEnttecProToggle}
+        onEnttecProToggle={() => void handleSenderToggle('enttecpro')}
         openDmxEnabled={prefs.dmxOutputConfig?.openDmxEnabled || false}
-        onOpenDmxToggle={handleOpenDmxToggle}
+        onOpenDmxToggle={() => void handleSenderToggle('opendmx')}
       />
 
       {prefs.dmxOutputConfig?.sacnEnabled && (
@@ -533,17 +449,9 @@ const DmxOutputSettings: React.FC = () => {
           <SacnConfigCard
             config={sacnConfig}
             networkInterfaces={networkInterfaces}
+            storedLabel={storedLabel?.stored === storedInterface ? storedLabel.label : undefined}
             expanded={sacnExpanded}
-            onToggle={() => {
-              const newSacnExpanded = !sacnExpanded
-              setSacnExpanded(newSacnExpanded)
-              saveExpandedStates(
-                artNetExpanded,
-                newSacnExpanded,
-                enttecProExpanded,
-                openDmxExpanded,
-              )
-            }}
+            onToggle={() => void toggleExpanded('sacnExpanded')}
             onConfigChange={handleSacnConfigChange}
           />
         </div>
@@ -554,16 +462,7 @@ const DmxOutputSettings: React.FC = () => {
           <ArtNetConfigCard
             config={artNetConfig}
             expanded={artNetExpanded}
-            onToggle={() => {
-              const newArtNetExpanded = !artNetExpanded
-              setArtNetExpanded(newArtNetExpanded)
-              saveExpandedStates(
-                newArtNetExpanded,
-                sacnExpanded,
-                enttecProExpanded,
-                openDmxExpanded,
-              )
-            }}
+            onToggle={() => void toggleExpanded('artNetExpanded')}
             onConfigChange={handleArtNetConfigChange}
           />
         </div>
@@ -573,18 +472,11 @@ const DmxOutputSettings: React.FC = () => {
         <div>
           <EnttecProConfigCard
             comPort={comPort}
+            refreshRate={enttecProSpeed}
             onComPortChange={handleComPortChange}
+            onRefreshRateChange={handleEnttecProSpeedChange}
             expanded={enttecProExpanded}
-            onToggle={() => {
-              const newEnttecProExpanded = !enttecProExpanded
-              setEnttecProExpanded(newEnttecProExpanded)
-              saveExpandedStates(
-                artNetExpanded,
-                sacnExpanded,
-                newEnttecProExpanded,
-                openDmxExpanded,
-              )
-            }}
+            onToggle={() => void toggleExpanded('enttecProExpanded')}
           />
         </div>
       )}
@@ -597,16 +489,7 @@ const DmxOutputSettings: React.FC = () => {
             onComPortChange={handleOpenDmxComPortChange}
             onRefreshRateChange={handleOpenDmxSpeedChange}
             expanded={openDmxExpanded}
-            onToggle={() => {
-              const newOpenDmxExpanded = !openDmxExpanded
-              setOpenDmxExpanded(newOpenDmxExpanded)
-              saveExpandedStates(
-                artNetExpanded,
-                sacnExpanded,
-                enttecProExpanded,
-                newOpenDmxExpanded,
-              )
-            }}
+            onToggle={() => void toggleExpanded('openDmxExpanded')}
           />
         </div>
       )}

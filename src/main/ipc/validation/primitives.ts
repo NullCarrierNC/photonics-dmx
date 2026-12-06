@@ -2,37 +2,15 @@
  * Shared building blocks every payload validator is composed from.
  */
 
-/**
- * Renderer-supplied IPC payloads MUST be treated as `unknown`. Validators in this module return a
- * `ValidationResult<T>` whose success value is assignable to the corresponding
- * `IpcInvokeMap[Channel]['request']` for the channel that uses them. When you change a request type
- * in `ipcTypes.ts`, update the matching validator's return type here so the contract stays narrow.
- */
-export type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string }
+import { isNonEmptyString, type ValidationResult } from '../../../shared/payloadValidation'
 
-export function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
-export function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0
-}
-
-export function validateNumberInRange(
-  value: unknown,
-  min: number,
-  max: number,
-  fieldName: string,
-): ValidationResult<number> {
-  const num = Number(value)
-  if (!Number.isFinite(num)) {
-    return { ok: false, error: `${fieldName} must be a number` }
-  }
-  if (num < min || num > max) {
-    return { ok: false, error: `${fieldName} must be between ${min} and ${max}` }
-  }
-  return { ok: true, value: num }
-}
+export type { ValidationResult } from '../../../shared/payloadValidation'
+export {
+  isNonEmptyString,
+  validateHost,
+  validateNumberInRange,
+} from '../../../shared/payloadValidation'
+export { isPlainObject } from '../../../shared/plainObject'
 
 /**
  * Validates that `value` is one of the literal strings in `allowed`.

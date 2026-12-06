@@ -1,18 +1,18 @@
 {
-  "version": 1,
-  "cueVersion": 2,
+  "version": 2,
+  "cueVersion": 7,
   "mode": "audio",
   "group": {
     "id": "audio-70s-light-organs",
-    "name": "70's Light Organs",
-    "description": "Classic 70's colour organ effects driven by audio frequency analysis, spectral gates, and per-band onset detection",
+    "name": "70s Light Organs",
+    "description": "Classic 70s colour organs. Bass, mids and treble each get their own colour, with chases and strobes on the beat.",
     "isDefault": true
   },
   "cues": [
     {
       "id": "cue-70s-three-band",
       "name": "Three-Band Color Organ",
-      "description": "Bass, mid, and treble bands each drive a colour on a separate section (classic SCR colour organ), with spectral gates for tonal vs noise separation.",
+      "description": "Bass, mids and treble each light their own third of the stage in red, green and blue.",
       "cueTypeId": "audio-70s-three-band",
       "variables": [
         {
@@ -20,7 +20,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 0,
-          "description": "Current audio-trigger band amplitude (0–1) for opacity"
+          "description": "Current audio-trigger band amplitude (0-1) for opacity"
         },
         {
           "name": "totalLights",
@@ -34,7 +34,7 @@
           "type": "string",
           "scope": "cue",
           "initialValue": "front",
-          "description": "Target groups (front only when ≤4 lights, front+back when >4)"
+          "description": "Target groups (front only up to 4 lights, front and back above 4)"
         }
       ],
       "nodes": {
@@ -487,8 +487,24 @@
     {
       "id": "cue-70s-beat-strobe",
       "name": "Beat Strobe",
-      "description": "White flash on every detected beat with a fast decay to black; onset gating reduces false triggers.",
+      "description": "A white flash on every beat that fades quickly to black.",
       "cueTypeId": "audio-70s-beat-strobe",
+      "variables": [
+        {
+          "name": "floorMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "holdMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 60,
+          "isParameter": false
+        }
+      ],
       "effects": [
         {
           "effectId": "effect-audio-flash",
@@ -508,7 +524,33 @@
           }
         ],
         "actions": [],
-        "logic": [],
+        "logic": [
+          {
+            "id": "logic-70s-strobe-floor",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "shortest-flash-ms",
+            "assignTo": "floorMs"
+          },
+          {
+            "id": "logic-70s-strobe-hold",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "literal",
+              "value": 60
+            },
+            "min": {
+              "source": "variable",
+              "name": "floorMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "holdMs"
+          }
+        ],
         "eventRaisers": [],
         "eventListeners": [],
         "effectRaisers": [
@@ -527,7 +569,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 0
+                "value": 200
               },
               "color": {
                 "source": "literal",
@@ -546,12 +588,12 @@
                 "value": 30
               },
               "holdMs": {
-                "source": "literal",
-                "value": 60
+                "source": "variable",
+                "name": "holdMs"
               },
               "fadeOutMs": {
                 "source": "literal",
-                "value": 180
+                "value": 140
               }
             }
           }
@@ -561,6 +603,14 @@
       "connections": [
         {
           "from": "ev-70s-strobe-beat",
+          "to": "logic-70s-strobe-floor"
+        },
+        {
+          "from": "logic-70s-strobe-floor",
+          "to": "logic-70s-strobe-hold"
+        },
+        {
+          "from": "logic-70s-strobe-hold",
           "to": "er-70s-strobe-flash"
         }
       ],
@@ -570,9 +620,17 @@
             "x": -6.737757777795196,
             "y": 4.541355203837156
           },
+          "logic-70s-strobe-floor": {
+            "x": -6.737757777795196,
+            "y": 99.54135520383716
+          },
+          "logic-70s-strobe-hold": {
+            "x": -6.737757777795196,
+            "y": 194.54135520383716
+          },
           "er-70s-strobe-flash": {
             "x": -2.793959291651845,
-            "y": 99.11616273224354
+            "y": 289.11616273224354
           }
         },
         "viewport": {
@@ -581,12 +639,13 @@
           "zoom": 0.75
         }
       },
+      "style": "strobe",
       "kind": "lighting"
     },
     {
       "id": "cue-70s-bass-cymbal",
       "name": "Bass & Cymbal",
-      "description": "Warm red wash on bass energy with amber HFC flashes for cymbals and snares; spectral and onset gating for cleaner separation.",
+      "description": "A warm red wash on the bass, with amber flashes on cymbal and snare hits.",
       "cueTypeId": "audio-70s-bass-cymbal",
       "variables": [
         {
@@ -594,7 +653,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 0,
-          "description": "Current audio-trigger band amplitude (0–1) for opacity"
+          "description": "Current audio-trigger band amplitude (0-1) for opacity"
         }
       ],
       "effects": [
@@ -632,7 +691,7 @@
             "type": "event",
             "eventType": "audio-hfc",
             "triggerMode": "edge",
-            "label": "HFC accent",
+            "label": "Cymbal hits",
             "threshold": 0.15,
             "cooldownMs": 120
           }
@@ -842,7 +901,7 @@
     {
       "id": "cue-70s-quarter-chase",
       "name": "Quarter Chase",
-      "description": "Each beat advances a lit quarter around the front array (disco chase sequencer); onset gating tightens beat following.",
+      "description": "Each beat lights the next quarter of the front row in red, green, blue and then amber.",
       "cueTypeId": "audio-70s-quarter-chase",
       "variables": [
         {
@@ -850,7 +909,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 3,
-          "description": "Beat counter (starts at 3 so first beat lands on quarter 1 / red)"
+          "description": "Beat counter (starts at 3 so the first beat lands on quarter 1, red)"
         }
       ],
       "nodes": {
@@ -1196,7 +1255,7 @@
               },
               "waitUntilTime": {
                 "source": "literal",
-                "value": 100
+                "value": 500
               },
               "easing": {
                 "source": "literal",
@@ -1402,7 +1461,7 @@
     {
       "id": "cue-70s-quarter-chase-random",
       "name": "Quarter Chase Random",
-      "description": "Each beat advances a lit quarter around the front array with a random colour per step (disco chase sequencer); onset gating tightens beat following.",
+      "description": "Same as Quarter Chase, but each step picks a random colour.",
       "cueTypeId": "audio-70s-quarter-chase-random",
       "variables": [
         {
@@ -1410,7 +1469,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 3,
-          "description": "Beat counter (starts at 3 so first beat lands on quarter 1 / red)"
+          "description": "Beat counter (starts at 3 so the first beat lands on quarter 1)"
         },
         {
           "name": "chaseColor",
@@ -1763,7 +1822,7 @@
               },
               "waitUntilTime": {
                 "source": "literal",
-                "value": 100
+                "value": 500
               },
               "easing": {
                 "source": "literal",
@@ -1985,7 +2044,7 @@
     {
       "id": "cue-70s-eight-band",
       "name": "Eight-Band Spectrum",
-      "description": "Eight fixed bands (Rhythm Game ranges) with EQ palette colours on front and back quarters.",
+      "description": "Eight bands from the Rhythm Game preset light the front and back quarters in rainbow colours.",
       "cueTypeId": "audio-70s-eight-band",
       "variables": [
         {
@@ -1993,7 +2052,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 0,
-          "description": "Current audio-trigger band amplitude (0–1) for opacity"
+          "description": "Current audio-trigger band amplitude (0-1) for opacity"
         }
       ],
       "nodes": {
@@ -2930,7 +2989,7 @@
     {
       "id": "cue-70s-instrument-isolation",
       "name": "Drum Isolation",
-      "description": "Kick, snare, and hi-hat triggers using instrument preset ranges and spectral gates.",
+      "description": "Kick and snare split the front row, and cymbals light the back.",
       "cueTypeId": "audio-70s-instrument-isolation",
       "variables": [
         {
@@ -2938,7 +2997,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 0,
-          "description": "Current audio-trigger band amplitude (0–1) for opacity"
+          "description": "Current audio-trigger band amplitude (0-1) for opacity"
         }
       ],
       "effects": [
@@ -2971,7 +3030,7 @@
             },
             "appliedTriggerPreset": "kick",
             "triggerPresetDirty": true,
-            "label": "Kick Drum"
+            "label": "Kick"
           },
           {
             "id": "ev-70s-inst-snare",
@@ -3009,7 +3068,7 @@
             "outputs": ["enter", "during", "exit"],
             "appliedTriggerPreset": "hi-hat-cymbals",
             "triggerPresetDirty": true,
-            "label": "Hi-Hat / Cymbals"
+            "label": "Cymbals"
           }
         ],
         "actions": [
@@ -3399,7 +3458,7 @@
     {
       "id": "cue-70s-layered-spectrum",
       "name": "Layered Spectrum",
-      "description": "Kick and bass drive red on layer 0, low mid and mid drive green on layer 1, upper mid and high drive blue on layer 2. Additive blending; amplitude sets brightness; dark bands are transparent to layers below.",
+      "description": "Lows, mids and highs add red, green and blue across all the lights. The colours mix as the music moves.",
       "cueTypeId": "audio-70s-layered-spectrum",
       "variables": [
         {
@@ -3407,7 +3466,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 0,
-          "description": "Current audio-trigger band amplitude (0–1) for opacity"
+          "description": "Current audio-trigger band amplitude (0-1) for opacity"
         }
       ],
       "nodes": {

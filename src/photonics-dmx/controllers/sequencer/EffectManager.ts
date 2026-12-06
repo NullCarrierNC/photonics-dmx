@@ -15,10 +15,15 @@ import {
   REPLACE_EFFECT,
   SET_EFFECT,
   SET_EFFECT_UNBLOCKED_NAME,
+  UPDATE_EFFECT,
+  drawsOnBlackoutLayer,
+  targetsNoLight,
+  type SubmissionOutcome,
   type SubmissionPolicy,
 } from './effectSubmission'
 import { PersistentRunRegistry } from './PersistentRunRegistry'
 import { EffectScheduler } from './EffectScheduler'
+import { carryOverRunning } from './effectCarryOver'
 import { createLogger } from '../../../shared/logger'
 const log = createLogger('EffectManager')
 
@@ -34,14 +39,16 @@ const log = createLogger('EffectManager')
  * - Coordinates with SystemEffects for blackout handling
  * - Tracks layer-specific effect history
  *
- * Provides five key methods for effects:
+ * Provides six key methods for effects:
  * - addEffect: Adds an effect, replacing existing ones (if on same layer) or queueing
- * - setEffect: Like addEffect but clears all effects on all layers first
+ * - setEffect: Like addEffect but first clears every effect not drawn over the look
  * - replaceEffect: Per-(layer, light) replace; cancels active/queued for the same
  *   targets and starts the new transitions immediately, easing from current state.
  *   Use for state-target effects like non-blocking set-position where the latest
  *   submission must win. replaceEffectWithCallback is the variant for a caller
  *   that parks on completion.
+ * - updateEffect: Carries a running effect of the same name over to the new submission where
+ *   it can, and replaces it elsewhere, for a caller resubmitting the same effect every frame
  * - addEffectUnblockedName: Discards if effect with same name exists anywhere
  * - setEffectUnblockedName: Like addEffectUnblockedName but cancels existing effects
  */
@@ -56,10 +63,16 @@ export class EffectManager implements IEffectManager {
   private _lastCalled0LayerEffect: string = '' // Tracks the last effect name that targeted layer 0
   private readonly persistentRuns = new PersistentRunRegistry()
   private readonly effectCallbacks = new EffectCallbackRegistry()
+  private readonly appliedListeners = new Set<(effect: Effect, name: string) => void>()
   /** Runs and retires accepted effects across lights, layers and persistent runs. */
   private readonly scheduler: EffectScheduler
   /** Name of the rig this manager drives, appended to the duplicate-name warning. */
   private readonly rigLabel: string
+  /**
+   * Whether the blackout fading now has reported a submission it refused. Cleared when one next
+   * passes the gate and when a blackout lands, so each blackout reports once.
+   */
+  private reportedBlackoutRefusal = false
 
   /**
    * @constructor
@@ -90,7 +103,7 @@ export class EffectManager implements IEffectManager {
       effectTransformer,
       lightTransitionController: this.lightTransitionController,
       persistentRuns: this.persistentRuns,
-      fireCompletionCallback: (name) => this.effectCallbacks.fire(name),
+      fireCompletionCallback: (name, cancelled) => this.effectCallbacks.fire(name, cancelled),
     })
 
     // Set this instance on the transition engine to allow it to start queued effects
@@ -100,53 +113,12 @@ export class EffectManager implements IEffectManager {
     this.systemEffects.setOnBlackoutCompleteCallback(() => {
       // Reset layer 0 effect tracking when a blackout completes
       this._lastCalled0LayerEffect = ''
-      //  console.debug("EffectManager: Reset _lastCalled0LayerEffect after blackout");
+      this.reportedBlackoutRefusal = false
+      // The wipe bypassed the scheduler, so the waiters and runs it left behind are released here.
+      // A run counts lights the wipe has taken, so it goes with them.
+      this.persistentRuns.clear()
+      this.effectCallbacks.cancelAll()
     })
-  }
-
-  /**
-   * Adds a new effect with a completion callback.
-   * The callback will be fired when all lights in the effect complete their transitions.
-   *
-   * @param name The name of the effect
-   * @param effect The effect configuration
-   * @param onComplete Callback to fire when effect completes
-   * @param isPersistent If true, the effect re-queues itself after completing
-   */
-  public addEffectWithCallback(
-    name: string,
-    effect: Effect,
-    onComplete: (cancelled: boolean) => void,
-    isPersistent: boolean = false,
-  ): void {
-    // Register the callback
-    this.effectCallbacks.set(name, onComplete)
-
-    // Add the effect normally
-    this.addEffect(name, effect, isPersistent)
-  }
-
-  /**
-   * Clears all effects and starts the given effect, with a completion callback.
-   * Same as setEffect but registers a callback that fires when the effect completes.
-   * Used by node cues when the first submission is blocking to avoid a visible black frame
-   * (clear and add happen in one tick via setEffect).
-   *
-   * @param name The name of the effect
-   * @param effect The effect configuration
-   * @param onComplete Callback to fire when effect completes
-   * @param isPersistent If true, the effect re-queues itself after completing
-   */
-  public setEffectWithCallback(
-    name: string,
-    effect: Effect,
-    onComplete: (cancelled: boolean) => void,
-    isPersistent: boolean = false,
-  ): void {
-    // setEffect clears all effects (and their callbacks) first, so register AFTER it — registering
-    // before would immediately erase this callback and the completion would never fire.
-    this.setEffect(name, effect, isPersistent)
-    this.effectCallbacks.set(name, onComplete)
   }
 
   /**
@@ -159,11 +131,11 @@ export class EffectManager implements IEffectManager {
   }
 
   /**
-   * Warns and reports true when an effect carries nothing to run, so callers can bail out.
+   * Warns and reports true when an effect targets no light, so callers can bail out.
    */
-  private hasNoTransitions(name: string, effect: Effect): boolean {
-    if (effect.transitions.length === 0) {
-      log.warn(`Effect "${name}" has no transitions. Ignoring.`)
+  private hasNothingToDraw(name: string, effect: Effect): boolean {
+    if (targetsNoLight(effect)) {
+      log.warn(`Effect "${name}" targets no light. Ignoring.`)
       return true
     }
     return false
@@ -178,8 +150,8 @@ export class EffectManager implements IEffectManager {
 
   /**
    * Groups an effect's transitions by layer and light, records the name as owning layer 0 when it
-   * targets that layer, and opens a persistence run when the effect is persistent. Returns what the
-   * apply step needs.
+   * targets that layer, retires the name's earlier persistent runs, and opens a persistence run
+   * when the effect is persistent. Returns what the apply step needs.
    */
   private prepareSubmission(
     name: string,
@@ -197,6 +169,15 @@ export class EffectManager implements IEffectManager {
       this._lastCalled0LayerEffect = name
     }
 
+    // The latest accepted submission of a name owns the loop, whether or not it is itself
+    // persistent. Only accepted submissions reach here, and a callback raised by the 'set' clearing
+    // step runs before this line, so this submission supersedes any the callback made.
+    this.persistentRuns.cancelByName(name)
+    // Entries still queued under the runs just cancelled go with them, including on slots this
+    // submission does not cover. Sweeping before the apply leaves the entries this submission is
+    // about to queue alone.
+    this.scheduler.dropQueuedByName(name)
+
     const persistentRunId = isPersistent
       ? this.persistentRuns.register(name, effect, transitionsByLayerAndLight)
       : undefined
@@ -207,11 +188,13 @@ export class EffectManager implements IEffectManager {
   /**
    * Adds a new effect without impacting other effects running on different layers.
    * Will replace any effect running on the passed transition(s) layer(s) if a different
-   * effect was running. If the same effect is passed again, it will be queued.
+   * effect was running. If the same effect is passed again, it will be queued, and an earlier
+   * persistent run of that name stops looping once its current pass ends.
    *
    * @param name The name of the effect
    * @param effect The effect configuration
-   * @param isPersistent If true, the effect re-queues itself after completing
+   * @param isPersistent If true, the effect re-queues itself after completing, until a later
+   *   submission of the same name is accepted
    */
   public addEffect(name: string, effect: Effect, isPersistent: boolean = false): void {
     this.submitEffect(name, effect, isPersistent, ADD_EFFECT)
@@ -232,15 +215,21 @@ export class EffectManager implements IEffectManager {
    * Intended for state-target effects (e.g. non-blocking `set-position`) whose
    * resolved configuration changes every trigger and where queueing the new
    * transition behind a stale in-flight one would cause desynchronised motion.
+   *
+   * @returns True when the effect was applied, false when a gate refused it
    */
-  public replaceEffect(name: string, effect: Effect, isPersistent: boolean = false): void {
-    this.submitEffect(name, effect, isPersistent, REPLACE_EFFECT)
+  public replaceEffect(name: string, effect: Effect, isPersistent: boolean = false): boolean {
+    return this.submitEffect(name, effect, isPersistent, REPLACE_EFFECT) === 'applied'
   }
 
   /**
    * {@link replaceEffect} for a caller that parks on a completion callback. Replaced slots are
    * cancelled without firing their callbacks, so the callback held for `name` is fired here with
    * `cancelled = true` before the new one is registered, releasing the displaced waiter once.
+   *
+   * The displaced waiter hears once the replacement holds its slots, so an effect it submits from
+   * inside that call is the latest submission of the name and supersedes the replacement: the
+   * replacement plays one pass and the waiter's submission is what loops.
    *
    * @returns True when the effect was applied. A refusal leaves the running effect and its
    * callback untouched and registers nothing.
@@ -251,64 +240,104 @@ export class EffectManager implements IEffectManager {
     onComplete: (cancelled: boolean) => void,
     isPersistent: boolean = false,
   ): boolean {
-    const applied = this.submitEffect(name, effect, isPersistent, REPLACE_EFFECT)
+    const applied = this.submitEffect(name, effect, isPersistent, REPLACE_EFFECT) === 'applied'
     if (applied) {
       this.effectCallbacks.fire(name, true)
-      this.effectCallbacks.set(name, onComplete)
+      this.effectCallbacks.add(name, onComplete)
+    }
+    return applied
+  }
+
+  /** The listeners behind the sequencer's `onEffectApplied`. Returns the unsubscribe. */
+  public onEffectApplied(listener: (effect: Effect, name: string) => void): () => void {
+    this.appliedListeners.add(listener)
+    return () => {
+      this.appliedListeners.delete(listener)
+    }
+  }
+
+  /**
+   * Resubmits an effect that may still be running. A light running this name carries on where it
+   * can: with unchanged steps it runs on as it is, and partway through a first fade of the same
+   * length and easing it heads for a new colour in the same blend mode and on the same side of
+   * opacity 0 from the colour it shows, landing on its own clock. Every other light is replaced as
+   * {@link replaceEffect} does, easing from its current state.
+   */
+  public updateEffect(name: string, effect: Effect): void {
+    this.submitEffect(name, effect, false, UPDATE_EFFECT)
+  }
+
+  /**
+   * {@link updateEffect} for a caller that parks on completion. The waiter held for `name` hears
+   * `cancelled = true` before `onComplete` takes its place.
+   * @returns True when the effect was applied
+   */
+  public updateEffectWithCallback(
+    name: string,
+    effect: Effect,
+    onComplete: (cancelled: boolean) => void,
+  ): boolean {
+    const applied = this.submitEffect(name, effect, false, UPDATE_EFFECT) === 'applied'
+    if (applied) {
+      this.effectCallbacks.fire(name, true)
+      this.effectCallbacks.add(name, onComplete)
     }
     return applied
   }
 
   /**
-   * Adds a new effect and clears all other effects that were running.
+   * Adds a new effect and clears every other running effect not drawn over the look.
    * Used for significant changes in scenes. E.g., from Menu to in-game.
    *
    * @param name The name of the effect
    * @param effect The effect configuration
-   * @param isPersistent If true, the effect re-queues itself after completing
+   * @param isPersistent If true, the effect re-queues itself after completing, until a later
+   *   submission of the same name is accepted
    */
   public setEffect(name: string, effect: Effect, isPersistent: boolean = false): void {
     this.submitEffect(name, effect, isPersistent, SET_EFFECT)
   }
 
   /**
-   * The single submission pipeline behind every public add/set/replace variant: blackout gate and
-   * transition validation in the policy's order, the duplicate-name gate, the 'set' clearing step,
-   * then grouping and the policy's apply path.
-   * @returns True when the effect was applied, false when a gate refused it
+   * The single submission pipeline behind every public add/set/replace variant: the blackout layer
+   * check, transition validation, the blackout gate, the duplicate-name gate, the 'set' clearing
+   * step, then grouping and the policy's apply path.
    */
   private submitEffect(
     name: string,
     effect: Effect,
     isPersistent: boolean,
     policy: SubmissionPolicy,
-  ): boolean {
-    if (policy.blackoutFirst && !this.passBlackoutGate(name, effect, policy)) {
-      return false
+  ): SubmissionOutcome {
+    if (drawsOnBlackoutLayer(effect)) {
+      log.warn(`Effect "${name}" draws on the blackout's layer. Ignoring.`)
+      return 'refused'
     }
-    if (this.hasNoTransitions(name, effect)) {
-      return false
+    if (this.hasNothingToDraw(name, effect)) {
+      return 'refused'
     }
-    if (!policy.blackoutFirst && !this.passBlackoutGate(name, effect, policy)) {
-      return false
+    if (!this.passBlackoutGate(name, policy)) {
+      return 'refused'
     }
 
     if (policy.blockDuplicateName && this.isEffectRunning(name)) {
+      // Ordinary flow control rather than a fault. A held cue is called on every forwarded frame,
+      // so a chain that outlives one frame is refused around thirty times a second while it runs.
       const rigSuffix = this.rigLabel ? ` [rig: ${this.rigLabel}]` : ''
-      log.warn(
+      log.debug(
         `Not ${policy.verb.progressive} effect "${name}" because an effect with the same name is already running. Preventing timing issues.${rigSuffix}`,
       )
-      return false
+      return 'duplicate-name'
     }
 
     if (policy.mode === 'set') {
       const grouped = this.effectTransformer.groupTransitionsByLayerAndLight(effect.transitions)
-      if (policy.layer0RepeatQueues && grouped.has(0) && this._lastCalled0LayerEffect === name) {
-        // A repeated layer-0 set of the same effect retires its previous run and queues the new
-        // one, so the scene is not cleared on every re-trigger.
+      if (policy.layer0RepeatRestarts && grouped.has(0) && this._lastCalled0LayerEffect === name) {
+        // A repeated layer-0 set of the same effect removes its layer-0 run and starts the new one
+        // at once, so the scene is not cleared on every re-trigger.
         this.removeEffect(name, 0)
       } else {
-        this.removeAllEffects()
+        this.clearLook()
       }
     }
 
@@ -318,7 +347,15 @@ export class EffectManager implements IEffectManager {
       isPersistent,
     )
 
-    if (policy.mode === 'replace') {
+    if (policy.mode === 'update') {
+      carryOverRunning(name, effect, transitionsByLayerAndLight, {
+        layerManager: this.layerManager,
+        effectTransformer: this.effectTransformer,
+        lightTransitionController: this.lightTransitionController,
+      })
+    }
+
+    if (policy.mode === 'replace' || policy.mode === 'update') {
       this.scheduler.replaceEffectTransitions(
         name,
         effect,
@@ -335,30 +372,28 @@ export class EffectManager implements IEffectManager {
         persistentRunId,
       )
     }
-    return true
+    for (const listener of Array.from(this.appliedListeners)) listener(effect, name)
+    return 'applied'
   }
 
   /**
-   * The blackout gate: with no blackout active the submission passes, otherwise the policy either
-   * cancels the blackout and proceeds or refuses the submission.
+   * The blackout gate: a submission passes unless a timed blackout is fading, which refuses it so
+   * the fade runs to black. A path that ends a fade, such as setState, cancels it before it submits.
    * @returns True when the submission may proceed
    */
-  private passBlackoutGate(name: string, effect: Effect, policy: SubmissionPolicy): boolean {
+  private passBlackoutGate(name: string, policy: SubmissionPolicy): boolean {
     if (!this.systemEffects.isBlackoutActive()) {
+      this.reportedBlackoutRefusal = false
       return true
     }
-    if (policy.blackoutBaseLayerOnly && !(effect.transitions[0].layer < 255)) {
-      return true
-    }
-    if (policy.blackout === 'refuse') {
+    // A cue resubmits on every frame, so the refusals are reported once for the blackout.
+    if (!this.reportedBlackoutRefusal) {
+      this.reportedBlackoutRefusal = true
       log.warn(
-        `Cannot ${policy.verb.imperative} effect "${name}" because a blackout is in progress.`,
+        `Cannot ${policy.verb.imperative} effect "${name}" because a blackout is in progress. Refusing this and any further submissions until it ends.`,
       )
-      return false
     }
-    log.warn(policy.blackoutCancelLog)
-    this.systemEffects.cancelBlackout()
-    return true
+    return false
   }
 
   /**
@@ -368,7 +403,8 @@ export class EffectManager implements IEffectManager {
    *
    * @param name The name of the effect
    * @param effect The effect configuration
-   * @param isPersistent If true, the effect re-queues itself after completing
+   * @param isPersistent If true, the effect re-queues itself after completing, until a later
+   *   submission of the same name is accepted
    * @returns True if the effect was added, false otherwise
    */
   public addEffectUnblockedName(
@@ -376,45 +412,44 @@ export class EffectManager implements IEffectManager {
     effect: Effect,
     isPersistent: boolean = false,
   ): boolean {
-    return this.submitEffect(name, effect, isPersistent, ADD_EFFECT_UNBLOCKED_NAME)
+    return this.submitEffect(name, effect, isPersistent, ADD_EFFECT_UNBLOCKED_NAME) === 'applied'
   }
 
-  /**
-   * Like addEffectUnblockedName but with a completion callback.
-   * If the effect was added, the callback is fired when the effect completes.
-   * If the effect was discarded (same name already running), the callback is fired immediately.
-   */
+  /** addEffectUnblockedName with a completion callback, as {@link submitWithWaiter} describes. */
   public addEffectUnblockedNameWithCallback(
     name: string,
     effect: Effect,
     onComplete: (cancelled: boolean) => void,
     isPersistent: boolean = false,
-  ): void {
-    const added = this.addEffectUnblockedName(name, effect, isPersistent)
-    if (added) {
-      this.effectCallbacks.set(name, onComplete)
-    } else {
-      onComplete(false)
-    }
+  ): boolean {
+    return this.submitWithWaiter(name, effect, onComplete, isPersistent, ADD_EFFECT_UNBLOCKED_NAME)
   }
 
-  /**
-   * Like setEffectUnblockedName but with a completion callback.
-   * If the effect was set, the callback is fired when the effect completes.
-   * If the effect was discarded (same name already running), the callback is fired immediately.
-   */
+  /** setEffectUnblockedName with a completion callback, as {@link submitWithWaiter} describes. */
   public setEffectUnblockedNameWithCallback(
     name: string,
     effect: Effect,
     onComplete: (cancelled: boolean) => void,
     isPersistent: boolean = false,
-  ): void {
-    const set = this.setEffectUnblockedName(name, effect, isPersistent)
-    if (set) {
-      this.effectCallbacks.set(name, onComplete)
-    } else {
-      onComplete(false)
-    }
+  ): boolean {
+    return this.submitWithWaiter(name, effect, onComplete, isPersistent, SET_EFFECT_UNBLOCKED_NAME)
+  }
+
+  /**
+   * Submits and registers `onComplete` for when the name finishes. A submission refused because the
+   * name is already running parks the callback on that run. Any other refusal registers nothing.
+   * @returns True when `onComplete` will be called later, false when the submission was refused
+   */
+  private submitWithWaiter(
+    name: string,
+    effect: Effect,
+    onComplete: (cancelled: boolean) => void,
+    isPersistent: boolean,
+    policy: SubmissionPolicy,
+  ): boolean {
+    if (this.submitEffect(name, effect, isPersistent, policy) === 'refused') return false
+    this.effectCallbacks.add(name, onComplete)
+    return true
   }
 
   /**
@@ -424,7 +459,8 @@ export class EffectManager implements IEffectManager {
    *
    * @param name The name of the effect
    * @param effect The effect configuration
-   * @param isPersistent If true, the effect re-queues itself after completing
+   * @param isPersistent If true, the effect re-queues itself after completing, until a later
+   *   submission of the same name is accepted
    * @returns True if the effect was set, false otherwise
    */
   public setEffectUnblockedName(
@@ -432,7 +468,7 @@ export class EffectManager implements IEffectManager {
     effect: Effect,
     isPersistent: boolean = false,
   ): boolean {
-    return this.submitEffect(name, effect, isPersistent, SET_EFFECT_UNBLOCKED_NAME)
+    return this.submitEffect(name, effect, isPersistent, SET_EFFECT_UNBLOCKED_NAME) === 'applied'
   }
 
   /**
@@ -461,8 +497,8 @@ export class EffectManager implements IEffectManager {
   }
 
   /** Starts the next queued effect for a layer and light, if one is waiting. */
-  public startNextEffectInQueue(layer: number, lightId: string): boolean {
-    return this.scheduler.startNextEffectInQueue(layer, lightId)
+  public startNextEffectInQueue(layer: number, lightId: string, after?: LightEffectState): boolean {
+    return this.scheduler.startNextEffectInQueue(layer, lightId, after)
   }
 
   /**
@@ -474,27 +510,44 @@ export class EffectManager implements IEffectManager {
   }
 
   /**
-   * Removes a specific effect by name and layer
+   * Removes a named effect from a layer, on every light it runs on. Other effects on the layer keep
+   * running, and queued entries under the name are dropped so none starts in the freed slot.
    * @param name The name of the effect to remove
    * @param layer The layer on which the effect is running
    */
   public removeEffect(name: string, layer: number): void {
-    const activeEffects = this.layerManager.getActiveEffects().get(layer)
-    if (!activeEffects) return
-
-    // Find and remove effects with the matching name
-    activeEffects.forEach((activeEffect, _lightId) => {
-      if (activeEffect.name === name) {
-        this.removeEffectByLayer(layer, true)
-      }
-    })
+    this.scheduler.removeEffectByName(name, layer, true)
   }
 
   /**
-   * Removes all active effects and clears the queue
-   * Immediately clears ALL state in the sequencer system as though it had just been initialized
+   * Removes every effect and clears the queues, as though the sequencer had just started. With
+   * `holdLook` the lights keep the previous look until the next frame, for a set that replaces it.
    */
-  public removeAllEffects(): void {
+  public removeAllEffects(holdLook = false): void {
+    this.clearEffects(holdLook, new Set())
+  }
+
+  /**
+   * Clears the look for a set that replaces it, holding it until the next frame. Every effect drawn
+   * over the look (see `Effect.overlay`) runs on untouched, with its waiters and persistent runs.
+   */
+  private clearLook(): void {
+    const overlays = new Set<string>()
+    for (const slots of [
+      this.layerManager.getActiveEffects(),
+      this.layerManager.getEffectQueue(),
+    ]) {
+      for (const byLight of slots.values()) {
+        for (const entry of byLight.values()) {
+          if (entry.effect.overlay) overlays.add(entry.name)
+        }
+      }
+    }
+    this.clearEffects(true, overlays)
+  }
+
+  /** Removes every effect but the `kept` names. See {@link removeAllEffects}. */
+  private clearEffects(holdLook: boolean, kept: ReadonlySet<string>): void {
     // Cancel any active blackouts first
     if (this.systemEffects.isBlackoutActive()) {
       log.warn('Cancelling blackout for removeAllEffects')
@@ -506,22 +559,25 @@ export class EffectManager implements IEffectManager {
     this.lightTransitionController.beginClearingSequence()
 
     try {
-      // 1. Clear all active effects and queues (stops new effects from starting)
-      this.layerManager.clearAllActiveEffects()
-      this.layerManager.clearAllQueuedEffects()
+      // 1. Clear the active effects and queues (stops new effects from starting)
+      const { over, freed } = this.dropEffectsExcept(kept)
 
-      // 2. Clear all layer states and tracking (prevents stale state)
-      this.layerManager.clearAllLayerStates()
+      // 2. Clear layer tracking (prevents stale state)
       this.layerManager.clearAllLayerTracking()
 
-      // 3. Use clearAllTransitions() which clears maps and publishes black states
-      this.lightTransitionController.clearAllTransitions()
+      // 3. Clear the transitions, publishing black unless the look is held for its replacement
+      this.lightTransitionController.clearAllTransitions(holdLook, over)
+
+      // A kept entry queued behind a removed effect takes its slot now.
+      for (const [layer, lightId] of freed) {
+        this.scheduler.startNextEffectInQueue(layer, lightId)
+      }
 
       // 4. Reset effect tracking state; cancel (not just drop) pending callbacks so blocking graph
       //    nodes waiting on these effects are told their action ended instead of stranding.
       this._lastCalled0LayerEffect = ''
-      this.persistentRuns.clear()
-      this.effectCallbacks.cancelAll()
+      this.persistentRuns.clear(kept)
+      this.effectCallbacks.cancelAll(kept)
     } finally {
       // Always release the clearing lock, even if an error occurs
       this.lightTransitionController.endClearingSequence()
@@ -529,9 +585,47 @@ export class EffectManager implements IEffectManager {
   }
 
   /**
+   * Removes every active and queued effect but the `kept` names.
+   * @returns `over`, the layers each light runs a kept effect on, and `freed`, the slots as layer
+   *   and light left empty with a kept entry queued
+   */
+  private dropEffectsExcept(kept: ReadonlySet<string>): {
+    over: Map<string, Set<number>>
+    freed: Array<[number, string]>
+  } {
+    const over = new Map<string, Set<number>>()
+    if (kept.size === 0) {
+      this.layerManager.clearAllActiveEffects()
+      this.layerManager.clearAllQueuedEffects()
+      return { over, freed: [] }
+    }
+    const freed: Array<[number, string]> = []
+    for (const [layer, byLight] of Array.from(this.layerManager.getActiveEffects())) {
+      for (const [lightId, entry] of Array.from(byLight)) {
+        if (kept.has(entry.name)) {
+          over.set(lightId, (over.get(lightId) ?? new Set<number>()).add(layer))
+          continue
+        }
+        this.layerManager.removeActiveEffect(layer, lightId)
+        if (this.layerManager.getQueuedEffect(layer, lightId)) freed.push([layer, lightId])
+      }
+    }
+    for (const [layer, byLight] of Array.from(this.layerManager.getEffectQueue())) {
+      for (const [lightId, entry] of Array.from(byLight)) {
+        if (!kept.has(entry.name)) this.layerManager.removeQueuedEffect(layer, lightId)
+      }
+    }
+    return {
+      over,
+      freed: freed.filter(([layer, lightId]) => this.layerManager.getQueuedEffect(layer, lightId)),
+    }
+  }
+
+  /**
    * Sets the state of a group of lights to a specific colour over time.
    * Each light will have its state interpolated from the current state to the passed color value.
-   * State tracking happens on layer 0.
+   * State tracking happens on layer 0, where the new state takes over each light's slot at once, so
+   * the next frame shows it even while an earlier state has yet to be shown.
    *
    * @param lights Array of lights to update
    * @param color Target colour to transition to
@@ -572,9 +666,7 @@ export class EffectManager implements IEffectManager {
       transitions: transitions,
     }
 
-    // Use our existing mechanism to add the effect on layer 0
-    //console.log(`EffectManager: Adding effect ${effect.id} with transitions: ${effect.transitions.length}`,color);
-    this.addEffect('setState', effect)
+    this.replaceEffect(`setState:${lights.map((light) => light.id).join(',')}`, effect)
   }
 
   /**

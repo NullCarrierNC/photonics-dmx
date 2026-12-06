@@ -1,14 +1,32 @@
 import { IpcMain, dialog } from 'electron'
+import { withNativeDialog } from '../nativeDialogs'
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import { ControllerManager } from '../controllers/ControllerManager'
-import { sendToAllWindows } from '../utils/windowUtils'
-import { NodeCueMode, NodeCueFile, NodeCueKind } from '../../photonics-dmx/cues/types/nodeCueTypes'
+import { nodeExecutionTelemetry, sendToAllWindows } from '../utils/windowUtils'
+import { onRendererGone } from '../utils/rendererGone'
+import type { NodeCueFile, NodeCueMode } from '../../photonics-dmx/cues/types/nodeCueTypes'
 import { validateNodeCueFile } from '../../photonics-dmx/cues/node/schema/validation'
-import { NodeExecutionEngine } from '../../photonics-dmx/cues/node/runtime/NodeExecutionEngine'
-import { cueDomainBinding, reconcileAndApplyGroups } from '../controllers/cueDomainBindings'
-import { ipcError } from './ipcResult'
-import { NODE_CUES, RENDERER_RECEIVE } from '../../shared/ipcChannels'
+import {
+  CUE_DOMAINS_BY_MODE,
+  cueDomainBinding,
+  reconcileAndApplyGroups,
+  serializeCueDomainOp,
+} from '../controllers/cueDomainBindings'
+import { ipcError, validationRefusal } from './ipcResult'
+import { NODE_CUES } from '../../shared/ipcChannels'
+import { createLogger } from '../../shared/logger'
+import { handleInvoke, handlePersistingInvoke } from './handleInvoke'
+import { readImportFile } from './importFile'
+import {
+  validateCueFileCheckPayload,
+  validateCueFilePath,
+  validateCueTypesPayload,
+  validateImportPickMode,
+  validateNodeCueSavePayload,
+} from './inputValidation'
+
+const log = createLogger('node-cue-handlers')
 
 const ensureLoader = (controllerManager: ControllerManager) => {
   const loader = controllerManager.getNodeCueLoader()
@@ -18,128 +36,174 @@ const ensureLoader = (controllerManager: ControllerManager) => {
   return loader
 }
 
-interface SavePayload {
-  mode: NodeCueMode
-  filename: string
-  content: NodeCueFile
-}
-
-interface ValidatePayload {
-  path?: string
-  content?: NodeCueFile
-}
-
 async function persistGroupEnableAfterNodeCueSave(
   controllerManager: ControllerManager,
   mode: NodeCueMode,
-  groupId: string,
+  file: NodeCueFile,
 ): Promise<void> {
   const config = controllerManager.getConfig()
-  const domain = mode === 'yarg' ? 'yarg' : mode === 'rb3' ? 'rb3' : 'audio'
+  const kinds = new Set(file.cues.map((cue) => cue.kind))
 
-  // Saving a group opts it in: seed it into the enabled set, then reconcile against the registry so
-  // other newly-registered groups are auto-enabled, deregistered ids are dropped, and the known
-  // baseline is refreshed.
-  await reconcileAndApplyGroups(cueDomainBinding(domain), config, [groupId])
-
-  if (domain === 'audio') {
-    controllerManager.refreshAudioCueSelection()
-    sendToAllWindows(RENDERER_RECEIVE.AUDIO_CUE_GROUPS_CHANGED, undefined)
+  // Saving a group opts it in to each domain its cues serve: seed it into the enabled set, then
+  // reconcile against the registry so other newly-registered groups are auto-enabled, deregistered
+  // ids are dropped, and the known baseline is refreshed.
+  for (const kind of kinds) {
+    const domain = CUE_DOMAINS_BY_MODE[mode][kind]
+    const binding = cueDomainBinding(domain)
+    await serializeCueDomainOp(domain, async () => {
+      await reconcileAndApplyGroups(binding, config, [file.group.id])
+      binding.afterEnabledChange?.(controllerManager)
+    })
+    if (binding.changedEvent) {
+      sendToAllWindows(binding.changedEvent, undefined)
+    }
   }
 }
 
 export function setupNodeCueHandlers(ipcMain: IpcMain, controllerManager: ControllerManager): void {
-  ipcMain.handle(NODE_CUES.SET_DEBUG, async (_event, enabled: boolean) => {
-    NodeExecutionEngine.setDebugEnabled(Boolean(enabled))
-    return { success: true, enabled: NodeExecutionEngine.getDebugEnabled() }
+  handleInvoke(ipcMain, NODE_CUES.SET_DEBUG, log, async (_event, enabled: unknown) => {
+    if (typeof enabled !== 'boolean') {
+      return ipcError('Debug flag must be true or false')
+    }
+    const loader = ensureLoader(controllerManager)
+    loader.setDebugEnabled(enabled)
+    nodeExecutionTelemetry.setDebugEnabled(loader.isDebugEnabled())
+    return { success: true, enabled: loader.isDebugEnabled() }
   })
 
-  ipcMain.handle(NODE_CUES.LIST, async () => {
+  // A window's watches end with its page, when the page closes, reloads or stops running, whether
+  // or not it closed them first.
+  const watchingWindows = new Set<number>()
+  handleInvoke(ipcMain, NODE_CUES.WATCH_EXECUTION, log, async (event, watching: unknown) => {
+    if (typeof watching !== 'boolean') {
+      return ipcError('Watch flag must be true or false')
+    }
+    const { sender } = event
+    const windowId = sender.id
+    if (watching && !watchingWindows.has(windowId)) {
+      watchingWindows.add(windowId)
+      onRendererGone(sender, () => {
+        watchingWindows.delete(windowId)
+        nodeExecutionTelemetry.forget(windowId)
+      })
+    }
+    nodeExecutionTelemetry.watch(windowId, watching)
+    return { success: true }
+  })
+
+  handleInvoke(ipcMain, NODE_CUES.LIST, log, async () => {
     const loader = ensureLoader(controllerManager)
     return loader.getSummary()
   })
 
-  ipcMain.handle(NODE_CUES.RELOAD, async () => {
+  handleInvoke(ipcMain, NODE_CUES.RELOAD, log, async () => {
     const loader = ensureLoader(controllerManager)
     return loader.reload()
   })
 
-  ipcMain.handle(NODE_CUES.READ, async (_event, filePath: string) => {
+  handleInvoke(ipcMain, NODE_CUES.READ, log, async (_event, data: unknown) => {
+    const filePath = validateCueFilePath(data)
+    if (!filePath.ok) {
+      return ipcError(filePath.error)
+    }
     const loader = ensureLoader(controllerManager)
-    return loader.readFile(filePath)
+    return loader.readFile(filePath.value)
   })
 
-  ipcMain.handle(NODE_CUES.SAVE, async (_event, payload: SavePayload) => {
+  handlePersistingInvoke(ipcMain, NODE_CUES.SAVE, log, async (_event, data: unknown) => {
     const loader = ensureLoader(controllerManager)
-    const result = await loader.saveFile(payload.mode, payload.filename, payload.content)
-    await persistGroupEnableAfterNodeCueSave(
-      controllerManager,
-      payload.mode,
-      payload.content.group.id,
-    )
+    const validation = validateNodeCueSavePayload(data, loader.getModes())
+    if (!validation.ok) {
+      return { success: false, error: validation.error }
+    }
+    const payload = validation.value
+    const result = await loader.saveFile(payload.mode, payload.filename, payload.content, {
+      createOnly: payload.createOnly,
+    })
+    try {
+      await persistGroupEnableAfterNodeCueSave(controllerManager, payload.mode, payload.content)
+    } catch (error) {
+      // The file is written and loaded by now, so the save stands and the enable failure rides
+      // beside it.
+      log.error('Enabling the saved cue group failed:', error)
+      return { ...result, groupEnableError: ipcError(error).error }
+    }
     return result
   })
 
-  ipcMain.handle(NODE_CUES.DELETE, async (_event, filePath: string) => {
+  handleInvoke(ipcMain, NODE_CUES.DELETE, log, async (_event, data: unknown) => {
+    const filePath = validateCueFilePath(data)
+    if (!filePath.ok) {
+      return ipcError(filePath.error)
+    }
     const loader = ensureLoader(controllerManager)
-    return loader.deleteFile(filePath)
+    return loader.deleteFile(filePath.value)
   })
 
-  ipcMain.handle(NODE_CUES.VALIDATE, async (_event, payload: ValidatePayload) => {
-    const loader = ensureLoader(controllerManager)
-
-    if (payload.content) {
-      return validateNodeCueFile(payload.content)
-    }
-
-    if (payload.path) {
-      try {
-        const file = await loader.readFile(payload.path)
-        // readFile rejects invalid JSON/schema; still run the canonical validator for parity with the content branch.
-        return validateNodeCueFile(file)
-      } catch (error) {
-        return {
-          valid: false,
-          errors: [ipcError(error).error],
-        }
+  handlePersistingInvoke(ipcMain, NODE_CUES.VALIDATE, log, async (_event, data: unknown) => {
+    try {
+      const request = validateCueFileCheckPayload(data)
+      if (!request.ok) {
+        return validationRefusal(request.error)
       }
+      if ('content' in request.value) {
+        return validateNodeCueFile(request.value.content)
+      }
+      // readFile rejects invalid JSON or schema, and the canonical validator runs on both
+      // branches.
+      const loader = ensureLoader(controllerManager)
+      return validateNodeCueFile(await loader.readFile(request.value.path))
+    } catch (error) {
+      return validationRefusal(error)
     }
-
-    throw new Error('Validation payload must include either content or path.')
   })
 
-  ipcMain.handle(
-    NODE_CUES.GET_CUE_TYPES,
-    async (_event, payload: { mode: NodeCueMode; kind?: NodeCueKind }) => {
-      const loader = ensureLoader(controllerManager)
-      return loader.getAvailableCueTypes(payload.mode, payload.kind)
-    },
-  )
+  handleInvoke(ipcMain, NODE_CUES.GET_CUE_TYPES, log, async (_event, data: unknown) => {
+    const loader = ensureLoader(controllerManager)
+    const validation = validateCueTypesPayload(data, loader.getModes())
+    if (!validation.ok) {
+      return { success: false, error: validation.error }
+    }
+    return loader.getAvailableCueTypes(validation.value.mode, validation.value.kind)
+  })
 
-  ipcMain.handle(NODE_CUES.IMPORT_PICK, async (_event, preferredMode?: NodeCueMode) => {
-    const result = await dialog.showOpenDialog({
-      properties: ['openFile'],
-      filters: [{ name: 'Node Cue Files', extensions: ['json'] }],
-    })
+  handleInvoke(ipcMain, NODE_CUES.IMPORT_PICK, log, async (_event, preferredMode?: unknown) => {
+    const tab = validateImportPickMode(preferredMode, ensureLoader(controllerManager).getModes())
+    if (!tab.ok) {
+      return { success: false, error: tab.error }
+    }
+    const result = await withNativeDialog(() =>
+      dialog.showOpenDialog({
+        properties: ['openFile'],
+        filters: [{ name: 'Node Cue Files', extensions: ['json'] }],
+      }),
+    )
 
     if (result.canceled || result.filePaths.length === 0) {
-      return { success: false, error: 'User cancelled import.' }
+      return { success: false, error: 'User cancelled import.', cancelled: true }
     }
 
     const sourcePath = result.filePaths[0]
-    const raw = await fs.readFile(sourcePath, 'utf-8')
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(raw)
-    } catch {
-      return { success: false, error: 'That file is not valid JSON.' }
+    const read = await readImportFile(sourcePath, 'a cue file')
+    if (!read.ok) {
+      return { success: false, error: read.error }
     }
-    const validation = validateNodeCueFile(parsed)
+    // A file an older build wrote comes in on the current rules, as it would when loaded.
+    ensureLoader(controllerManager).migrateOlderFile(read.value)
+    const validation = validateNodeCueFile(read.value)
     if (!validation.valid) {
       return { success: false, error: validation.errors.join(', ') }
     }
 
-    const mode = preferredMode ?? validation.mode
+    // The file lands in its own mode's folder, except on the rb3 tab, which re-stamps a
+    // YARG-shaped file as rb3. An audio file has no rb3 shape.
+    if (tab.value === 'rb3' && validation.data.mode === 'audio') {
+      return {
+        success: false,
+        error: 'Only a YARG or RB3 cue file can be imported on the RB3 tab.',
+      }
+    }
+    const mode: NodeCueMode = tab.value === 'rb3' ? 'rb3' : validation.mode
     return {
       success: true,
       sourceBasename: path.basename(sourcePath),
@@ -148,21 +212,27 @@ export function setupNodeCueHandlers(ipcMain: IpcMain, controllerManager: Contro
     }
   })
 
-  ipcMain.handle(NODE_CUES.EXPORT, async (_event, filePath: string) => {
+  handleInvoke(ipcMain, NODE_CUES.EXPORT, log, async (_event, data: unknown) => {
+    const filePath = validateCueFilePath(data)
+    if (!filePath.ok) {
+      return ipcError(filePath.error)
+    }
     const loader = ensureLoader(controllerManager)
     // Resolve through the loader so the source path used for fs.copyFile is the same
     // rooted path the loader vetted; never copy from the raw IPC string.
-    const resolvedSource = loader.resolveCueFilePathForIpc(filePath)
+    const resolvedSource = loader.resolveCueFilePathForIpc(filePath.value)
     await loader.readFile(resolvedSource) // ensure file is valid/exists
 
-    const result = await dialog.showSaveDialog({
-      title: 'Export Node Cue File',
-      defaultPath: path.basename(resolvedSource),
-      filters: [{ name: 'Node Cue Files', extensions: ['json'] }],
-    })
+    const result = await withNativeDialog(() =>
+      dialog.showSaveDialog({
+        title: 'Export Node Cue File',
+        defaultPath: path.basename(resolvedSource),
+        filters: [{ name: 'Node Cue Files', extensions: ['json'] }],
+      }),
+    )
 
     if (result.canceled || !result.filePath) {
-      return { success: false, error: 'User cancelled export.' }
+      return { success: false, error: 'User cancelled export.', cancelled: true }
     }
 
     await fs.copyFile(resolvedSource, result.filePath)

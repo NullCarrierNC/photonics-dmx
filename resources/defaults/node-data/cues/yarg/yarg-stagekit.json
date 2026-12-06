@@ -1,11 +1,11 @@
 {
-  "version": 1,
-  "cueVersion": 10,
+  "version": 2,
+  "cueVersion": 35,
   "mode": "yarg",
   "group": {
     "id": "yarg-stagekit",
     "name": "Stage Kit",
-    "description": "The RockBand Stage Kit styled effects, rendering on a DMX light array: the same colours, step sequences and Large/Small venue branches, mapped onto a virtual 8-LED ring so chases keep their shape across 4 - 16+ light rigs, with live BPM. 8 is most common.",
+    "description": "Mimics the original Rock Band Stage Kit. Chases run round an 8-LED ring, so they keep their shape on 4 to 16 or more lights.",
     "isDefault": true,
     "isStageKit": true
   },
@@ -13,7 +13,7 @@
     {
       "id": "cue-skv2-fallback",
       "name": "Fallback",
-      "description": "If the YARG fallback timer is exceeded, this cue is triggered to ensure the lights are on.",
+      "description": "Runs on a timer when the game goes quiet, fading to a new random colour every few seconds.",
       "cueType": "Fallback",
       "style": "primary",
       "kind": "lighting",
@@ -352,7 +352,7 @@
     {
       "id": "cue-skv2-flare-fast",
       "name": "Flare Fast",
-      "description": "Blue wash; after a Cool cue it becomes cyan.",
+      "description": "Blue wash, or cyan when it follows a Cool cue.",
       "cueType": "Flare_Fast",
       "style": "primary",
       "kind": "lighting",
@@ -652,7 +652,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -732,7 +732,7 @@
     {
       "id": "cue-skv2-menu",
       "name": "Menu",
-      "description": "Blue single-LED chase around the ring, 8 steps over 2s (250 ms/step).",
+      "description": "One bright blue light steps round the ring over a dim blue stage.",
       "cueType": "Menu",
       "style": "primary",
       "kind": "lighting",
@@ -909,7 +909,7 @@
             "label": "Notes",
             "title": "Cue start",
             "style": "notes",
-            "note": "Sets all lights to a dim blue, the cue-called steps a bright blue above this. This is an intentional deviation from YALCY's menu handling which turns all other non-stepping lights off."
+            "note": "Sets every light to a dim blue. The rest of the ring stays dim blue while the chase runs."
           },
           {
             "id": "cue-skv2-menu-note-3",
@@ -917,7 +917,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Persistent blue CW chase: one bright LED steps the ring every 250 ms (wall-clock — 8 steps / 2 s, independent of BPM)."
+            "note": "One bright blue light steps clockwise round the ring four times a second."
           }
         ]
       },
@@ -1007,14 +1007,14 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         }
       ]
     },
     {
       "id": "cue-skv2-score",
       "name": "Score",
-      "description": "Large: red opposite-pair chase (1s) plus a yellow pair chase (2s). Small: blue reverse single chase (1s) plus the yellow pair chase.",
+      "description": "Yellow pairs chase round, with red pairs in big venues or a fast blue chase in small ones.",
       "cueType": "Score",
       "style": "primary",
       "kind": "lighting",
@@ -1099,7 +1099,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 4
+                "value": 21
               },
               "color": {
                 "source": "literal",
@@ -1211,7 +1211,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 3
+                "value": 11
               },
               "color": {
                 "source": "literal",
@@ -1264,7 +1264,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Branches on venue. Large: red opposite-pair chase (250 ms/step) + yellow pair chase (500 ms). Small: blue reverse single chase (125 ms) + the same yellow pairs."
+            "note": "Picks the look by venue size, with yellow pairs in both and red pairs or a fast blue chase on top. All three run on a timer."
           }
         ]
       },
@@ -1405,19 +1405,19 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         }
       ]
     },
     {
       "id": "cue-skv2-warm-automatic",
       "name": "Warm Automatic",
-      "description": "Red opposite-pair chase (4-beat cycle) plus a reverse yellow single chase (8-beat cycle) on beat.",
+      "description": "Red pairs chase clockwise and one yellow light chases the other way, a step per beat.",
       "cueType": "Warm_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -1481,7 +1481,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 4
+                "value": 13
               },
               "color": {
                 "source": "literal",
@@ -1590,7 +1590,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Two beat-synced chases: red opposite-pair CW (1 step/beat -> 4-beat cycle) and a reverse yellow single CCW (8-beat cycle)."
+            "note": "Two chases step on the beat. Red pairs go clockwise round the ring in 4 beats and one yellow light goes the other way in 8."
           }
         ]
       },
@@ -1691,19 +1691,19 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         }
       ]
     },
     {
       "id": "cue-skv2-warm-manual",
       "name": "Warm Manual",
-      "description": "Red opposite-pair chase (4-keyframe cycle) plus a reverse yellow single chase (8-keyframe cycle) on keyframe.",
+      "description": "Red pairs chase clockwise and one yellow light chases the other way, a step per keyframe.",
       "cueType": "Warm_Manual",
       "style": "primary",
       "kind": "lighting",
@@ -1767,7 +1767,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 4
+                "value": 13
               },
               "color": {
                 "source": "literal",
@@ -1876,7 +1876,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Same red/yellow chases as Warm Automatic, but each step advances on a KEYFRAME instead of the beat (waitUntil \"keyframe\")."
+            "note": "Same chases as Warm Automatic, but each step waits for a keyframe."
           }
         ]
       },
@@ -1977,19 +1977,19 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         }
       ]
     },
     {
       "id": "cue-skv2-cool-automatic",
       "name": "Cool Automatic",
-      "description": "Blue opposite-pair chase (4-beat cycle) plus a reverse green single chase (8-beat cycle) on beat.",
+      "description": "Blue pairs chase clockwise and one green light chases the other way, a step per beat.",
       "cueType": "Cool_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -2109,7 +2109,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 2
+                "value": 11
               },
               "color": {
                 "source": "literal",
@@ -2162,7 +2162,7 @@
             "label": "Notes",
             "title": "Cue start",
             "style": "notes",
-            "note": "Builds the ring + opposite-pairs."
+            "note": "Builds the ring of lights the chases step round."
           },
           {
             "id": "cue-skv2-cool-automatic-note-2",
@@ -2170,7 +2170,7 @@
             "label": "Important",
             "title": "Ring build",
             "style": "important",
-            "note": "Builds a virtual 8-step ring scaled to the rig: counts dividing 8 repeat (4 doubled, 8 one-to-one), multiples of 8 interleave (16 front/back), other counts resample to 8 steps . Every chase keeps its 8-step shape and timing on any sized rig."
+            "note": "Maps the lights onto an 8 step ring, so every chase keeps its shape and timing on any number of lights. With 4 lights each one takes two steps."
           },
           {
             "id": "cue-skv2-cool-automatic-note-3",
@@ -2178,7 +2178,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Two beat-synced chases: blue opposite-pair CW (4-beat cycle) and a reverse green single CCW (8-beat cycle)."
+            "note": "Two chases step on the beat. Blue pairs go clockwise round the ring in 4 beats and one green light goes the other way in 8."
           }
         ]
       },
@@ -2287,19 +2287,19 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         }
       ]
     },
     {
       "id": "cue-skv2-cool-manual",
       "name": "Cool Manual",
-      "description": "Blue opposite-pair chase (4-beat cycle) plus a reverse green single chase (8-beat cycle) on keyframe.",
+      "description": "Blue pairs chase clockwise and one green light chases the other way, a step per keyframe.",
       "cueType": "Cool_Manual",
       "style": "primary",
       "kind": "lighting",
@@ -2419,7 +2419,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 2
+                "value": 11
               },
               "color": {
                 "source": "literal",
@@ -2472,7 +2472,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Same blue/green chases as Cool Automatic, but each step advances on a KEYFRAME instead of the beat."
+            "note": "Same chases as Cool Automatic, but each step waits for a keyframe."
           }
         ]
       },
@@ -2573,19 +2573,19 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         }
       ]
     },
     {
       "id": "cue-sk-harmony",
       "name": "Harmony",
-      "description": "Large: yellow+red CW; Small: cyan CW",
+      "description": "Yellow and red chase clockwise on the beat, or cyan alone in a small venue.",
       "cueType": "Harmony",
       "style": "primary",
       "nodes": {
@@ -2628,14 +2628,14 @@
             "id": "sk-harmony-yellow-off",
             "type": "logic",
             "logicType": "math",
-            "operator": "divide",
+            "operator": "wrap",
             "left": {
-              "source": "variable",
-              "name": "numLights"
-            },
-            "right": {
               "source": "literal",
               "value": 3
+            },
+            "right": {
+              "source": "variable",
+              "name": "numLights"
             },
             "assignTo": "yellowOffset"
           },
@@ -2643,14 +2643,14 @@
             "id": "sk-harmony-red-off",
             "type": "logic",
             "logicType": "math",
-            "operator": "divide",
+            "operator": "wrap",
             "left": {
-              "source": "variable",
-              "name": "numLights"
-            },
-            "right": {
               "source": "literal",
               "value": 4
+            },
+            "right": {
+              "source": "variable",
+              "name": "numLights"
             },
             "assignTo": "redOffset"
           },
@@ -2860,12 +2860,13 @@
         },
         {
           "from": "sk-harmony-is-large",
-          "to": "sk-harmony-cyan",
-          "fromPort": "false"
+          "to": "sk-harmony-red",
+          "fromPort": "true"
         },
         {
-          "from": "sk-harmony-yellow",
-          "to": "sk-harmony-red"
+          "from": "sk-harmony-is-large",
+          "to": "sk-harmony-cyan",
+          "fromPort": "false"
         }
       ],
       "layout": {
@@ -2963,7 +2964,7 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         }
       ],
       "kind": "lighting"
@@ -2971,7 +2972,7 @@
     {
       "id": "cue-sk-searchlights",
       "name": "Searchlights",
-      "description": "CCW yellow; 8+ lights also CCW red offset 1",
+      "description": "A fast yellow chase runs counter-clockwise, with a red one beside it on 8 or more lights.",
       "cueType": "Searchlights",
       "style": "primary",
       "nodes": {
@@ -3158,7 +3159,7 @@
           "to": "sk-searchlights-all"
         },
         {
-          "from": "sk-searchlights-all",
+          "from": "event-sk-searchlights-called",
           "to": "sk-searchlights-beat-dur"
         },
         {
@@ -3166,7 +3167,7 @@
           "to": "sk-searchlights-step-dur"
         },
         {
-          "from": "event-sk-searchlights-called",
+          "from": "sk-searchlights-step-dur",
           "to": "sk-searchlights-has-red"
         },
         {
@@ -3188,46 +3189,46 @@
       "layout": {
         "nodePositions": {
           "event-sk-searchlights-start": {
-            "x": 261.80339159071445,
-            "y": 1.1990827694535255
-          },
-          "event-sk-searchlights-called": {
-            "x": 520.1201393995434,
-            "y": -6.86790894344449
+            "x": 21.803391590714455,
+            "y": 0.4496560385450721
           },
           "sk-searchlights-num": {
-            "x": 265.8935543183395,
-            "y": 87.62650177064768
+            "x": 7.4517490435391665,
+            "y": 82.25572162494063
           },
           "sk-searchlights-all": {
-            "x": 256.4145216449624,
-            "y": 203.6432303664177
+            "x": -8.260062530636787,
+            "y": 191.56157902395353
           },
-          "sk-searchlights-has-red": {
-            "x": 528.5939066428691,
-            "y": 117.99012338370085
+          "event-sk-searchlights-called": {
+            "x": 320.1201393995434,
+            "y": -2.575465853791684
           },
           "sk-searchlights-beat-dur": {
-            "x": 256.4145216449624,
-            "y": 320
+            "x": 292.23115411028266,
+            "y": 82.14237551763654
           },
           "sk-searchlights-step-dur": {
-            "x": 256.4145216449624,
-            "y": 436
+            "x": 312.9325370620936,
+            "y": 189.3923147879541
           },
-          "sk-searchlights-yellow": {
-            "x": 680.8908121039353,
-            "y": 323.5132102964461
+          "sk-searchlights-has-red": {
+            "x": 308.5939066428691,
+            "y": 289.3712962688878
           },
           "sk-searchlights-red": {
-            "x": 460.6854608207227,
-            "y": 327.4881406075813
+            "x": 169.1018821951002,
+            "y": 416.36265742080286
+          },
+          "sk-searchlights-yellow": {
+            "x": 430.6852059420198,
+            "y": 416.35551492869854
           }
         },
         "viewport": {
-          "x": 113.07094410940383,
-          "y": 183.80438818130648,
-          "zoom": 0.505576040425652
+          "x": 441.59057122073136,
+          "y": 44.82980316237081,
+          "zoom": 0.75
         }
       },
       "variables": [
@@ -3244,13 +3245,27 @@
           "scope": "cue",
           "initialValue": 0,
           "isParameter": false
+        },
+        {
+          "name": "beatDurationMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 500,
+          "isParameter": false
+        },
+        {
+          "name": "stepDurationMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 125,
+          "isParameter": false
         }
       ],
       "effects": [
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         }
       ],
       "kind": "lighting"
@@ -3258,7 +3273,7 @@
     {
       "id": "cue-skv2-sweep",
       "name": "Sweep",
-      "description": "Large: red opposite-pair chase on the beat. Small: a yellow pair chase with a blue chase (two trailing dark steps) and a reverse green chase (four leading dark steps).",
+      "description": "Red pairs chase on the beat in big venues. Small venues get fast yellow, blue and green chases.",
       "cueType": "Sweep",
       "style": "primary",
       "kind": "lighting",
@@ -3365,7 +3380,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 4
+                "value": 31
               },
               "color": {
                 "source": "literal",
@@ -3421,7 +3436,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 3
+                "value": 21
               },
               "color": {
                 "source": "literal",
@@ -3531,7 +3546,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 2
+                "value": 11
               },
               "color": {
                 "source": "literal",
@@ -3583,7 +3598,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Branches on venue. Large: red opposite-pair CW chase on the beat. Small: a yellow pair chase, a blue CW chase (2 trailing dark steps) and a reverse green chase (4 leading dark steps), all on the quarter-beat."
+            "note": "Red pairs chase on the beat in a big venue. A small venue runs yellow pairs, a blue chase and a reverse green chase at four steps a beat."
           }
         ]
       },
@@ -3758,19 +3773,19 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         }
       ]
     },
     {
       "id": "cue-skv2-bre",
       "name": "Big Rock Ending",
-      "description": "Frantic full-rig colour cycle (red, green, yellow, blue) an eighth of a beat per step.",
+      "description": "The whole stage cycles red, green, yellow and blue, eight steps to the beat.",
       "cueType": "BigRockEnding",
       "style": "primary",
       "kind": "lighting",
@@ -3804,7 +3819,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -3871,7 +3886,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -3938,7 +3953,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -4005,7 +4020,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -4086,7 +4101,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Full-rig colour cycle red -> green -> yellow -> blue, one step per eighth-beat (BPM-derived). Set on layer 0."
+            "note": "The whole stage cycles red, green, yellow and blue at eight steps a beat, following the live tempo."
           },
           {
             "id": "cue-skv2-bre-note-2",
@@ -4094,7 +4109,7 @@
             "label": "Important",
             "title": "Live BPM",
             "style": "important",
-            "note": "Each cue-called reads beat-duration-ms and divides it (a quarter-beat) into the per-step delay, so the sub-beat chases re-time to the current tempo within one cycle."
+            "note": "Each pass reads the current beat length, so the cycle keeps up when the tempo changes."
           }
         ]
       },
@@ -4189,7 +4204,7 @@
     {
       "id": "cue-skv2-default",
       "name": "Default",
-      "description": "Toggles a full blue wash and a full red wash on each keyframe. In small venues a yellow wash is added that blinks off for 200 ms on the red drum.",
+      "description": "Blue and red swap each keyframe, or solid yellow in small venues. Each red drum blinks the lights off.",
       "cueType": "Default",
       "style": "primary",
       "kind": "lighting",
@@ -4500,15 +4515,15 @@
             "label": "Notes",
             "title": "Cue start",
             "style": "notes",
-            "note": "Loads the all-lights array (used by the small-venue yellow wash)."
+            "note": "Looks up every light for the yellow wash and the red drum blink."
           },
           {
             "id": "cue-skv2-default-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Cue called -> toggle",
+            "title": "Blue and red swap",
             "style": "notes",
-            "note": "Holds a full BLUE wash, then a full RED wash on layer 1, swapping on each keyframe. Cue-called re-raises the finished chain so it loops."
+            "note": "Holds blue, then red, on every light, swapping on each keyframe. The chain starts again when it ends, so the swap keeps going."
           },
           {
             "id": "cue-skv2-default-note-3",
@@ -4516,7 +4531,7 @@
             "label": "Important",
             "title": "Keyframe toggle",
             "style": "important",
-            "note": "Each colour is a BLOCKING set-color that waits on the keyframe event (so it advances on First/Next/Previous, not only Next). The chain loops via cue-called - that is what makes blue<->red alternate."
+            "note": "Each colour holds until any keyframe arrives, so First, Next and Previous all move it on. The loop back to the start keeps blue and red swapping."
           },
           {
             "id": "cue-skv2-default-note-4",
@@ -4524,15 +4539,15 @@
             "label": "Notes",
             "title": "Small venue",
             "style": "notes",
-            "note": "venue != Large raises a persistent YELLOW wash on layer 3 with REPLACE blend, so it reads solid yellow rather than blending to white over the blue/red."
+            "note": "In a small venue a yellow wash sits over the blue and red, so the stage reads solid yellow."
           },
           {
             "id": "cue-skv2-default-note-5",
             "type": "notes",
             "label": "Important",
-            "title": "Red-drum blink",
+            "title": "Red drum blink",
             "style": "important",
-            "note": "On every red drum the yellow wash blinks off for 200 ms. The raiser is interruptible, so rapid red drums each restart the blink instead of being dropping it."
+            "note": "Every red drum blinks all the lights off for a moment. A new red drum restarts the blink, so fast hits each get one."
           }
         ]
       },
@@ -4664,7 +4679,7 @@
     {
       "id": "cue-skv2-stomp",
       "name": "Stomp",
-      "description": "Five groups toggle on and off with each keyframe: front q1 yellow, front q4 red, back q1 red, back q4 yellow, inner green. Records its on/off state in shared group state for Silhouettes Spotlight.",
+      "description": "Green across the stage with yellow and red at the ends, switching on and off each keyframe.",
       "cueType": "Stomp",
       "style": "primary",
       "kind": "lighting",
@@ -4674,6 +4689,11 @@
             "id": "cue-skv2-stomp-called",
             "type": "event",
             "eventType": "cue-called"
+          },
+          {
+            "id": "cue-skv2-stomp-start",
+            "type": "event",
+            "eventType": "cue-started"
           }
         ],
         "actions": [
@@ -5013,6 +5033,73 @@
             }
           },
           {
+            "id": "cue-skv2-stomp-fill",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "green"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 0
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "keyframe"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 0
+            }
+          },
+          {
             "id": "cue-skv2-stomp-off",
             "type": "action",
             "effectType": "set-color",
@@ -5104,6 +5191,41 @@
               "source": "literal",
               "value": 0
             }
+          },
+          {
+            "id": "cue-skv2-stomp-start-dark",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "stompState"
+            },
+            "right": {
+              "source": "literal",
+              "value": 0
+            }
+          },
+          {
+            "id": "cue-skv2-stomp-start-count",
+            "type": "logic",
+            "logicType": "cue-data",
+            "dataProperty": "execution-count",
+            "assignTo": "executionCount"
+          },
+          {
+            "id": "cue-skv2-stomp-start-repick",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": ">",
+            "left": {
+              "source": "variable",
+              "name": "executionCount"
+            },
+            "right": {
+              "source": "literal",
+              "value": 1
+            }
           }
         ],
         "eventRaisers": [],
@@ -5114,17 +5236,17 @@
             "id": "cue-skv2-stomp-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Cue called -> toggle",
+            "title": "On and off",
             "style": "notes",
-            "note": "Publishes stompState=1, lights five groups together, then publishes stompState=0 and clears to black — one keyframe per state, looped via cue-called."
+            "note": "Lights the stage for one keyframe, then holds it dark for the next. Each step records whether the stage is lit."
           },
           {
             "id": "cue-skv2-stomp-note-2",
             "type": "notes",
             "label": "Important",
-            "title": "5-group parallel hold",
+            "title": "Layered parallel hold",
             "style": "important",
-            "note": "The five groups (front q1 yellow / q4 red, back q1 red / q4 yellow, inner green) are BLOCKING set-colors raised in PARALLEL from one node, so they all hold together until the next keyframe. A non-blocking set-color above layer 0 would be cleared before it showed."
+            "note": "Six colour steps hold together until the next keyframe, or they would clear before they show. Green underneath fills every light outside the end quarters."
           },
           {
             "id": "cue-skv2-stomp-note-3",
@@ -5132,7 +5254,15 @@
             "label": "Important",
             "title": "Shared state handoff",
             "style": "important",
-            "note": "stompState (cue-group scope) records the on/off look so Silhouettes Spotlight can reproduce it after Stomp."
+            "note": "The on or off state is shared with other cue groups. Silhouettes Spotlight reads it after Stomp, and a Stomp that takes over starts from it."
+          },
+          {
+            "id": "cue-skv2-stomp-note-4",
+            "type": "notes",
+            "label": "Notes",
+            "title": "Taking over",
+            "style": "notes",
+            "note": "When YARG was already sending Stomp, this one takes over and starts lit or dark, where the last Stomp left off."
           }
         ]
       },
@@ -5162,12 +5292,34 @@
           "to": "cue-skv2-stomp-inner"
         },
         {
-          "from": "cue-skv2-stomp-inner",
+          "from": "cue-skv2-stomp-seton",
+          "to": "cue-skv2-stomp-fill"
+        },
+        {
+          "from": "cue-skv2-stomp-fill",
           "to": "cue-skv2-stomp-setoff"
         },
         {
           "from": "cue-skv2-stomp-setoff",
           "to": "cue-skv2-stomp-off"
+        },
+        {
+          "from": "cue-skv2-stomp-start",
+          "to": "cue-skv2-stomp-start-count"
+        },
+        {
+          "from": "cue-skv2-stomp-start-count",
+          "to": "cue-skv2-stomp-start-repick"
+        },
+        {
+          "from": "cue-skv2-stomp-start-repick",
+          "to": "cue-skv2-stomp-start-dark",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-skv2-stomp-start-dark",
+          "to": "cue-skv2-stomp-setoff",
+          "fromPort": "true"
         }
       ],
       "layout": {
@@ -5219,6 +5371,30 @@
           "cue-skv2-stomp-note-3": {
             "x": 831.2819562255406,
             "y": 147.98564709974698
+          },
+          "cue-skv2-stomp-start": {
+            "x": 20,
+            "y": 4
+          },
+          "cue-skv2-stomp-start-dark": {
+            "x": 20,
+            "y": 860
+          },
+          "cue-skv2-stomp-start-count": {
+            "x": 20,
+            "y": 300
+          },
+          "cue-skv2-stomp-start-repick": {
+            "x": 20,
+            "y": 580
+          },
+          "cue-skv2-stomp-note-4": {
+            "x": -360,
+            "y": 560
+          },
+          "cue-skv2-stomp-fill": {
+            "x": 720,
+            "y": 760
           }
         },
         "viewport": {
@@ -5229,9 +5405,16 @@
       },
       "variables": [
         {
+          "name": "executionCount",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
           "name": "stompState",
           "type": "number",
-          "scope": "cue-group",
+          "scope": "cross-group",
           "initialValue": 1,
           "isParameter": false
         }
@@ -5240,7 +5423,7 @@
     {
       "id": "cue-skv2-dischord",
       "name": "Dischord",
-      "description": "Yellow chase on the beat, a faster reverse green chase, an alternating blue pattern, and a red full flash on the red drum.",
+      "description": "Yellow and green chase opposite ways over swapping blue. Red flashes on the red drum.",
       "cueType": "Dischord",
       "style": "primary",
       "kind": "lighting",
@@ -5323,7 +5506,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 3
+                "value": 21
               },
               "color": {
                 "source": "literal",
@@ -5379,7 +5562,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 2
+                "value": 11
               },
               "color": {
                 "source": "literal",
@@ -5526,7 +5709,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Three overlaid looks: a yellow CW chase on the beat, a faster reverse green CCW chase (quarter-beat), and an alternating blue pattern."
+            "note": "Three looks stack up. Yellow chases clockwise on the beat, green goes the other way four times as fast, and blue swaps between two sets of lights."
           },
           {
             "id": "cue-skv2-dischord-note-5",
@@ -5534,15 +5717,15 @@
             "label": "Important",
             "title": "Blue swaps on keyframe",
             "style": "important",
-            "note": "Blue uses the KEYFRAME variant of the alternating-pattern effect, so its two light sets swap on EVERY keyframe — not gated by the beat as the plain alternating pattern is."
+            "note": "Blue uses the keyframe version of Alternating Pattern, so its two sets of lights swap on every keyframe."
           },
           {
             "id": "cue-skv2-dischord-note-6",
             "type": "notes",
             "label": "Important",
-            "title": "Red-drum flash",
+            "title": "Red drum flash",
             "style": "important",
-            "note": "A full-rig red flash fires on each red drum (~120 ms). "
+            "note": "Each red drum flashes the lights red for a moment."
           }
         ]
       },
@@ -5686,12 +5869,12 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         },
         {
           "effectId": "effect-alternating-keyframe",
@@ -5708,7 +5891,7 @@
     {
       "id": "cue-skv2-frenzy",
       "name": "Frenzy",
-      "description": "Large: full-rig cycle red / off / blue / yellow a quarter beat per step. Small: a busier red / green / blue cycle.",
+      "description": "The whole stage cycles red, dark, blue and yellow, or red, green and blue in small venues.",
       "cueType": "Frenzy",
       "style": "primary",
       "kind": "lighting",
@@ -5742,7 +5925,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -5809,7 +5992,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -5876,7 +6059,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -5943,7 +6126,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -6010,7 +6193,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -6077,7 +6260,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -6144,7 +6327,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -6211,7 +6394,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -6313,7 +6496,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Branches on venue; full-rig colour cycle, one step per quarter-beat. Large: red -> off -> blue -> yellow. Small: red -> green -> blue -> red."
+            "note": "Picks the colours by venue size and steps the whole stage four times a beat. A big venue gets red, dark, blue and yellow, a small one red, green and blue."
           }
         ]
       },
@@ -6462,7 +6645,7 @@
     {
       "id": "cue-skv2-silspot",
       "name": "Silhouettes Spotlight",
-      "description": "Reacts to the previous cue: after Dischord, green wash with blue on odd lights that drops on a vocal note-off; after Intro, a blue flash on the red drum; after Stomp, reproduces Stomp's last look; otherwise dark.",
+      "description": "Lights up after Dischord, Intro or a lit Stomp, and stays dark after anything else.",
       "cueType": "Silhouettes_Spotlight",
       "style": "primary",
       "kind": "lighting",
@@ -6882,9 +7065,9 @@
             "id": "cue-skv2-silspot-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Cue called -> branch on previous cue",
+            "title": "Follow the previous cue",
             "style": "notes",
-            "note": "Reads the previous cue and reproduces a matching look so the Stage Kit is not left dark during the transition."
+            "note": "Reads the previous cue and lights a matching look after Dischord, Intro or a lit Stomp. After any other cue the stage stays dark."
           },
           {
             "id": "cue-skv2-silspot-note-3",
@@ -6892,15 +7075,15 @@
             "label": "Important",
             "title": "Previous-cue branch",
             "style": "important",
-            "note": "Branches on prevCue: after Dischord -> blue on the odd LEDs over a green wash. After Intro -> blue flash on the red drum. After Stomp -> reproduce Stomp's last look from the shared stompState. Else all off."
+            "note": "After Dischord it shows blue on the odd LEDs over green, and after Intro a blue flash on each red drum. After a lit Stomp it shows a white wash."
           },
           {
             "id": "cue-skv2-silspot-note-4",
             "type": "notes",
             "label": "Important",
-            "title": "Vocal-gated blue",
+            "title": "Blue follows the singer",
             "style": "important",
-            "note": "The Dischord branch toggles the odd-LED blue on each vocal note-off (held blue -> held black, looped via cue-called)."
+            "note": "After Dischord the blue on the odd LEDs switches on and off each time the singer ends a note."
           }
         ]
       },
@@ -7065,7 +7248,7 @@
         {
           "name": "stompState",
           "type": "number",
-          "scope": "cue-group",
+          "scope": "cross-group",
           "initialValue": 1,
           "isParameter": false
         }
@@ -7081,7 +7264,7 @@
     {
       "id": "cue-skv2-strobe-slow",
       "name": "Strobe Slow",
-      "description": "White strobe at a sixteenth-note rate.",
+      "description": "White strobe, one flash every 8th note.",
       "cueType": "Strobe_Slow",
       "style": "secondary",
       "kind": "lighting",
@@ -7098,7 +7281,142 @@
             "eventType": "cue-called"
           }
         ],
-        "actions": [],
+        "actions": [
+          {
+            "id": "cue-skv2-strobe-slow-lit",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "strobeLights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "max"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 0
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "litMs"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 254
+            }
+          },
+          {
+            "id": "cue-skv2-strobe-slow-dark",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "strobeLights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "max"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 0
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "halfMs"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 254
+            }
+          }
+        ],
         "logic": [
           {
             "id": "cue-skv2-strobe-slow-lights",
@@ -7106,6 +7424,13 @@
             "logicType": "config-data",
             "dataProperty": "strobe-lights-array",
             "assignTo": "strobeLights"
+          },
+          {
+            "id": "cue-skv2-strobe-slow-floor",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "shortest-strobe-half-ms",
+            "assignTo": "floorMs"
           },
           {
             "id": "cue-skv2-strobe-slow-bd",
@@ -7130,7 +7455,7 @@
             "assignTo": "beat4"
           },
           {
-            "id": "cue-skv2-strobe-slow-int",
+            "id": "cue-skv2-strobe-slow-note",
             "type": "logic",
             "logicType": "math",
             "operator": "divide",
@@ -7142,83 +7467,67 @@
               "source": "literal",
               "value": 16
             },
-            "assignTo": "intervalMs"
+            "assignTo": "noteMs"
           },
           {
-            "id": "cue-skv2-strobe-slow-gap",
+            "id": "cue-skv2-strobe-slow-half",
             "type": "logic",
-            "logicType": "math",
-            "operator": "subtract",
-            "left": {
+            "logicType": "clamp",
+            "value": {
               "source": "variable",
-              "name": "intervalMs"
+              "name": "noteMs"
             },
-            "right": {
+            "min": {
+              "source": "variable",
+              "name": "floorMs"
+            },
+            "max": {
               "source": "literal",
-              "value": 40
+              "value": 1000
             },
-            "assignTo": "gapMs"
+            "assignTo": "halfMs"
+          },
+          {
+            "id": "cue-skv2-strobe-slow-first",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "first-flash-ms",
+            "assignTo": "firstMs"
+          },
+          {
+            "id": "cue-skv2-strobe-slow-lit-ms",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "variable",
+              "name": "halfMs"
+            },
+            "min": {
+              "source": "variable",
+              "name": "firstMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "litMs"
+          },
+          {
+            "id": "cue-skv2-strobe-slow-first-done",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "firstMs",
+            "valueType": "number",
+            "value": {
+              "source": "literal",
+              "value": 0
+            }
           }
         ],
         "eventRaisers": [],
         "eventListeners": [],
-        "effectRaisers": [
-          {
-            "id": "cue-skv2-strobe-slow-flash",
-            "type": "effect-raiser",
-            "effectId": "effect-flash-color",
-            "parameterValues": {
-              "lights": {
-                "source": "variable",
-                "name": "strobeLights"
-              },
-              "layer": {
-                "source": "literal",
-                "value": 255
-              },
-              "color": {
-                "source": "literal",
-                "value": "white"
-              },
-              "brightness": {
-                "source": "literal",
-                "value": "max"
-              },
-              "blendMode": {
-                "source": "literal",
-                "value": "replace"
-              },
-              "startCondition": {
-                "source": "literal",
-                "value": "none"
-              },
-              "startDelay": {
-                "source": "literal",
-                "value": 0
-              },
-              "holdTime": {
-                "source": "literal",
-                "value": 40
-              },
-              "durationIn": {
-                "source": "literal",
-                "value": 0
-              },
-              "durationOut": {
-                "source": "literal",
-                "value": 0
-              },
-              "endWaitCondition": {
-                "source": "literal",
-                "value": "delay"
-              },
-              "endWait": {
-                "source": "variable",
-                "name": "gapMs"
-              }
-            }
-          }
-        ],
+        "effectRaisers": [],
         "notes": []
       },
       "connections": [
@@ -7228,6 +7537,14 @@
         },
         {
           "from": "cue-skv2-strobe-slow-lights",
+          "to": "cue-skv2-strobe-slow-first"
+        },
+        {
+          "from": "cue-skv2-strobe-slow-called",
+          "to": "cue-skv2-strobe-slow-floor"
+        },
+        {
+          "from": "cue-skv2-strobe-slow-floor",
           "to": "cue-skv2-strobe-slow-bd"
         },
         {
@@ -7236,15 +7553,27 @@
         },
         {
           "from": "cue-skv2-strobe-slow-x4",
-          "to": "cue-skv2-strobe-slow-int"
+          "to": "cue-skv2-strobe-slow-note"
         },
         {
-          "from": "cue-skv2-strobe-slow-int",
-          "to": "cue-skv2-strobe-slow-gap"
+          "from": "cue-skv2-strobe-slow-note",
+          "to": "cue-skv2-strobe-slow-half"
         },
         {
-          "from": "cue-skv2-strobe-slow-called",
-          "to": "cue-skv2-strobe-slow-flash"
+          "from": "cue-skv2-strobe-slow-half",
+          "to": "cue-skv2-strobe-slow-lit-ms"
+        },
+        {
+          "from": "cue-skv2-strobe-slow-lit-ms",
+          "to": "cue-skv2-strobe-slow-lit"
+        },
+        {
+          "from": "cue-skv2-strobe-slow-lit",
+          "to": "cue-skv2-strobe-slow-first-done"
+        },
+        {
+          "from": "cue-skv2-strobe-slow-first-done",
+          "to": "cue-skv2-strobe-slow-dark"
         }
       ],
       "layout": {
@@ -7257,29 +7586,49 @@
             "x": 280,
             "y": 0
           },
+          "cue-skv2-strobe-slow-lit": {
+            "x": 280,
+            "y": 1050
+          },
+          "cue-skv2-strobe-slow-dark": {
+            "x": 280,
+            "y": 1350
+          },
           "cue-skv2-strobe-slow-lights": {
             "x": 0,
             "y": 150
           },
+          "cue-skv2-strobe-slow-floor": {
+            "x": 280,
+            "y": 150
+          },
           "cue-skv2-strobe-slow-bd": {
-            "x": 0,
+            "x": 280,
             "y": 300
           },
           "cue-skv2-strobe-slow-x4": {
-            "x": 0,
+            "x": 280,
             "y": 450
           },
-          "cue-skv2-strobe-slow-int": {
-            "x": 0,
+          "cue-skv2-strobe-slow-note": {
+            "x": 280,
             "y": 600
           },
-          "cue-skv2-strobe-slow-gap": {
-            "x": 0,
+          "cue-skv2-strobe-slow-half": {
+            "x": 280,
             "y": 750
           },
-          "cue-skv2-strobe-slow-flash": {
+          "cue-skv2-strobe-slow-first": {
+            "x": 0,
+            "y": 300
+          },
+          "cue-skv2-strobe-slow-lit-ms": {
             "x": 280,
-            "y": 150
+            "y": 900
+          },
+          "cue-skv2-strobe-slow-first-done": {
+            "x": 280,
+            "y": 1200
           }
         },
         "viewport": {
@@ -7297,6 +7646,13 @@
           "isParameter": false
         },
         {
+          "name": "floorMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 20,
+          "isParameter": false
+        },
+        {
           "name": "beatMs",
           "type": "number",
           "scope": "cue",
@@ -7311,32 +7667,39 @@
           "isParameter": false
         },
         {
-          "name": "intervalMs",
+          "name": "noteMs",
           "type": "number",
           "scope": "cue",
           "initialValue": 125,
           "isParameter": false
         },
         {
-          "name": "gapMs",
+          "name": "halfMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 85,
+          "initialValue": 125,
           "isParameter": false
-        }
-      ],
-      "effects": [
+        },
         {
-          "effectId": "effect-flash-color",
-          "effectFileId": "yarg-core-effects",
-          "name": "Flash Colour"
+          "name": "firstMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "litMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 125,
+          "isParameter": false
         }
       ]
     },
     {
       "id": "cue-skv2-strobe-medium",
       "name": "Strobe Medium",
-      "description": "White strobe at a 24th-note rate.",
+      "description": "White strobe, one flash every 12th note.",
       "cueType": "Strobe_Medium",
       "style": "secondary",
       "kind": "lighting",
@@ -7353,7 +7716,142 @@
             "eventType": "cue-called"
           }
         ],
-        "actions": [],
+        "actions": [
+          {
+            "id": "cue-skv2-strobe-medium-lit",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "strobeLights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "max"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 0
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "litMs"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 254
+            }
+          },
+          {
+            "id": "cue-skv2-strobe-medium-dark",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "strobeLights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "max"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 0
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "halfMs"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 254
+            }
+          }
+        ],
         "logic": [
           {
             "id": "cue-skv2-strobe-medium-lights",
@@ -7361,6 +7859,13 @@
             "logicType": "config-data",
             "dataProperty": "strobe-lights-array",
             "assignTo": "strobeLights"
+          },
+          {
+            "id": "cue-skv2-strobe-medium-floor",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "shortest-strobe-half-ms",
+            "assignTo": "floorMs"
           },
           {
             "id": "cue-skv2-strobe-medium-bd",
@@ -7385,7 +7890,7 @@
             "assignTo": "beat4"
           },
           {
-            "id": "cue-skv2-strobe-medium-int",
+            "id": "cue-skv2-strobe-medium-note",
             "type": "logic",
             "logicType": "math",
             "operator": "divide",
@@ -7397,83 +7902,67 @@
               "source": "literal",
               "value": 24
             },
-            "assignTo": "intervalMs"
+            "assignTo": "noteMs"
           },
           {
-            "id": "cue-skv2-strobe-medium-gap",
+            "id": "cue-skv2-strobe-medium-half",
             "type": "logic",
-            "logicType": "math",
-            "operator": "subtract",
-            "left": {
+            "logicType": "clamp",
+            "value": {
               "source": "variable",
-              "name": "intervalMs"
+              "name": "noteMs"
             },
-            "right": {
+            "min": {
+              "source": "variable",
+              "name": "floorMs"
+            },
+            "max": {
               "source": "literal",
-              "value": 40
+              "value": 1000
             },
-            "assignTo": "gapMs"
+            "assignTo": "halfMs"
+          },
+          {
+            "id": "cue-skv2-strobe-medium-first",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "first-flash-ms",
+            "assignTo": "firstMs"
+          },
+          {
+            "id": "cue-skv2-strobe-medium-lit-ms",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "variable",
+              "name": "halfMs"
+            },
+            "min": {
+              "source": "variable",
+              "name": "firstMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "litMs"
+          },
+          {
+            "id": "cue-skv2-strobe-medium-first-done",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "firstMs",
+            "valueType": "number",
+            "value": {
+              "source": "literal",
+              "value": 0
+            }
           }
         ],
         "eventRaisers": [],
         "eventListeners": [],
-        "effectRaisers": [
-          {
-            "id": "cue-skv2-strobe-medium-flash",
-            "type": "effect-raiser",
-            "effectId": "effect-flash-color",
-            "parameterValues": {
-              "lights": {
-                "source": "variable",
-                "name": "strobeLights"
-              },
-              "layer": {
-                "source": "literal",
-                "value": 255
-              },
-              "color": {
-                "source": "literal",
-                "value": "white"
-              },
-              "brightness": {
-                "source": "literal",
-                "value": "max"
-              },
-              "blendMode": {
-                "source": "literal",
-                "value": "replace"
-              },
-              "startCondition": {
-                "source": "literal",
-                "value": "none"
-              },
-              "startDelay": {
-                "source": "literal",
-                "value": 0
-              },
-              "holdTime": {
-                "source": "literal",
-                "value": 40
-              },
-              "durationIn": {
-                "source": "literal",
-                "value": 0
-              },
-              "durationOut": {
-                "source": "literal",
-                "value": 0
-              },
-              "endWaitCondition": {
-                "source": "literal",
-                "value": "delay"
-              },
-              "endWait": {
-                "source": "variable",
-                "name": "gapMs"
-              }
-            }
-          }
-        ],
+        "effectRaisers": [],
         "notes": []
       },
       "connections": [
@@ -7483,6 +7972,14 @@
         },
         {
           "from": "cue-skv2-strobe-medium-lights",
+          "to": "cue-skv2-strobe-medium-first"
+        },
+        {
+          "from": "cue-skv2-strobe-medium-called",
+          "to": "cue-skv2-strobe-medium-floor"
+        },
+        {
+          "from": "cue-skv2-strobe-medium-floor",
           "to": "cue-skv2-strobe-medium-bd"
         },
         {
@@ -7491,15 +7988,27 @@
         },
         {
           "from": "cue-skv2-strobe-medium-x4",
-          "to": "cue-skv2-strobe-medium-int"
+          "to": "cue-skv2-strobe-medium-note"
         },
         {
-          "from": "cue-skv2-strobe-medium-int",
-          "to": "cue-skv2-strobe-medium-gap"
+          "from": "cue-skv2-strobe-medium-note",
+          "to": "cue-skv2-strobe-medium-half"
         },
         {
-          "from": "cue-skv2-strobe-medium-called",
-          "to": "cue-skv2-strobe-medium-flash"
+          "from": "cue-skv2-strobe-medium-half",
+          "to": "cue-skv2-strobe-medium-lit-ms"
+        },
+        {
+          "from": "cue-skv2-strobe-medium-lit-ms",
+          "to": "cue-skv2-strobe-medium-lit"
+        },
+        {
+          "from": "cue-skv2-strobe-medium-lit",
+          "to": "cue-skv2-strobe-medium-first-done"
+        },
+        {
+          "from": "cue-skv2-strobe-medium-first-done",
+          "to": "cue-skv2-strobe-medium-dark"
         }
       ],
       "layout": {
@@ -7512,29 +8021,49 @@
             "x": 280,
             "y": 0
           },
+          "cue-skv2-strobe-medium-lit": {
+            "x": 280,
+            "y": 1050
+          },
+          "cue-skv2-strobe-medium-dark": {
+            "x": 280,
+            "y": 1350
+          },
           "cue-skv2-strobe-medium-lights": {
             "x": 0,
             "y": 150
           },
+          "cue-skv2-strobe-medium-floor": {
+            "x": 280,
+            "y": 150
+          },
           "cue-skv2-strobe-medium-bd": {
-            "x": 0,
+            "x": 280,
             "y": 300
           },
           "cue-skv2-strobe-medium-x4": {
-            "x": 0,
+            "x": 280,
             "y": 450
           },
-          "cue-skv2-strobe-medium-int": {
-            "x": 0,
+          "cue-skv2-strobe-medium-note": {
+            "x": 280,
             "y": 600
           },
-          "cue-skv2-strobe-medium-gap": {
-            "x": 0,
+          "cue-skv2-strobe-medium-half": {
+            "x": 280,
             "y": 750
           },
-          "cue-skv2-strobe-medium-flash": {
+          "cue-skv2-strobe-medium-first": {
+            "x": 0,
+            "y": 300
+          },
+          "cue-skv2-strobe-medium-lit-ms": {
             "x": 280,
-            "y": 150
+            "y": 900
+          },
+          "cue-skv2-strobe-medium-first-done": {
+            "x": 280,
+            "y": 1200
           }
         },
         "viewport": {
@@ -7552,6 +8081,13 @@
           "isParameter": false
         },
         {
+          "name": "floorMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 20,
+          "isParameter": false
+        },
+        {
           "name": "beatMs",
           "type": "number",
           "scope": "cue",
@@ -7566,32 +8102,39 @@
           "isParameter": false
         },
         {
-          "name": "intervalMs",
+          "name": "noteMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 125,
+          "initialValue": 83.33,
           "isParameter": false
         },
         {
-          "name": "gapMs",
+          "name": "halfMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 85,
+          "initialValue": 83.33,
           "isParameter": false
-        }
-      ],
-      "effects": [
+        },
         {
-          "effectId": "effect-flash-color",
-          "effectFileId": "yarg-core-effects",
-          "name": "Flash Colour"
+          "name": "firstMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "litMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 83.33,
+          "isParameter": false
         }
       ]
     },
     {
       "id": "cue-skv2-strobe-fast",
       "name": "Strobe Fast",
-      "description": "White strobe at a 32nd-note rate.",
+      "description": "White strobe, one flash every 16th note.",
       "cueType": "Strobe_Fast",
       "style": "secondary",
       "kind": "lighting",
@@ -7608,7 +8151,142 @@
             "eventType": "cue-called"
           }
         ],
-        "actions": [],
+        "actions": [
+          {
+            "id": "cue-skv2-strobe-fast-lit",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "strobeLights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "max"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 0
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "litMs"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 254
+            }
+          },
+          {
+            "id": "cue-skv2-strobe-fast-dark",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "strobeLights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "max"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 0
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "halfMs"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 254
+            }
+          }
+        ],
         "logic": [
           {
             "id": "cue-skv2-strobe-fast-lights",
@@ -7616,6 +8294,13 @@
             "logicType": "config-data",
             "dataProperty": "strobe-lights-array",
             "assignTo": "strobeLights"
+          },
+          {
+            "id": "cue-skv2-strobe-fast-floor",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "shortest-strobe-half-ms",
+            "assignTo": "floorMs"
           },
           {
             "id": "cue-skv2-strobe-fast-bd",
@@ -7640,7 +8325,7 @@
             "assignTo": "beat4"
           },
           {
-            "id": "cue-skv2-strobe-fast-int",
+            "id": "cue-skv2-strobe-fast-note",
             "type": "logic",
             "logicType": "math",
             "operator": "divide",
@@ -7652,83 +8337,67 @@
               "source": "literal",
               "value": 32
             },
-            "assignTo": "intervalMs"
+            "assignTo": "noteMs"
           },
           {
-            "id": "cue-skv2-strobe-fast-gap",
+            "id": "cue-skv2-strobe-fast-half",
             "type": "logic",
-            "logicType": "math",
-            "operator": "subtract",
-            "left": {
+            "logicType": "clamp",
+            "value": {
               "source": "variable",
-              "name": "intervalMs"
+              "name": "noteMs"
             },
-            "right": {
+            "min": {
+              "source": "variable",
+              "name": "floorMs"
+            },
+            "max": {
               "source": "literal",
-              "value": 40
+              "value": 1000
             },
-            "assignTo": "gapMs"
+            "assignTo": "halfMs"
+          },
+          {
+            "id": "cue-skv2-strobe-fast-first",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "first-flash-ms",
+            "assignTo": "firstMs"
+          },
+          {
+            "id": "cue-skv2-strobe-fast-lit-ms",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "variable",
+              "name": "halfMs"
+            },
+            "min": {
+              "source": "variable",
+              "name": "firstMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "litMs"
+          },
+          {
+            "id": "cue-skv2-strobe-fast-first-done",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "firstMs",
+            "valueType": "number",
+            "value": {
+              "source": "literal",
+              "value": 0
+            }
           }
         ],
         "eventRaisers": [],
         "eventListeners": [],
-        "effectRaisers": [
-          {
-            "id": "cue-skv2-strobe-fast-flash",
-            "type": "effect-raiser",
-            "effectId": "effect-flash-color",
-            "parameterValues": {
-              "lights": {
-                "source": "variable",
-                "name": "strobeLights"
-              },
-              "layer": {
-                "source": "literal",
-                "value": 255
-              },
-              "color": {
-                "source": "literal",
-                "value": "white"
-              },
-              "brightness": {
-                "source": "literal",
-                "value": "max"
-              },
-              "blendMode": {
-                "source": "literal",
-                "value": "replace"
-              },
-              "startCondition": {
-                "source": "literal",
-                "value": "none"
-              },
-              "startDelay": {
-                "source": "literal",
-                "value": 0
-              },
-              "holdTime": {
-                "source": "literal",
-                "value": 40
-              },
-              "durationIn": {
-                "source": "literal",
-                "value": 0
-              },
-              "durationOut": {
-                "source": "literal",
-                "value": 0
-              },
-              "endWaitCondition": {
-                "source": "literal",
-                "value": "delay"
-              },
-              "endWait": {
-                "source": "variable",
-                "name": "gapMs"
-              }
-            }
-          }
-        ],
+        "effectRaisers": [],
         "notes": []
       },
       "connections": [
@@ -7738,6 +8407,14 @@
         },
         {
           "from": "cue-skv2-strobe-fast-lights",
+          "to": "cue-skv2-strobe-fast-first"
+        },
+        {
+          "from": "cue-skv2-strobe-fast-called",
+          "to": "cue-skv2-strobe-fast-floor"
+        },
+        {
+          "from": "cue-skv2-strobe-fast-floor",
           "to": "cue-skv2-strobe-fast-bd"
         },
         {
@@ -7746,15 +8423,27 @@
         },
         {
           "from": "cue-skv2-strobe-fast-x4",
-          "to": "cue-skv2-strobe-fast-int"
+          "to": "cue-skv2-strobe-fast-note"
         },
         {
-          "from": "cue-skv2-strobe-fast-int",
-          "to": "cue-skv2-strobe-fast-gap"
+          "from": "cue-skv2-strobe-fast-note",
+          "to": "cue-skv2-strobe-fast-half"
         },
         {
-          "from": "cue-skv2-strobe-fast-called",
-          "to": "cue-skv2-strobe-fast-flash"
+          "from": "cue-skv2-strobe-fast-half",
+          "to": "cue-skv2-strobe-fast-lit-ms"
+        },
+        {
+          "from": "cue-skv2-strobe-fast-lit-ms",
+          "to": "cue-skv2-strobe-fast-lit"
+        },
+        {
+          "from": "cue-skv2-strobe-fast-lit",
+          "to": "cue-skv2-strobe-fast-first-done"
+        },
+        {
+          "from": "cue-skv2-strobe-fast-first-done",
+          "to": "cue-skv2-strobe-fast-dark"
         }
       ],
       "layout": {
@@ -7767,29 +8456,49 @@
             "x": 280,
             "y": 0
           },
+          "cue-skv2-strobe-fast-lit": {
+            "x": 280,
+            "y": 1050
+          },
+          "cue-skv2-strobe-fast-dark": {
+            "x": 280,
+            "y": 1350
+          },
           "cue-skv2-strobe-fast-lights": {
             "x": 0,
             "y": 150
           },
+          "cue-skv2-strobe-fast-floor": {
+            "x": 280,
+            "y": 150
+          },
           "cue-skv2-strobe-fast-bd": {
-            "x": 0,
+            "x": 280,
             "y": 300
           },
           "cue-skv2-strobe-fast-x4": {
-            "x": 0,
+            "x": 280,
             "y": 450
           },
-          "cue-skv2-strobe-fast-int": {
-            "x": 0,
+          "cue-skv2-strobe-fast-note": {
+            "x": 280,
             "y": 600
           },
-          "cue-skv2-strobe-fast-gap": {
-            "x": 0,
+          "cue-skv2-strobe-fast-half": {
+            "x": 280,
             "y": 750
           },
-          "cue-skv2-strobe-fast-flash": {
+          "cue-skv2-strobe-fast-first": {
+            "x": 0,
+            "y": 300
+          },
+          "cue-skv2-strobe-fast-lit-ms": {
             "x": 280,
-            "y": 150
+            "y": 900
+          },
+          "cue-skv2-strobe-fast-first-done": {
+            "x": 280,
+            "y": 1200
           }
         },
         "viewport": {
@@ -7807,6 +8516,13 @@
           "isParameter": false
         },
         {
+          "name": "floorMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 20,
+          "isParameter": false
+        },
+        {
           "name": "beatMs",
           "type": "number",
           "scope": "cue",
@@ -7821,32 +8537,39 @@
           "isParameter": false
         },
         {
-          "name": "intervalMs",
+          "name": "noteMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 125,
+          "initialValue": 62.5,
           "isParameter": false
         },
         {
-          "name": "gapMs",
+          "name": "halfMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 85,
+          "initialValue": 62.5,
           "isParameter": false
-        }
-      ],
-      "effects": [
+        },
         {
-          "effectId": "effect-flash-color",
-          "effectFileId": "yarg-core-effects",
-          "name": "Flash Colour"
+          "name": "firstMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "litMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 62.5,
+          "isParameter": false
         }
       ]
     },
     {
       "id": "cue-skv2-strobe-fastest",
       "name": "Strobe Fastest",
-      "description": "White strobe at a 64th-note rate.",
+      "description": "White strobe, one flash every 32nd note.",
       "cueType": "Strobe_Fastest",
       "style": "secondary",
       "kind": "lighting",
@@ -7863,7 +8586,142 @@
             "eventType": "cue-called"
           }
         ],
-        "actions": [],
+        "actions": [
+          {
+            "id": "cue-skv2-strobe-fastest-lit",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "strobeLights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "max"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 0
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "litMs"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 254
+            }
+          },
+          {
+            "id": "cue-skv2-strobe-fastest-dark",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "strobeLights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "max"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 0
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "halfMs"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 254
+            }
+          }
+        ],
         "logic": [
           {
             "id": "cue-skv2-strobe-fastest-lights",
@@ -7871,6 +8729,13 @@
             "logicType": "config-data",
             "dataProperty": "strobe-lights-array",
             "assignTo": "strobeLights"
+          },
+          {
+            "id": "cue-skv2-strobe-fastest-floor",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "shortest-strobe-half-ms",
+            "assignTo": "floorMs"
           },
           {
             "id": "cue-skv2-strobe-fastest-bd",
@@ -7895,7 +8760,7 @@
             "assignTo": "beat4"
           },
           {
-            "id": "cue-skv2-strobe-fastest-int",
+            "id": "cue-skv2-strobe-fastest-note",
             "type": "logic",
             "logicType": "math",
             "operator": "divide",
@@ -7907,83 +8772,67 @@
               "source": "literal",
               "value": 64
             },
-            "assignTo": "intervalMs"
+            "assignTo": "noteMs"
           },
           {
-            "id": "cue-skv2-strobe-fastest-gap",
+            "id": "cue-skv2-strobe-fastest-half",
             "type": "logic",
-            "logicType": "math",
-            "operator": "subtract",
-            "left": {
+            "logicType": "clamp",
+            "value": {
               "source": "variable",
-              "name": "intervalMs"
+              "name": "noteMs"
             },
-            "right": {
+            "min": {
+              "source": "variable",
+              "name": "floorMs"
+            },
+            "max": {
               "source": "literal",
-              "value": 40
+              "value": 1000
             },
-            "assignTo": "gapMs"
+            "assignTo": "halfMs"
+          },
+          {
+            "id": "cue-skv2-strobe-fastest-first",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "first-flash-ms",
+            "assignTo": "firstMs"
+          },
+          {
+            "id": "cue-skv2-strobe-fastest-lit-ms",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "variable",
+              "name": "halfMs"
+            },
+            "min": {
+              "source": "variable",
+              "name": "firstMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "litMs"
+          },
+          {
+            "id": "cue-skv2-strobe-fastest-first-done",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "firstMs",
+            "valueType": "number",
+            "value": {
+              "source": "literal",
+              "value": 0
+            }
           }
         ],
         "eventRaisers": [],
         "eventListeners": [],
-        "effectRaisers": [
-          {
-            "id": "cue-skv2-strobe-fastest-flash",
-            "type": "effect-raiser",
-            "effectId": "effect-flash-color",
-            "parameterValues": {
-              "lights": {
-                "source": "variable",
-                "name": "strobeLights"
-              },
-              "layer": {
-                "source": "literal",
-                "value": 255
-              },
-              "color": {
-                "source": "literal",
-                "value": "white"
-              },
-              "brightness": {
-                "source": "literal",
-                "value": "max"
-              },
-              "blendMode": {
-                "source": "literal",
-                "value": "replace"
-              },
-              "startCondition": {
-                "source": "literal",
-                "value": "none"
-              },
-              "startDelay": {
-                "source": "literal",
-                "value": 0
-              },
-              "holdTime": {
-                "source": "literal",
-                "value": 40
-              },
-              "durationIn": {
-                "source": "literal",
-                "value": 0
-              },
-              "durationOut": {
-                "source": "literal",
-                "value": 0
-              },
-              "endWaitCondition": {
-                "source": "literal",
-                "value": "delay"
-              },
-              "endWait": {
-                "source": "variable",
-                "name": "gapMs"
-              }
-            }
-          }
-        ],
+        "effectRaisers": [],
         "notes": []
       },
       "connections": [
@@ -7993,6 +8842,14 @@
         },
         {
           "from": "cue-skv2-strobe-fastest-lights",
+          "to": "cue-skv2-strobe-fastest-first"
+        },
+        {
+          "from": "cue-skv2-strobe-fastest-called",
+          "to": "cue-skv2-strobe-fastest-floor"
+        },
+        {
+          "from": "cue-skv2-strobe-fastest-floor",
           "to": "cue-skv2-strobe-fastest-bd"
         },
         {
@@ -8001,15 +8858,27 @@
         },
         {
           "from": "cue-skv2-strobe-fastest-x4",
-          "to": "cue-skv2-strobe-fastest-int"
+          "to": "cue-skv2-strobe-fastest-note"
         },
         {
-          "from": "cue-skv2-strobe-fastest-int",
-          "to": "cue-skv2-strobe-fastest-gap"
+          "from": "cue-skv2-strobe-fastest-note",
+          "to": "cue-skv2-strobe-fastest-half"
         },
         {
-          "from": "cue-skv2-strobe-fastest-called",
-          "to": "cue-skv2-strobe-fastest-flash"
+          "from": "cue-skv2-strobe-fastest-half",
+          "to": "cue-skv2-strobe-fastest-lit-ms"
+        },
+        {
+          "from": "cue-skv2-strobe-fastest-lit-ms",
+          "to": "cue-skv2-strobe-fastest-lit"
+        },
+        {
+          "from": "cue-skv2-strobe-fastest-lit",
+          "to": "cue-skv2-strobe-fastest-first-done"
+        },
+        {
+          "from": "cue-skv2-strobe-fastest-first-done",
+          "to": "cue-skv2-strobe-fastest-dark"
         }
       ],
       "layout": {
@@ -8022,29 +8891,49 @@
             "x": 280,
             "y": 0
           },
+          "cue-skv2-strobe-fastest-lit": {
+            "x": 280,
+            "y": 1050
+          },
+          "cue-skv2-strobe-fastest-dark": {
+            "x": 280,
+            "y": 1350
+          },
           "cue-skv2-strobe-fastest-lights": {
             "x": 0,
             "y": 150
           },
+          "cue-skv2-strobe-fastest-floor": {
+            "x": 280,
+            "y": 150
+          },
           "cue-skv2-strobe-fastest-bd": {
-            "x": 0,
+            "x": 280,
             "y": 300
           },
           "cue-skv2-strobe-fastest-x4": {
-            "x": 0,
+            "x": 280,
             "y": 450
           },
-          "cue-skv2-strobe-fastest-int": {
-            "x": 0,
+          "cue-skv2-strobe-fastest-note": {
+            "x": 280,
             "y": 600
           },
-          "cue-skv2-strobe-fastest-gap": {
-            "x": 0,
+          "cue-skv2-strobe-fastest-half": {
+            "x": 280,
             "y": 750
           },
-          "cue-skv2-strobe-fastest-flash": {
+          "cue-skv2-strobe-fastest-first": {
+            "x": 0,
+            "y": 300
+          },
+          "cue-skv2-strobe-fastest-lit-ms": {
             "x": 280,
-            "y": 150
+            "y": 900
+          },
+          "cue-skv2-strobe-fastest-first-done": {
+            "x": 280,
+            "y": 1200
           }
         },
         "viewport": {
@@ -8062,6 +8951,13 @@
           "isParameter": false
         },
         {
+          "name": "floorMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 20,
+          "isParameter": false
+        },
+        {
           "name": "beatMs",
           "type": "number",
           "scope": "cue",
@@ -8076,25 +8972,1481 @@
           "isParameter": false
         },
         {
-          "name": "intervalMs",
+          "name": "noteMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 125,
+          "initialValue": 31.25,
           "isParameter": false
         },
         {
-          "name": "gapMs",
+          "name": "halfMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 85,
+          "initialValue": 31.25,
+          "isParameter": false
+        },
+        {
+          "name": "firstMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "litMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 31.25,
+          "isParameter": false
+        }
+      ]
+    },
+    {
+      "id": "cue-skv2-star-power",
+      "name": "Star Power",
+      "description": "Each player's part of the stage flashes white when their star power starts, then fades back. 1 player: whole stage, 2: half each, 3: thirds, etc.",
+      "cueType": "StarPower",
+      "style": "secondary",
+      "kind": "lighting",
+      "nodes": {
+        "events": [
+          {
+            "id": "cue-skv2-star-power-start",
+            "type": "event",
+            "eventType": "cue-started"
+          },
+          {
+            "id": "cue-skv2-star-power-on-1",
+            "type": "event",
+            "eventType": "star-power-1-on"
+          },
+          {
+            "id": "cue-skv2-star-power-off-1",
+            "type": "event",
+            "eventType": "star-power-1-off"
+          },
+          {
+            "id": "cue-skv2-star-power-on-2",
+            "type": "event",
+            "eventType": "star-power-2-on"
+          },
+          {
+            "id": "cue-skv2-star-power-off-2",
+            "type": "event",
+            "eventType": "star-power-2-off"
+          },
+          {
+            "id": "cue-skv2-star-power-on-3",
+            "type": "event",
+            "eventType": "star-power-3-on"
+          },
+          {
+            "id": "cue-skv2-star-power-off-3",
+            "type": "event",
+            "eventType": "star-power-3-off"
+          },
+          {
+            "id": "cue-skv2-star-power-on-4",
+            "type": "event",
+            "eventType": "star-power-4-on"
+          },
+          {
+            "id": "cue-skv2-star-power-off-4",
+            "type": "event",
+            "eventType": "star-power-4-off"
+          }
+        ],
+        "actions": [
+          {
+            "id": "cue-skv2-star-power-fade-1",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "player1Lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "add"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 500
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 240
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-fade-2",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "player2Lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "add"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 500
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 241
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-fade-3",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "player3Lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "add"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 500
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 242
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-fade-4",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "player4Lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "add"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 500
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 243
+            }
+          }
+        ],
+        "logic": [
+          {
+            "id": "cue-skv2-star-power-players",
+            "type": "logic",
+            "logicType": "cue-data",
+            "dataProperty": "player-count",
+            "assignTo": "playerCount"
+          },
+          {
+            "id": "cue-skv2-star-power-front-count",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-count",
+            "assignTo": "frontLightCount"
+          },
+          {
+            "id": "cue-skv2-star-power-back-count",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-count",
+            "assignTo": "backLightCount"
+          },
+          {
+            "id": "cue-skv2-star-power-front-groups",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "clamp(min(playerCount, frontLightCount), 1, 4)",
+            "assignTo": "frontGroups"
+          },
+          {
+            "id": "cue-skv2-star-power-f1-1",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-array",
+            "assignTo": "frontGroup1"
+          },
+          {
+            "id": "cue-skv2-star-power-f1-share",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "frontGroup2",
+            "valueType": "light-array",
+            "assignments": [
+              {
+                "varName": "frontGroup2",
+                "valueType": "light-array",
+                "value": {
+                  "source": "variable",
+                  "name": "frontGroup1"
+                }
+              },
+              {
+                "varName": "frontGroup3",
+                "valueType": "light-array",
+                "value": {
+                  "source": "variable",
+                  "name": "frontGroup1"
+                }
+              },
+              {
+                "varName": "frontGroup4",
+                "valueType": "light-array",
+                "value": {
+                  "source": "variable",
+                  "name": "frontGroup1"
+                }
+              }
+            ]
+          },
+          {
+            "id": "cue-skv2-star-power-front-1",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "frontGroups"
+            },
+            "right": {
+              "source": "literal",
+              "value": 1
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-f2-1",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-half-1",
+            "assignTo": "frontGroup1"
+          },
+          {
+            "id": "cue-skv2-star-power-f2-2",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-half-2",
+            "assignTo": "frontGroup2"
+          },
+          {
+            "id": "cue-skv2-star-power-f2-share",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "frontGroup3",
+            "valueType": "light-array",
+            "assignments": [
+              {
+                "varName": "frontGroup3",
+                "valueType": "light-array",
+                "value": {
+                  "source": "variable",
+                  "name": "frontGroup1"
+                }
+              },
+              {
+                "varName": "frontGroup4",
+                "valueType": "light-array",
+                "value": {
+                  "source": "variable",
+                  "name": "frontGroup2"
+                }
+              }
+            ]
+          },
+          {
+            "id": "cue-skv2-star-power-front-2",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "frontGroups"
+            },
+            "right": {
+              "source": "literal",
+              "value": 2
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-f3-1",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-third-1",
+            "assignTo": "frontGroup1"
+          },
+          {
+            "id": "cue-skv2-star-power-f3-2",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-third-2",
+            "assignTo": "frontGroup2"
+          },
+          {
+            "id": "cue-skv2-star-power-f3-3",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-third-3",
+            "assignTo": "frontGroup3"
+          },
+          {
+            "id": "cue-skv2-star-power-f3-share",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "frontGroup4",
+            "valueType": "light-array",
+            "assignments": [
+              {
+                "varName": "frontGroup4",
+                "valueType": "light-array",
+                "value": {
+                  "source": "variable",
+                  "name": "frontGroup2"
+                }
+              }
+            ]
+          },
+          {
+            "id": "cue-skv2-star-power-front-3",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "frontGroups"
+            },
+            "right": {
+              "source": "literal",
+              "value": 3
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-f4-1",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-quarter-1",
+            "assignTo": "frontGroup1"
+          },
+          {
+            "id": "cue-skv2-star-power-f4-2",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-quarter-2",
+            "assignTo": "frontGroup2"
+          },
+          {
+            "id": "cue-skv2-star-power-f4-3",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-quarter-3",
+            "assignTo": "frontGroup3"
+          },
+          {
+            "id": "cue-skv2-star-power-f4-4",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-quarter-4",
+            "assignTo": "frontGroup4"
+          },
+          {
+            "id": "cue-skv2-star-power-few-back",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "<",
+            "left": {
+              "source": "variable",
+              "name": "backLightCount"
+            },
+            "right": {
+              "source": "variable",
+              "name": "playerCount"
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-b1-1",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-array",
+            "assignTo": "backGroup1"
+          },
+          {
+            "id": "cue-skv2-star-power-back-1",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "playerCount"
+            },
+            "right": {
+              "source": "literal",
+              "value": 1
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-b2-1",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-half-2",
+            "assignTo": "backGroup1"
+          },
+          {
+            "id": "cue-skv2-star-power-b2-2",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-half-1",
+            "assignTo": "backGroup2"
+          },
+          {
+            "id": "cue-skv2-star-power-back-2",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "playerCount"
+            },
+            "right": {
+              "source": "literal",
+              "value": 2
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-b3-1",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-third-3",
+            "assignTo": "backGroup1"
+          },
+          {
+            "id": "cue-skv2-star-power-b3-2",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-third-2",
+            "assignTo": "backGroup2"
+          },
+          {
+            "id": "cue-skv2-star-power-b3-3",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-third-1",
+            "assignTo": "backGroup3"
+          },
+          {
+            "id": "cue-skv2-star-power-back-3",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "playerCount"
+            },
+            "right": {
+              "source": "literal",
+              "value": 3
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-b4-1",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-quarter-4",
+            "assignTo": "backGroup1"
+          },
+          {
+            "id": "cue-skv2-star-power-b4-2",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-quarter-3",
+            "assignTo": "backGroup2"
+          },
+          {
+            "id": "cue-skv2-star-power-b4-3",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-quarter-2",
+            "assignTo": "backGroup3"
+          },
+          {
+            "id": "cue-skv2-star-power-b4-4",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-quarter-1",
+            "assignTo": "backGroup4"
+          },
+          {
+            "id": "cue-skv2-star-power-sp1",
+            "type": "logic",
+            "logicType": "concat-lights",
+            "sourceVariables": ["frontGroup1", "backGroup1"],
+            "assignTo": "player1Lights"
+          },
+          {
+            "id": "cue-skv2-star-power-sp2",
+            "type": "logic",
+            "logicType": "concat-lights",
+            "sourceVariables": ["frontGroup2", "backGroup2"],
+            "assignTo": "player2Lights"
+          },
+          {
+            "id": "cue-skv2-star-power-sp3",
+            "type": "logic",
+            "logicType": "concat-lights",
+            "sourceVariables": ["frontGroup3", "backGroup3"],
+            "assignTo": "player3Lights"
+          },
+          {
+            "id": "cue-skv2-star-power-sp4",
+            "type": "logic",
+            "logicType": "concat-lights",
+            "sourceVariables": ["frontGroup4", "backGroup4"],
+            "assignTo": "player4Lights"
+          },
+          {
+            "id": "cue-skv2-star-power-stop-burst-1",
+            "type": "logic",
+            "logicType": "stop-effect",
+            "raiserId": "cue-skv2-star-power-burst-1"
+          },
+          {
+            "id": "cue-skv2-star-power-stop-burst-2",
+            "type": "logic",
+            "logicType": "stop-effect",
+            "raiserId": "cue-skv2-star-power-burst-2"
+          },
+          {
+            "id": "cue-skv2-star-power-stop-burst-3",
+            "type": "logic",
+            "logicType": "stop-effect",
+            "raiserId": "cue-skv2-star-power-burst-3"
+          },
+          {
+            "id": "cue-skv2-star-power-stop-burst-4",
+            "type": "logic",
+            "logicType": "stop-effect",
+            "raiserId": "cue-skv2-star-power-burst-4"
+          }
+        ],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectRaisers": [
+          {
+            "id": "cue-skv2-star-power-burst-1",
+            "type": "effect-raiser",
+            "effectId": "effect-star-power-burst",
+            "parameterValues": {
+              "lights": {
+                "source": "variable",
+                "name": "player1Lights"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 240
+              }
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-burst-2",
+            "type": "effect-raiser",
+            "effectId": "effect-star-power-burst",
+            "parameterValues": {
+              "lights": {
+                "source": "variable",
+                "name": "player2Lights"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 241
+              }
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-burst-3",
+            "type": "effect-raiser",
+            "effectId": "effect-star-power-burst",
+            "parameterValues": {
+              "lights": {
+                "source": "variable",
+                "name": "player3Lights"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 242
+              }
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-burst-4",
+            "type": "effect-raiser",
+            "effectId": "effect-star-power-burst",
+            "parameterValues": {
+              "lights": {
+                "source": "variable",
+                "name": "player4Lights"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 243
+              }
+            }
+          }
+        ],
+        "notes": [
+          {
+            "id": "cue-skv2-star-power-note-1",
+            "type": "notes",
+            "label": "Notes",
+            "title": "Cue start",
+            "style": "notes",
+            "note": "Splits the front row between the players, and mirrors the back row when it has a light for each. Players a short row can't cover share another player's lights."
+          },
+          {
+            "id": "cue-skv2-star-power-note-2",
+            "type": "notes",
+            "label": "Important",
+            "title": "First frame",
+            "style": "important",
+            "note": "Star power events wait a frame after the cue starts, so the lights are split up first."
+          },
+          {
+            "id": "cue-skv2-star-power-note-3",
+            "type": "notes",
+            "label": "Notes",
+            "title": "Player on",
+            "style": "notes",
+            "note": "Flashes the player's lights white, holds, then fades out. Players 2 to 4 have the same chain."
+          },
+          {
+            "id": "cue-skv2-star-power-note-4",
+            "type": "notes",
+            "label": "Notes",
+            "title": "Player off",
+            "style": "notes",
+            "note": "Stops a flash still running and fades its white out. Each player draws on their own layer, so one ending never dims a light another player shares."
+          }
+        ]
+      },
+      "connections": [
+        {
+          "from": "cue-skv2-star-power-start",
+          "to": "cue-skv2-star-power-players"
+        },
+        {
+          "from": "cue-skv2-star-power-players",
+          "to": "cue-skv2-star-power-front-count"
+        },
+        {
+          "from": "cue-skv2-star-power-front-count",
+          "to": "cue-skv2-star-power-back-count"
+        },
+        {
+          "from": "cue-skv2-star-power-back-count",
+          "to": "cue-skv2-star-power-front-groups"
+        },
+        {
+          "from": "cue-skv2-star-power-f1-1",
+          "to": "cue-skv2-star-power-f1-share"
+        },
+        {
+          "from": "cue-skv2-star-power-f1-share",
+          "to": "cue-skv2-star-power-few-back"
+        },
+        {
+          "from": "cue-skv2-star-power-front-groups",
+          "to": "cue-skv2-star-power-front-1"
+        },
+        {
+          "from": "cue-skv2-star-power-front-1",
+          "to": "cue-skv2-star-power-f1-1",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-skv2-star-power-f2-1",
+          "to": "cue-skv2-star-power-f2-2"
+        },
+        {
+          "from": "cue-skv2-star-power-f2-2",
+          "to": "cue-skv2-star-power-f2-share"
+        },
+        {
+          "from": "cue-skv2-star-power-f2-share",
+          "to": "cue-skv2-star-power-few-back"
+        },
+        {
+          "from": "cue-skv2-star-power-front-1",
+          "to": "cue-skv2-star-power-front-2",
+          "fromPort": "false"
+        },
+        {
+          "from": "cue-skv2-star-power-front-2",
+          "to": "cue-skv2-star-power-f2-1",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-skv2-star-power-f3-1",
+          "to": "cue-skv2-star-power-f3-2"
+        },
+        {
+          "from": "cue-skv2-star-power-f3-2",
+          "to": "cue-skv2-star-power-f3-3"
+        },
+        {
+          "from": "cue-skv2-star-power-f3-3",
+          "to": "cue-skv2-star-power-f3-share"
+        },
+        {
+          "from": "cue-skv2-star-power-f3-share",
+          "to": "cue-skv2-star-power-few-back"
+        },
+        {
+          "from": "cue-skv2-star-power-front-2",
+          "to": "cue-skv2-star-power-front-3",
+          "fromPort": "false"
+        },
+        {
+          "from": "cue-skv2-star-power-front-3",
+          "to": "cue-skv2-star-power-f3-1",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-skv2-star-power-f4-1",
+          "to": "cue-skv2-star-power-f4-2"
+        },
+        {
+          "from": "cue-skv2-star-power-f4-2",
+          "to": "cue-skv2-star-power-f4-3"
+        },
+        {
+          "from": "cue-skv2-star-power-f4-3",
+          "to": "cue-skv2-star-power-f4-4"
+        },
+        {
+          "from": "cue-skv2-star-power-f4-4",
+          "to": "cue-skv2-star-power-few-back"
+        },
+        {
+          "from": "cue-skv2-star-power-front-3",
+          "to": "cue-skv2-star-power-f4-1",
+          "fromPort": "false"
+        },
+        {
+          "from": "cue-skv2-star-power-few-back",
+          "to": "cue-skv2-star-power-sp1",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-skv2-star-power-b1-1",
+          "to": "cue-skv2-star-power-sp1"
+        },
+        {
+          "from": "cue-skv2-star-power-few-back",
+          "to": "cue-skv2-star-power-back-1",
+          "fromPort": "false"
+        },
+        {
+          "from": "cue-skv2-star-power-back-1",
+          "to": "cue-skv2-star-power-b1-1",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-skv2-star-power-b2-1",
+          "to": "cue-skv2-star-power-b2-2"
+        },
+        {
+          "from": "cue-skv2-star-power-b2-2",
+          "to": "cue-skv2-star-power-sp1"
+        },
+        {
+          "from": "cue-skv2-star-power-back-1",
+          "to": "cue-skv2-star-power-back-2",
+          "fromPort": "false"
+        },
+        {
+          "from": "cue-skv2-star-power-back-2",
+          "to": "cue-skv2-star-power-b2-1",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-skv2-star-power-b3-1",
+          "to": "cue-skv2-star-power-b3-2"
+        },
+        {
+          "from": "cue-skv2-star-power-b3-2",
+          "to": "cue-skv2-star-power-b3-3"
+        },
+        {
+          "from": "cue-skv2-star-power-b3-3",
+          "to": "cue-skv2-star-power-sp1"
+        },
+        {
+          "from": "cue-skv2-star-power-back-2",
+          "to": "cue-skv2-star-power-back-3",
+          "fromPort": "false"
+        },
+        {
+          "from": "cue-skv2-star-power-back-3",
+          "to": "cue-skv2-star-power-b3-1",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-skv2-star-power-b4-1",
+          "to": "cue-skv2-star-power-b4-2"
+        },
+        {
+          "from": "cue-skv2-star-power-b4-2",
+          "to": "cue-skv2-star-power-b4-3"
+        },
+        {
+          "from": "cue-skv2-star-power-b4-3",
+          "to": "cue-skv2-star-power-b4-4"
+        },
+        {
+          "from": "cue-skv2-star-power-b4-4",
+          "to": "cue-skv2-star-power-sp1"
+        },
+        {
+          "from": "cue-skv2-star-power-back-3",
+          "to": "cue-skv2-star-power-b4-1",
+          "fromPort": "false"
+        },
+        {
+          "from": "cue-skv2-star-power-sp1",
+          "to": "cue-skv2-star-power-sp2"
+        },
+        {
+          "from": "cue-skv2-star-power-sp2",
+          "to": "cue-skv2-star-power-sp3"
+        },
+        {
+          "from": "cue-skv2-star-power-sp3",
+          "to": "cue-skv2-star-power-sp4"
+        },
+        {
+          "from": "cue-skv2-star-power-on-1",
+          "to": "cue-skv2-star-power-burst-1"
+        },
+        {
+          "from": "cue-skv2-star-power-off-1",
+          "to": "cue-skv2-star-power-stop-burst-1"
+        },
+        {
+          "from": "cue-skv2-star-power-stop-burst-1",
+          "to": "cue-skv2-star-power-fade-1"
+        },
+        {
+          "from": "cue-skv2-star-power-on-2",
+          "to": "cue-skv2-star-power-burst-2"
+        },
+        {
+          "from": "cue-skv2-star-power-off-2",
+          "to": "cue-skv2-star-power-stop-burst-2"
+        },
+        {
+          "from": "cue-skv2-star-power-stop-burst-2",
+          "to": "cue-skv2-star-power-fade-2"
+        },
+        {
+          "from": "cue-skv2-star-power-on-3",
+          "to": "cue-skv2-star-power-burst-3"
+        },
+        {
+          "from": "cue-skv2-star-power-off-3",
+          "to": "cue-skv2-star-power-stop-burst-3"
+        },
+        {
+          "from": "cue-skv2-star-power-stop-burst-3",
+          "to": "cue-skv2-star-power-fade-3"
+        },
+        {
+          "from": "cue-skv2-star-power-on-4",
+          "to": "cue-skv2-star-power-burst-4"
+        },
+        {
+          "from": "cue-skv2-star-power-off-4",
+          "to": "cue-skv2-star-power-stop-burst-4"
+        },
+        {
+          "from": "cue-skv2-star-power-stop-burst-4",
+          "to": "cue-skv2-star-power-fade-4"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "cue-skv2-star-power-start": {
+            "x": 264.5242667160928,
+            "y": -0.6134058418683708
+          },
+          "cue-skv2-star-power-players": {
+            "x": 251.84496715664864,
+            "y": 83.8703637686558
+          },
+          "cue-skv2-star-power-front-count": {
+            "x": 247.83165859803557,
+            "y": 189.33222938887775
+          },
+          "cue-skv2-star-power-back-count": {
+            "x": 249.9059291202575,
+            "y": 301.6336721079424
+          },
+          "cue-skv2-star-power-front-groups": {
+            "x": 248.4510349109769,
+            "y": 410.94517243048176
+          },
+          "cue-skv2-star-power-front-1": {
+            "x": 247.48989816382527,
+            "y": 505.4852186823264
+          },
+          "cue-skv2-star-power-f1-1": {
+            "x": 1.3387203309684992,
+            "y": 630.6271352511831
+          },
+          "cue-skv2-star-power-f1-share": {
+            "x": 4.1103641502559185,
+            "y": 738.4301510453224
+          },
+          "cue-skv2-star-power-front-2": {
+            "x": 469.94505749456584,
+            "y": 631.6379363886081
+          },
+          "cue-skv2-star-power-f2-1": {
+            "x": 279.0180175434798,
+            "y": 754.6691891085356
+          },
+          "cue-skv2-star-power-f2-2": {
+            "x": 266.1748829036951,
+            "y": 857.9078402291052
+          },
+          "cue-skv2-star-power-f2-share": {
+            "x": 291.85251609422266,
+            "y": 969.1967654610053
+          },
+          "cue-skv2-star-power-front-3": {
+            "x": 694.4046578686684,
+            "y": 754.0613200264052
+          },
+          "cue-skv2-star-power-f3-1": {
+            "x": 561.9805317558348,
+            "y": 873.3816174254753
+          },
+          "cue-skv2-star-power-f3-2": {
+            "x": 540.7885301038623,
+            "y": 981.4092390318401
+          },
+          "cue-skv2-star-power-f3-3": {
+            "x": 541.1222565788776,
+            "y": 1092.2090188399889
+          },
+          "cue-skv2-star-power-f3-share": {
+            "x": 566.6666863746941,
+            "y": 1197.0573942949995
+          },
+          "cue-skv2-star-power-f4-1": {
+            "x": 839.9538115635514,
+            "y": 872.1089098067023
+          },
+          "cue-skv2-star-power-f4-2": {
+            "x": 829.9393960963935,
+            "y": 980.9183401013725
+          },
+          "cue-skv2-star-power-f4-3": {
+            "x": 825.53606967628,
+            "y": 1092.078267457895
+          },
+          "cue-skv2-star-power-f4-4": {
+            "x": 832.1149167120457,
+            "y": 1196.2682442050427
+          },
+          "cue-skv2-star-power-few-back": {
+            "x": 233.36632115766406,
+            "y": 1308.0734587251209
+          },
+          "cue-skv2-star-power-back-1": {
+            "x": 369.4874775763601,
+            "y": 1426.000016412232
+          },
+          "cue-skv2-star-power-b1-1": {
+            "x": 244.3489906769246,
+            "y": 1552.483430750668
+          },
+          "cue-skv2-star-power-back-2": {
+            "x": 520.4261114206165,
+            "y": 1550.6096605951898
+          },
+          "cue-skv2-star-power-b2-1": {
+            "x": 301.8608650136739,
+            "y": 1673.5488447849639
+          },
+          "cue-skv2-star-power-b2-2": {
+            "x": 300.96615487523377,
+            "y": 1778.7460568039678
+          },
+          "cue-skv2-star-power-back-3": {
+            "x": 718.7025106847286,
+            "y": 1674.0359858833253
+          },
+          "cue-skv2-star-power-b3-1": {
+            "x": 584.8458243813366,
+            "y": 1793.1969902445562
+          },
+          "cue-skv2-star-power-b3-2": {
+            "x": 590.066367501393,
+            "y": 1904.4854860338382
+          },
+          "cue-skv2-star-power-b3-3": {
+            "x": 599.2078492660075,
+            "y": 2007.1946629034355
+          },
+          "cue-skv2-star-power-b4-1": {
+            "x": 872.6452705822885,
+            "y": 1794.9508959255181
+          },
+          "cue-skv2-star-power-b4-2": {
+            "x": 866.8789448160678,
+            "y": 1902.8687971327454
+          },
+          "cue-skv2-star-power-b4-3": {
+            "x": 870.8498792722821,
+            "y": 2007.0301384655759
+          },
+          "cue-skv2-star-power-b4-4": {
+            "x": 870.5266825575382,
+            "y": 2117.6218183846213
+          },
+          "cue-skv2-star-power-sp1": {
+            "x": 260.0775015261024,
+            "y": 2225.573390442878
+          },
+          "cue-skv2-star-power-sp2": {
+            "x": 252.05969411879778,
+            "y": 2328.356456448324
+          },
+          "cue-skv2-star-power-sp3": {
+            "x": 258.8595217894763,
+            "y": 2426.853123897221
+          },
+          "cue-skv2-star-power-sp4": {
+            "x": 238.24114336445928,
+            "y": 2527.529060394969
+          },
+          "cue-skv2-star-power-on-1": {
+            "x": 1301.7784391250461,
+            "y": 2.5344906742684543
+          },
+          "cue-skv2-star-power-burst-1": {
+            "x": 1263.3319807238877,
+            "y": 86.02825237484649
+          },
+          "cue-skv2-star-power-off-1": {
+            "x": 1576.191734233871,
+            "y": 2.782911378890276
+          },
+          "cue-skv2-star-power-stop-burst-1": {
+            "x": 1569.451457746327,
+            "y": 82.27986411843449
+          },
+          "cue-skv2-star-power-fade-1": {
+            "x": 1573.310279559344,
+            "y": 169.81547756306827
+          },
+          "cue-skv2-star-power-on-2": {
+            "x": 1988.2512102555484,
+            "y": 1.7676566625013947
+          },
+          "cue-skv2-star-power-burst-2": {
+            "x": 1964.9945865329355,
+            "y": 86.45304303383455
+          },
+          "cue-skv2-star-power-off-2": {
+            "x": 2289.273872438818,
+            "y": 0.008719227276742458
+          },
+          "cue-skv2-star-power-stop-burst-2": {
+            "x": 2279.612287549302,
+            "y": 85.86292181024328
+          },
+          "cue-skv2-star-power-fade-2": {
+            "x": 2270.9264803230762,
+            "y": 166.66550305578858
+          },
+          "cue-skv2-star-power-on-3": {
+            "x": 1288.0122014600784,
+            "y": 344.3821261716075
+          },
+          "cue-skv2-star-power-burst-3": {
+            "x": 1276.4295321982354,
+            "y": 427.8555832314305
+          },
+          "cue-skv2-star-power-off-3": {
+            "x": 1583.6145677175373,
+            "y": 345.3877368546091
+          },
+          "cue-skv2-star-power-stop-burst-3": {
+            "x": 1569.5804111808538,
+            "y": 432.07595119439065
+          },
+          "cue-skv2-star-power-fade-3": {
+            "x": 1568.8632731754333,
+            "y": 516.6195123442449
+          },
+          "cue-skv2-star-power-on-4": {
+            "x": 1982.787128413096,
+            "y": 348.1026827362366
+          },
+          "cue-skv2-star-power-burst-4": {
+            "x": 1963.3131985664368,
+            "y": 427.23203893285245
+          },
+          "cue-skv2-star-power-off-4": {
+            "x": 2269.7660224009305,
+            "y": 344.92843022663146
+          },
+          "cue-skv2-star-power-stop-burst-4": {
+            "x": 2262.2932212930173,
+            "y": 430.0249091917649
+          },
+          "cue-skv2-star-power-fade-4": {
+            "x": 2281.828799834475,
+            "y": 513.5760704041459
+          },
+          "cue-skv2-star-power-note-1": {
+            "x": 234.72426671609284,
+            "y": -177.56340584186836
+          },
+          "cue-skv2-star-power-note-2": {
+            "x": 289.8342667160928,
+            "y": -317.06340584186836
+          },
+          "cue-skv2-star-power-note-3": {
+            "x": 1282.328439125046,
+            "y": -208.82550932573156
+          },
+          "cue-skv2-star-power-note-4": {
+            "x": 1757.6617342338711,
+            "y": -202.18708862110972
+          }
+        },
+        "viewport": {
+          "x": -258.97972228867,
+          "y": -628.9246204574127,
+          "zoom": 0.75
+        }
+      },
+      "variables": [
+        {
+          "name": "player1Lights",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "player2Lights",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "player3Lights",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "player4Lights",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "frontGroup1",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "frontGroup2",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "frontGroup3",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "frontGroup4",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "backGroup1",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "backGroup2",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "backGroup3",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "backGroup4",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "playerCount",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "frontLightCount",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "backLightCount",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "frontGroups",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
           "isParameter": false
         }
       ],
       "effects": [
         {
-          "effectId": "effect-flash-color",
-          "effectFileId": "yarg-core-effects",
-          "name": "Flash Colour"
+          "effectId": "effect-star-power-burst",
+          "effectFileId": "yarg-stagekit-effects",
+          "name": "Star Power Burst"
         }
       ]
     }

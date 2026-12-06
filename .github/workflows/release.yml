@@ -9,21 +9,51 @@ permissions:
   contents: read
 
 jobs:
+  # The installers and the version the app reports come from package.json, so the tag must name it.
+  # A release is cut from development or main, so the tagged commit must be on one of them.
+  tag:
+    name: Tag names the package version on a mainline commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.x
+
+      - name: The tag names the package.json version on development or main
+        run: node tools/release-tag-check.mjs
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+
   # Same checks ci.yml runs. The builds depend on it, so a tag cut from an unverified commit
   # fails here instead of publishing an installer.
   verify:
+    needs: [tag]
     uses: ./.github/workflows/verify.yml
+    permissions:
+      contents: read
+      actions: read
 
   build-macos:
     name: Build macOS
     needs: [verify]
     runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.x
           cache: npm
@@ -31,11 +61,21 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: No signing credential is set
+        run: node tools/package-unsigned.mjs --check
+
       - name: Build
         run: npm run build:mac
 
+      - name: Check the package carries only what ships
+        run: npm run package:check
+
+      - name: Start the packaged app and check it answers
+        run: npm run package:smoke
+        timeout-minutes: 5
+
       - name: Upload macOS DMG
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-dmg
           path: dist/*.dmg
@@ -46,12 +86,15 @@ jobs:
     name: Build Windows
     needs: [verify]
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.x
           cache: npm
@@ -59,11 +102,21 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: No signing credential is set
+        run: node tools/package-unsigned.mjs --check
+
       - name: Build
         run: npm run build:win
 
+      - name: Check the package carries only what ships
+        run: npm run package:check
+
+      - name: Start the packaged app and check it answers
+        run: npm run package:smoke
+        timeout-minutes: 5
+
       - name: Upload Windows installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-exe
           path: dist/*.exe
@@ -74,27 +127,29 @@ jobs:
     name: Publish GitHub Release
     needs: [build-macos, build-windows]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - name: Download macOS DMG
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: macos-dmg
           path: artifacts/macos
 
       - name: Download Windows EXE
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows-exe
           path: artifacts/windows
 
       - name: Create release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: |
             artifacts/macos/*.dmg
             artifacts/windows/*.exe
           generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

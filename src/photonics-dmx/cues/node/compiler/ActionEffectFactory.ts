@@ -1,511 +1,125 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import {
   WaitCondition,
   TrackedLight,
   Effect,
   EffectTransition,
-  FixtureConfig,
   RGBIO,
-  LocationGroup,
-  Color,
-  Brightness,
-  BlendMode,
-  LightTarget,
-  normalizeFixtureConfig,
+  isWaitCondition,
 } from '../../../types'
 import { DmxLightManager } from '../../../controllers/DmxLightManager'
-import {
-  degreeOffsetToPercent,
-  getColor,
-  logicalPanDir,
-  shouldMirrorTiltForStageRelative,
-} from '../../../helpers/dmxHelpers'
-import {
-  logicalPanPercentFromMotorDeg,
-  pickAliasedPanMotorDeg,
-} from '../../../helpers/panMotorAlias'
-import { reflectBearingUsDs } from '../../../helpers/stageDirections'
-import {
-  ActionNode,
-  createDefaultActionTiming,
-  type LinearSweepAxis,
-  type MotionPatternType,
-  type WaveformType,
-} from '../../types/nodeCueTypes'
-import { EasingType } from '../../../easing'
 import { VariableValue } from '../runtime/executionTypes'
-import { createLogger } from '../../../../shared/logger'
-const log = createLogger('ActionEffectFactory')
+import {
+  parseBlendMode,
+  parseBrightness,
+  parseColor,
+  parseLightTarget,
+  parseLocationGroups,
+  type UnknownValueWarnings,
+} from '../runtime/valueResolver'
+import type {
+  ActionTimingConfig,
+  NodeActionTarget,
+  NodeColorSetting,
+  ValueSource,
+} from '../../types/nodeCueTypes'
+import {
+  ResolvedActionTiming,
+  ResolvedColorSetting,
+  resolvePositionToAbsolutePercent,
+} from './resolvedAction'
 
-// Resolved action data (after ValueSource resolution)
-export interface ResolvedActionTarget {
-  groups: LocationGroup[]
-  filter: LightTarget
-}
+import {
+  BuildEffectChainStep,
+  BuildEffectParams,
+  clamp,
+  createSingleColorEffect,
+  createSingleColorTransition,
+  finiteOr,
+  normalizeWaitFor,
+  resolveColor,
+  resolveEasing,
+  safeDuration,
+} from './effectBuilders'
 
-export interface ResolvedColorSetting {
-  name: Color
-  brightness: Brightness
-  blendMode?: BlendMode
-  opacity?: number // 0.0-1.0
-}
+/** A value source's literal, or undefined for a value held in a variable. */
+const literalValue = (source: ValueSource | undefined) =>
+  source?.source === 'literal' ? source.value : undefined
 
-export interface ResolvedActionTiming {
-  waitForCondition: WaitCondition
-  waitForTime: number
-  waitForConditionCount?: number
-  duration: number
-  waitUntilCondition: WaitCondition
-  waitUntilTime: number
-  waitUntilConditionCount?: number
-  easing?: string
-  level?: number
-}
-
-/** Resolved set-position payload after ValueSource resolution. */
-export type ResolvedPositionSetting =
-  | { mode: 'absolute'; pan: number; tilt: number }
-  | { mode: 'direction'; bearingDeg: number; angleFromVerticalDeg: number }
-  | { mode: 'offset'; panOffsetDeg: number; tiltOffsetDeg: number }
-
-/** Stable fingerprint for set-position idempotency when the same effect name is re-submitted after completion. */
-export function buildSetPositionSubmissionFingerprint(
-  resolvedTarget: ResolvedActionTarget,
-  resolvedPosition: ResolvedPositionSetting,
-  resolvedLayer: number,
-  resolvedTiming: ResolvedActionTiming,
-): string {
-  return JSON.stringify({
-    target: resolvedTarget,
-    position: resolvedPosition,
-    layer: resolvedLayer,
-    duration: resolvedTiming.duration,
-    waitUntilCondition: resolvedTiming.waitUntilCondition,
-    waitUntilTime: resolvedTiming.waitUntilTime,
-  })
-}
-
-/** Resolved motion-pattern after ValueSource resolution; drives MotionPatternEngine. */
-export interface ResolvedMotionPatternSetting {
-  pattern: MotionPatternType
-  speedHz: number
-  sizeDeg: number
-  fanSpreadDeg: number
-  panWaveform: WaveformType
-  tiltWaveform: WaveformType
-  panAmplitudeDeg: number
-  tiltAmplitudeDeg: number
-  panPhaseOffsetDeg: number
-  /** Relative to base `speedHz` (e.g. pendulum / figure-8 tilt uses 2). */
-  panFreqMultiplier: number
-  tiltFreqMultiplier: number
-  /** Only used when pattern is linear-sweep. */
-  linearSweepAxis: LinearSweepAxis
-  /** When true, circle patterns use spherical circle math (gimbal compensation). */
-  gimbalCompensation: boolean
-  /**
-   * Stage bearing in degrees for `circle` near-pole solver; ignored when home is far from the pole
-   * or when pattern is not `circle`. Omitted cues default to 180 (downstage) at resolve time.
-   */
-  bearingDeg: number
-  /** When true, phase advances in the opposite direction (reverse orbit). */
-  reverse: boolean
-}
-
-/** True when two resolved motion-pattern configs are equivalent for idempotent re-submission. */
-export function resolvedMotionPatternSettingsEqual(
-  a: ResolvedMotionPatternSetting,
-  b: ResolvedMotionPatternSetting,
-): boolean {
-  return (
-    a.pattern === b.pattern &&
-    a.speedHz === b.speedHz &&
-    a.sizeDeg === b.sizeDeg &&
-    a.fanSpreadDeg === b.fanSpreadDeg &&
-    a.panWaveform === b.panWaveform &&
-    a.tiltWaveform === b.tiltWaveform &&
-    a.panAmplitudeDeg === b.panAmplitudeDeg &&
-    a.tiltAmplitudeDeg === b.tiltAmplitudeDeg &&
-    a.panPhaseOffsetDeg === b.panPhaseOffsetDeg &&
-    a.panFreqMultiplier === b.panFreqMultiplier &&
-    a.tiltFreqMultiplier === b.tiltFreqMultiplier &&
-    a.linearSweepAxis === b.linearSweepAxis &&
-    a.gimbalCompensation === b.gimbalCompensation &&
-    a.bearingDeg === b.bearingDeg &&
-    a.reverse === b.reverse
-  )
-}
-
-/** Equality for fields that require restarting the motion pattern when they change (excludes bearing-only live updates). */
-export function resolvedMotionPatternSettingsEqualExceptBearing(
-  a: ResolvedMotionPatternSetting,
-  b: ResolvedMotionPatternSetting,
-): boolean {
-  return (
-    a.pattern === b.pattern &&
-    a.speedHz === b.speedHz &&
-    a.sizeDeg === b.sizeDeg &&
-    a.fanSpreadDeg === b.fanSpreadDeg &&
-    a.panWaveform === b.panWaveform &&
-    a.tiltWaveform === b.tiltWaveform &&
-    a.panAmplitudeDeg === b.panAmplitudeDeg &&
-    a.tiltAmplitudeDeg === b.tiltAmplitudeDeg &&
-    a.panPhaseOffsetDeg === b.panPhaseOffsetDeg &&
-    a.panFreqMultiplier === b.panFreqMultiplier &&
-    a.tiltFreqMultiplier === b.tiltFreqMultiplier &&
-    a.linearSweepAxis === b.linearSweepAxis &&
-    a.gimbalCompensation === b.gimbalCompensation &&
-    a.reverse === b.reverse
-  )
-}
-
-/** Same lights in the same order (by id). */
-export function trackedLightIdsEqualOrder(a: TrackedLight[], b: TrackedLight[]): boolean {
-  if (a.length !== b.length) {
-    return false
-  }
-  for (let i = 0; i < a.length; i++) {
-    if (a[i]!.id !== b[i]!.id) {
-      return false
-    }
-  }
-  return true
-}
-
-/**
- * Converts resolved position (direction / offset / legacy absolute %) to absolute pan/tilt % for DMX.
- * When `bearingIsFlipped`, direction-mode bearings reflect across SR-SL (US/DS swap) for back-row lights in front-back layout.
- */
-export function resolvePositionToAbsolutePercent(
-  resolved: ResolvedPositionSetting,
-  fixtureConfig: FixtureConfig | undefined,
-  bearingIsFlipped?: boolean,
-): { pan: number; tilt: number } {
-  const c = normalizeFixtureConfig(fixtureConfig)
-  const panDir = logicalPanDir(c)
-
-  const clampAxis = (axis: 'pan' | 'tilt', raw: number): number => {
-    const clamped = clamp(raw, 0, 100)
-    if (raw < -1e-6 || raw > 100 + 1e-6) {
-      log.warn(
-        `[set-position] ${axis} clamped from ${raw.toFixed(2)}% to ${clamped.toFixed(2)}% (fixture range / home limits).`,
-      )
-    }
-    return clamped
-  }
-
-  if (resolved.mode === 'absolute') {
-    return {
-      pan: clampAxis('pan', resolved.pan),
-      tilt: clampAxis('tilt', resolved.tilt),
-    }
-  }
-  const panHomeDeg = (c.panHome / 100) * c.panRangeDeg
-
-  if (resolved.mode === 'offset') {
-    const rawPanMotorDeg = panHomeDeg + panDir * resolved.panOffsetDeg
-    const chosenPanMotorDeg = pickAliasedPanMotorDeg(
-      rawPanMotorDeg,
-      c.panRangeDeg,
-      panHomeDeg,
-      'continuity',
-    )
-    const panRaw = logicalPanPercentFromMotorDeg(chosenPanMotorDeg, c.panRangeDeg)
-    const tiltDir = shouldMirrorTiltForStageRelative(c) ? -1 : 1
-    const tiltRaw =
-      c.tiltHome + tiltDir * degreeOffsetToPercent(resolved.tiltOffsetDeg, c.tiltRangeDeg)
-    return {
-      pan: clampAxis('pan', panRaw),
-      tilt: clampAxis('tilt', tiltRaw),
-    }
-  }
-  const tiltStageZeroPct = (c.tiltStageDeg / c.tiltRangeDeg) * 100
-  const bearingDeg =
-    bearingIsFlipped === true ? reflectBearingUsDs(resolved.bearingDeg) : resolved.bearingDeg
-  const rawPanMotorDeg = c.panStageDeg + panDir * bearingDeg
-  const chosenPanMotorDeg = pickAliasedPanMotorDeg(
-    rawPanMotorDeg,
-    c.panRangeDeg,
-    panHomeDeg,
-    'continuity',
-  )
-  const panRaw = logicalPanPercentFromMotorDeg(chosenPanMotorDeg, c.panRangeDeg)
-  const tiltRaw =
-    tiltStageZeroPct + degreeOffsetToPercent(resolved.angleFromVerticalDeg, c.tiltRangeDeg)
-  return {
-    pan: clampAxis('pan', panRaw),
-    tilt: clampAxis('tilt', tiltRaw),
-  }
-}
-
-interface BuildEffectParams {
-  action: ActionNode
-  lights: TrackedLight[]
-  waitCondition?: WaitCondition
-  /** Time in milliseconds to wait before the effect starts (for chained actions) */
-  waitTime?: number
-  intensityScale?: number
-  // Add resolved values for direct use
-  resolvedTarget?: ResolvedActionTarget
-  resolvedColor?: ResolvedColorSetting
-  resolvedPosition?: ResolvedPositionSetting
-  resolvedTiming?: ResolvedActionTiming
-  resolvedLayer?: number
-}
-
-export interface BuildEffectChainStep {
-  action: ActionNode
-  lights: TrackedLight[]
-  resolvedColor?: ResolvedColorSetting
-  resolvedTiming?: ResolvedActionTiming
-  resolvedLayer?: number
-  intensityScale?: number
-}
-
-const clamp = (value: number, min: number, max: number): number =>
-  Math.max(min, Math.min(max, Number.isFinite(value) ? value : min))
-
-// Resolve a possibly non-numeric literal to a finite number, falling back when it isn't one.
-// A malformed cue param (e.g. a non-numeric duration literal) resolves to NaN through Number(),
-// which would otherwise flow straight into transition timings and light state.
-const finiteOr = <T>(value: unknown, fallback: T): number | T => {
-  const n = Number(value)
-  return Number.isFinite(n) ? n : fallback
-}
-
-const safeDuration = (value: number | undefined, fallback: number, min = 0): number => {
-  if (typeof value !== 'number' || Number.isNaN(value)) {
-    return fallback
-  }
-  return Math.max(min, value)
-}
-
-const resolveColor = (color: ResolvedColorSetting, intensityScale: number): RGBIO => {
-  const rgb = getColor(color.name, color.brightness, color.blendMode ?? 'replace')
-  const clampedIntensityScale = clamp(intensityScale, 0, 1)
-  rgb.intensity = Math.round(rgb.intensity * clampedIntensityScale)
-  // Use opacity from color setting if provided, otherwise default to 1.0
-  rgb.opacity = color.opacity !== undefined ? clamp(color.opacity, 0, 1) : 1.0
-  return rgb
-}
-
-const resolveEasing = (
-  value?: string,
-  fallback: EasingType = EasingType.SIN_IN_OUT,
-): EasingType => {
-  if (!value) {
-    return fallback
-  }
-  const valid = Object.values(EasingType).includes(value as EasingType)
-  return valid ? (value as EasingType) : fallback
-}
-
-const normalizeWaitFor = (
-  timing: ResolvedActionTiming,
-  waitTimeOffset = 0,
-): { waitFor: WaitCondition; waitForTime: number } => {
-  let waitFor: WaitCondition = timing.waitForCondition ?? 'none'
-  const waitForTime = safeDuration(waitTimeOffset + (timing.waitForTime ?? 0), 0, 0)
-
-  // If the transition wants to "start immediately" but has an explicit delay time,
-  // interpret that as a delay gate (matches existing buildEffect behavior).
-  if (waitFor === 'none' && waitForTime > 0) {
-    waitFor = 'delay'
-  }
-
-  return { waitFor, waitForTime }
-}
-
-/** Builds one step transition. timing is ResolvedActionTiming from the effect run (effect var store);
- * for delay-based cues, waitUntilCondition is 'delay' and waitUntilTime is ms; TransitionEngine
- * advances these in handleWaitingUntil on clock ticks, not SongEventHandler. */
-const createSingleColorTransition = (params: {
-  lights: TrackedLight[]
-  layer: number
-  waitFor: WaitCondition
-  waitForTime: number
-  color: RGBIO
-  timing: ResolvedActionTiming
-  easing: EasingType
-}): EffectTransition => {
-  const { lights, layer, waitFor, waitForTime, color, timing, easing } = params
-  const duration = safeDuration(timing.duration, 0, 0)
-
-  // Coerce invalid delay: delay with waitUntilTime <= 0 or NaN is treated as no wait
-  let waitUntilCondition = timing.waitUntilCondition
-  let waitUntilTime = safeDuration(timing.waitUntilTime, 0, 0)
-  if (waitUntilCondition === 'delay' && waitUntilTime <= 0) {
-    waitUntilCondition = 'none'
-    waitUntilTime = 0
-  }
-
-  return {
-    lights,
-    layer,
-    waitForCondition: waitFor,
-    waitForTime: safeDuration(waitForTime, 0, 0),
-    waitForConditionCount: timing.waitForConditionCount,
-    transform: {
-      color,
-      easing,
-      duration,
-    },
-    waitUntilCondition,
-    waitUntilTime,
-    waitUntilConditionCount: timing.waitUntilConditionCount,
-  }
-}
-
-const createSingleColorEffect = (params: {
-  lights: TrackedLight[]
-  layer: number
-  waitFor: WaitCondition
-  color: RGBIO
-  timing: ResolvedActionTiming
-  easing: EasingType
-}): Effect => {
-  const { lights, layer, waitFor, color, timing, easing } = params
-  const duration = safeDuration(timing.duration, 0, 0)
-  const { waitForTime } = normalizeWaitFor(timing, 0)
-
-  // Coerce invalid delay: delay with waitUntilTime <= 0 or NaN is treated as no wait
-  let waitUntilCondition = timing.waitUntilCondition
-  let waitUntilTime = safeDuration(timing.waitUntilTime, 0, 0)
-  if (waitUntilCondition === 'delay' && waitUntilTime <= 0) {
-    waitUntilCondition = 'none'
-    waitUntilTime = 0
-  }
-
-  return {
-    id: 'single-color',
-    description: 'Single color effect',
-    transitions: [
-      {
-        lights,
-        layer,
-        waitForCondition: waitFor,
-        waitForTime: safeDuration(waitForTime, 0, 0),
-        waitForConditionCount: timing.waitForConditionCount,
-        transform: {
-          color,
-          easing,
-          duration,
-        },
-        waitUntilCondition,
-        waitUntilTime,
-        waitUntilConditionCount: timing.waitUntilConditionCount,
-      },
-    ],
-  }
+/** A literal wait condition. A cue or effect whose literal names no condition does not compile. */
+const literalWaitCondition = (source: ValueSource | undefined): WaitCondition => {
+  const value = literalValue(source)
+  return isWaitCondition(value) ? value : 'none'
 }
 
 export class ActionEffectFactory {
-  // Helper to resolve target if needed
-  private static resolveTarget(target: any): ResolvedActionTarget {
-    // Check if already resolved (has array for groups)
-    if (Array.isArray(target.groups)) {
-      return target as ResolvedActionTarget
-    }
-    // Otherwise treat as ValueSource - use literal value or default
-    const groupsValue = target.groups?.source === 'literal' ? String(target.groups.value) : 'front'
-    const filterValue = target.filter?.source === 'literal' ? String(target.filter.value) : 'all'
-
-    return {
-      groups: groupsValue.split(',').map((g) => g.trim()) as LocationGroup[],
-      filter: filterValue as LightTarget,
-    }
-  }
-
-  // Helper to resolve color if needed
-  private static resolveColorSetting(color: any): ResolvedColorSetting {
-    // Check if already resolved
-    if (typeof color.name === 'string' && typeof color.brightness === 'string') {
-      return color as ResolvedColorSetting
-    }
-    // Otherwise treat as ValueSource
-    const name = color.name?.source === 'literal' ? String(color.name.value) : 'blue'
-    const brightness =
-      color.brightness?.source === 'literal' ? String(color.brightness.value) : 'medium'
-    const blendMode =
-      color.blendMode?.source === 'literal' ? String(color.blendMode.value) : 'replace'
+  private static resolveColorSetting(color: NodeColorSetting): ResolvedColorSetting {
     const opacity = color.opacity?.source === 'literal' ? Number(color.opacity.value) : undefined
 
     return {
-      name: name as Color,
-      brightness: brightness as Brightness,
-      blendMode: blendMode as BlendMode,
+      name: parseColor(literalValue(color.name)),
+      brightness: parseBrightness(literalValue(color.brightness)),
+      blendMode: parseBlendMode(literalValue(color.blendMode)),
       opacity: opacity !== undefined ? clamp(opacity, 0, 1) : undefined,
     }
   }
 
-  // Helper to resolve timing if needed
-  private static resolveTiming(timing: any): ResolvedActionTiming {
-    // Check if already resolved
-    if (typeof timing.waitForTime === 'number') {
-      return timing as ResolvedActionTiming
+  /** An action's timing from its literals, with the fallbacks for anything else. */
+  private static resolveTiming(timing: ActionTimingConfig): ResolvedActionTiming {
+    const count = (source: ValueSource | undefined): number | undefined => {
+      const value = literalValue(source)
+      return value === undefined ? undefined : finiteOr(value, undefined)
     }
-    // Otherwise treat as ValueSource
-    const defaults = createDefaultActionTiming()
+    const easing = literalValue(timing.easing)
     return {
-      waitForCondition: timing.waitForCondition ?? defaults.waitForCondition,
-      waitForTime:
-        timing.waitForTime?.source === 'literal' ? finiteOr(timing.waitForTime.value, 0) : 0,
-      waitForConditionCount:
-        timing.waitForConditionCount?.source === 'literal'
-          ? finiteOr(timing.waitForConditionCount.value, undefined)
-          : undefined,
-      duration: timing.duration?.source === 'literal' ? finiteOr(timing.duration.value, 200) : 200,
-      waitUntilCondition: timing.waitUntilCondition ?? defaults.waitUntilCondition,
-      waitUntilTime:
-        timing.waitUntilTime?.source === 'literal' ? finiteOr(timing.waitUntilTime.value, 0) : 0,
-      waitUntilConditionCount:
-        timing.waitUntilConditionCount?.source === 'literal'
-          ? finiteOr(timing.waitUntilConditionCount.value, undefined)
-          : undefined,
-      easing: (() => {
-        const e = timing.easing as string | { source?: string; value?: unknown } | undefined
-        if (e === undefined) return undefined
-        if (typeof e === 'string') return e
-        if (e && typeof e === 'object' && e.source === 'literal') return String(e.value)
-        return undefined
-      })(),
-      level: timing.level?.source === 'literal' ? finiteOr(timing.level.value, 1) : 1,
+      waitForCondition: literalWaitCondition(timing.waitForCondition),
+      waitForTime: finiteOr(literalValue(timing.waitForTime), 0),
+      waitForConditionCount: count(timing.waitForConditionCount),
+      duration: finiteOr(literalValue(timing.duration), 200),
+      waitUntilCondition: literalWaitCondition(timing.waitUntilCondition),
+      waitUntilTime: finiteOr(literalValue(timing.waitUntilTime), 0),
+      waitUntilConditionCount: count(timing.waitUntilConditionCount),
+      easing: easing === undefined ? undefined : String(easing),
+      level: finiteOr(literalValue(timing.level), 1),
     }
   }
 
+  /**
+   * The lights an action targets. A light-array variable in the groups slot names its own lights,
+   * less the strobe-only ones in a cue that is not a strobe cue, and the filter picks among them by
+   * each light's place in the array (see {@link DmxLightManager.getArrayLightsByTarget}). Groups and
+   * a filter held in any other variable read its value, a light array in the filter slot reads as
+   * no text, and text naming neither warns under the cue's own warnings.
+   */
   public static resolveLights(
     lightManager: DmxLightManager,
-    target: any,
+    target: NodeActionTarget,
+    unknownValues: UnknownValueWarnings,
     variableResolver?: (name: string) => VariableValue | undefined,
   ): TrackedLight[] {
-    // Check if groups is a variable reference
-    if (target.groups?.source === 'variable' && variableResolver) {
-      const varValue = variableResolver(target.groups.name)
+    const read = (source: ValueSource): unknown => {
+      if (source.source === 'literal') return source.value
+      const held = variableResolver?.(source.name)
+      return held?.type === 'light-array'
+        ? unknownValues.lightArrayAsText(source.name)
+        : held?.value
+    }
 
-      // If it's a light-array variable, use those exact lights (ignore filter)
-      if (varValue?.type === 'light-array') {
-        return varValue.value as TrackedLight[]
-      }
-
-      // If it's a string variable, treat as group name(s) and resolve with filter
-      if (varValue && typeof varValue.value === 'string') {
-        const groupsStr = varValue.value || 'front'
-        const groups = groupsStr.split(',').map((g) => g.trim()) as LocationGroup[]
-        let filter: LightTarget = 'all'
-        if (target.filter?.source === 'variable' && variableResolver) {
-          const filterVar = variableResolver(target.filter.name)
-          if (filterVar?.value) filter = String(filterVar.value) as LightTarget
-        } else if (target.filter?.source === 'literal') {
-          filter = String(target.filter.value) as LightTarget
-        }
-        return lightManager.getLights(groups, filter)
+    if (target.groups.source === 'variable') {
+      const held = variableResolver?.(target.groups.name)
+      if (held?.type === 'light-array') {
+        return unknownValues.drawableLights(
+          lightManager.getArrayLightsByTarget(
+            held.value,
+            parseLightTarget(read(target.filter), unknownValues),
+          ),
+          lightManager.getStrobeOnlyLightIds(),
+        )
       }
     }
 
-    // Standard group/filter resolution
-    const resolved = this.resolveTarget(target)
-    const groups: LocationGroup[] = resolved.groups.length > 0 ? resolved.groups : ['front']
-    return lightManager.getLights(groups, resolved.filter)
+    const groups = parseLocationGroups(read(target.groups), unknownValues)
+    if (groups.length === 0) return []
+    return lightManager.getLights(groups, parseLightTarget(read(target.filter), unknownValues))
   }
 
   public static buildEffect(params: BuildEffectParams): Effect | null {
@@ -685,3 +299,32 @@ export class ActionEffectFactory {
     }
   }
 }
+
+export {
+  clamp,
+  createSingleColorEffect,
+  createSingleColorTransition,
+  finiteOr,
+  holdThroughFrame,
+  markedEffect,
+  normalizeWaitFor,
+  resolveColor,
+  resolveEasing,
+  safeDuration,
+} from './effectBuilders'
+export type { BuildEffectChainStep, BuildEffectParams } from './effectBuilders'
+
+export {
+  buildSetPositionSubmissionFingerprint,
+  resolvePositionToAbsolutePercent,
+  resolvedMotionPatternSettingsEqual,
+  resolvedMotionPatternSettingsEqualExceptBearing,
+  trackedLightIdsEqualOrder,
+} from './resolvedAction'
+export type {
+  ResolvedActionTarget,
+  ResolvedActionTiming,
+  ResolvedColorSetting,
+  ResolvedMotionPatternSetting,
+  ResolvedPositionSetting,
+} from './resolvedAction'

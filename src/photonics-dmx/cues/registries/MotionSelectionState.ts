@@ -1,4 +1,14 @@
 import type { MotionGroupSelectionMode } from '../types/nodeCueTypes'
+import { HeldSelection } from './HeldSelection'
+import { GroupWeights } from './groupWeightRoll'
+import type { CueGroupWeights } from '../../../shared/cueGroupWeights'
+import { SongLock } from './SongLock'
+
+/** One motion program, as the song lock holds it. */
+interface MotionPick {
+  groupId: string
+  cueId: string
+}
 
 /** Minimal group shape for motion random selection (YARG and Audio cue groups). */
 export interface MotionCueGroupView<TCue> {
@@ -6,47 +16,80 @@ export interface MotionCueGroupView<TCue> {
 }
 
 /**
- * Shared motion-program selection: mode, per-song lock, enabled pool, disabled ids, random pick with default-group fallback.
+ * Shared motion-program selection: mode, per-song lock, enabled pool, disabled ids, random pick by
+ * group weight with default-group fallback.
  * Used by CueRegistry and AudioCueRegistry.
  */
 export class MotionSelectionState<TCue> {
   private motionSelectionMode: MotionGroupSelectionMode = 'perCueChange'
-  private motionLockSelectionsForSong = false
-  private motionLockedGroupId: string | null = null
-  private motionLockedCueId: string | null = null
+  /** The once-per-song lock, holding the live song to one motion program once a pick seeds it */
+  private readonly songLock = new SongLock<MotionPick>()
   private readonly enabledMotionGroups = new Set<string>()
   private readonly disabledMotionCues = new Map<string, Set<string>>()
+
+  /**
+   * Whether each motion group that is not registered is enabled, restored when the id registers
+   * with motion programs, so a library that fails to build, or fails at launch, and later loads
+   * keeps the state the user gave it.
+   */
+  private readonly heldEnabled = new HeldSelection<boolean>()
+
+  /** Each motion group's weight in the random pick, which a reset keeps */
+  private readonly groupWeights = new GroupWeights()
 
   reset(): void {
     this.disabledMotionCues.clear()
     this.motionSelectionMode = 'perCueChange'
-    this.motionLockSelectionsForSong = false
-    this.motionLockedGroupId = null
-    this.motionLockedCueId = null
+    this.songLock.songEnded()
     this.enabledMotionGroups.clear()
+    this.heldEnabled.clear()
   }
 
-  /** When a group is registered with motion programs and no motion group is enabled yet, enable this group. */
+  /**
+   * A group registered with motion programs takes back the enabled state held for it. Any other is
+   * enabled when no motion group is enabled yet.
+   */
   onRegisterGroup(groupId: string, motionCount: number): void {
-    if (motionCount > 0 && this.enabledMotionGroups.size === 0) {
+    const held = this.heldEnabled.take(groupId)
+    if (motionCount === 0) return
+    if (held ?? this.enabledMotionGroups.size === 0) {
       this.enabledMotionGroups.add(groupId)
     }
   }
 
-  onUnregisterGroup(groupId: string): void {
-    this.enabledMotionGroups.delete(groupId)
-    if (this.motionLockedGroupId === groupId) {
-      this.motionLockedGroupId = null
-      this.motionLockedCueId = null
+  /**
+   * A group rebuilt under its id keeps its enabled state while it has motion programs. One that
+   * gains them registers as a motion group, and one that loses them leaves as one.
+   */
+  onReplaceGroup(groupId: string, previousMotionCount: number, motionCount: number): void {
+    if (previousMotionCount > 0 && motionCount > 0) return
+    if (previousMotionCount > 0) {
+      this.onUnregisterGroup(groupId, previousMotionCount)
+    } else {
+      this.onRegisterGroup(groupId, motionCount)
     }
   }
 
+  onUnregisterGroup(groupId: string, motionCount: number): void {
+    if (motionCount > 0) {
+      this.heldEnabled.hold(groupId, this.enabledMotionGroups.has(groupId))
+    }
+    this.enabledMotionGroups.delete(groupId)
+    this.songLock.forget((pick) => pick.groupId === groupId)
+  }
+
+  /** Move the enabled state held for a group that left to the id it registers under next. */
+  renameHeld(fromId: string, toId: string): void {
+    this.heldEnabled.move(fromId, toId)
+  }
+
+  /** A switch to once per song while a song is live locks that song at once. */
   setMotionSelectionMode(mode: MotionGroupSelectionMode): void {
     this.motionSelectionMode = mode
     if (mode === 'perCueChange' || mode === 'none') {
-      this.motionLockSelectionsForSong = false
-      this.motionLockedGroupId = null
-      this.motionLockedCueId = null
+      this.songLock.release()
+    } else if (mode === 'oncePerSong') {
+      this.songLock.engageMidSong()
     }
   }
 
@@ -55,17 +98,11 @@ export class MotionSelectionState<TCue> {
   }
 
   onMotionSongStart(): void {
-    if (this.motionSelectionMode === 'oncePerSong') {
-      this.motionLockSelectionsForSong = true
-      this.motionLockedGroupId = null
-      this.motionLockedCueId = null
-    }
+    this.songLock.songStarted(this.motionSelectionMode === 'oncePerSong')
   }
 
   onMotionSongEnd(): void {
-    this.motionLockSelectionsForSong = false
-    this.motionLockedGroupId = null
-    this.motionLockedCueId = null
+    this.songLock.songEnded()
   }
 
   getRandomMotionCue(
@@ -76,15 +113,10 @@ export class MotionSelectionState<TCue> {
       return null
     }
 
-    if (
-      this.motionSelectionMode === 'oncePerSong' &&
-      this.motionLockSelectionsForSong &&
-      this.motionLockedGroupId !== null &&
-      this.motionLockedCueId !== null
-    ) {
-      const group = getGroup(this.motionLockedGroupId)
-      const cue = group?.motionCues?.get(this.motionLockedCueId)
-      if (cue && !this.isMotionCueDisabled(this.motionLockedGroupId, this.motionLockedCueId)) {
+    const locked = this.songLock.held
+    if (locked !== null) {
+      const cue = getGroup(locked.groupId)?.motionCues?.get(locked.cueId)
+      if (cue && !this.isMotionCueDisabled(locked.groupId, locked.cueId)) {
         return cue
       }
     }
@@ -93,13 +125,19 @@ export class MotionSelectionState<TCue> {
     if (!picked) {
       return null
     }
-
-    if (this.motionSelectionMode === 'oncePerSong' && this.motionLockSelectionsForSong) {
-      this.motionLockedGroupId = picked.groupId
-      this.motionLockedCueId = picked.cueId
-    }
+    this.songLock.seed({ groupId: picked.groupId, cueId: picked.cueId })
 
     return picked.cue
+  }
+
+  /** Set each motion group's weight in the random pick, used from the next pick. */
+  setGroupWeights(weights: Readonly<CueGroupWeights>): void {
+    this.groupWeights.set(weights)
+  }
+
+  /** The program running now, whoever picked it, or null while no motion runs. */
+  notePlaying(pick: MotionPick | null): void {
+    this.songLock.notePlaying(pick)
   }
 
   private pickRandomMotionCue(
@@ -142,7 +180,7 @@ export class MotionSelectionState<TCue> {
       return null
     }
 
-    const randomGroupId = candidateGroups[Math.floor(Math.random() * candidateGroups.length)]
+    const randomGroupId = this.groupWeights.pick(candidateGroups)!.groupId
     const group = getGroup(randomGroupId)!
     const motionMap = group.motionCues!
     const availableIds = Array.from(motionMap.keys()).filter(
@@ -157,14 +195,7 @@ export class MotionSelectionState<TCue> {
     for (const [groupId, cueIds] of Object.entries(map)) {
       this.disabledMotionCues.set(groupId, new Set(cueIds))
     }
-    if (
-      this.motionLockedGroupId &&
-      this.motionLockedCueId &&
-      this.isMotionCueDisabled(this.motionLockedGroupId, this.motionLockedCueId)
-    ) {
-      this.motionLockedGroupId = null
-      this.motionLockedCueId = null
-    }
+    this.songLock.forget((pick) => this.isMotionCueDisabled(pick.groupId, pick.cueId))
   }
 
   isMotionCueDisabled(groupId: string, cueId: string): boolean {
@@ -178,10 +209,19 @@ export class MotionSelectionState<TCue> {
         this.enabledMotionGroups.add(id)
       }
     }
-    if (this.motionLockedGroupId && !this.enabledMotionGroups.has(this.motionLockedGroupId)) {
-      this.motionLockedGroupId = null
-      this.motionLockedCueId = null
-    }
+    this.songLock.forget((pick) => !this.enabledMotionGroups.has(pick.groupId))
+  }
+
+  /**
+   * Hold the stored selection for each known motion group `groupsHasMotion` does not hold, so one
+   * that registers later is enabled only when the stored enabled ids include it.
+   */
+  holdStoredMotionGroups(
+    enabledIds: readonly string[],
+    knownIds: readonly string[],
+    groupsHasMotion: (groupId: string) => boolean,
+  ): void {
+    this.heldEnabled.holdStored(enabledIds, knownIds, groupsHasMotion, (enabled) => enabled)
   }
 
   getEnabledMotionGroups(): string[] {

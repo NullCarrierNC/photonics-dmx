@@ -8,6 +8,7 @@ import {
   type DmxFixture,
   type LightingConfiguration,
 } from '../../photonics-dmx/types'
+import type { DmxAccessoriesConfig } from '../../photonics-dmx/types/accessories'
 
 function makeAjv(): Ajv {
   const ajv = new Ajv({ allErrors: true, allowUnionTypes: true, strict: false })
@@ -27,10 +28,10 @@ const cueDomainEntrySchema = {
       type: 'object',
       additionalProperties: { type: 'array', items: { type: 'string' } },
     },
-    // Constrained to the valid CueDomainSelectionMode values so a corrupt value fails validation
-    // and routes through corruption-recovery rather than being coerced to a default by the
-    // getters. Shared across all cue domains (lighting reads oncePerSong|withinSong; motion reads
-    // oncePerSong|perCueChange|none). Optional; additionalProperties stays true so newer config
+    // Constrained to the valid CueDomainSelectionMode values, so a stored value outside them fails
+    // validation and the load's field repair puts that field back to its default. Shared across
+    // all cue domains (lighting reads oncePerSong or withinSong, motion reads oncePerSong,
+    // perCueChange or none). Optional, and additionalProperties stays true so newer config
     // versions still validate.
     selectionMode: { type: 'string', enum: ['oncePerSong', 'perCueChange', 'withinSong', 'none'] },
     activeCueRef: {
@@ -46,6 +47,24 @@ const cueDomainEntrySchema = {
     },
     probabilityPercent: { type: 'number' },
     minimumHoldMs: { type: 'number' },
+    consistencyWindowMs: { type: 'number' },
+    preferredCueList: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['cueType', 'groupId', 'percent'],
+        properties: {
+          cueType: { type: 'string' },
+          groupId: { type: 'string' },
+          percent: { type: 'integer', minimum: 0, maximum: 100 },
+        },
+        additionalProperties: true,
+      },
+    },
+    groupWeights: {
+      type: 'object',
+      additionalProperties: { type: 'integer', minimum: 0, maximum: 100 },
+    },
   },
   additionalProperties: true,
 } as const
@@ -63,18 +82,32 @@ const cueDomainsSchema = (() => {
   }
 })()
 
+/**
+ * Top-level preference keys the schema demands. A stored file missing any of these fails
+ * validation and is moved aside, so the load-time seeding uses this same list to fill them in.
+ */
+export const REQUIRED_PREFERENCE_KEYS = ['cueDomains', 'clockRate'] as const
+
 const appPreferencesDataSchema = {
   type: 'object',
-  required: ['effectDebounce', 'complex', 'cueDomains', 'cueConsistencyWindow', 'clockRate'],
+  required: [...REQUIRED_PREFERENCE_KEYS],
   properties: {
-    effectDebounce: { type: 'number' },
-    complex: { type: 'boolean' },
     cueDomains: cueDomainsSchema,
-    cueConsistencyWindow: { type: 'number' },
     clockRate: { type: 'number' },
-    // Optional (not required) so prefs.json from installs predating this field still validate;
-    // ConfigurationManager reads default to 20000 when absent.
+    // Optional so prefs.json from installs predating this field still validate. Its readers in
+    // main take 20000 when it is absent.
     yargFallbackCueTimeMs: { type: 'number' },
+    yargCueMaxLifetimeMs: { type: 'number' },
+    notices: {
+      type: 'object',
+      properties: {
+        enabled: { type: 'boolean' },
+        permissionAnswered: { type: 'boolean' },
+        dismissedIds: { type: 'array', items: { type: 'integer', minimum: 1 } },
+        lastCheckedAt: { type: ['string', 'null'] },
+      },
+      additionalProperties: true,
+    },
   },
   additionalProperties: true,
 }
@@ -94,6 +127,21 @@ const userLightsDataSchema = {
 }
 
 const validateUserLightsCompiled = ajv.compile(userLightsDataSchema)
+
+const accessoriesDataSchema = {
+  type: 'object',
+  required: ['accessories'],
+  properties: {
+    accessories: {
+      type: 'array',
+      items: { type: 'object', additionalProperties: true },
+    },
+    schemaVersion: { type: 'number' },
+  },
+  additionalProperties: true,
+}
+
+const validateAccessoriesCompiled = ajv.compile(accessoriesDataSchema)
 
 const lightingStrobe = new Set<string>(Object.values(ConfigStrobeType) as string[])
 
@@ -139,6 +187,7 @@ const dmxRigsDataSchema = {
   properties: {
     rigs: { type: 'array', items: rigEntrySchema },
     schemaVersion: { type: 'number' },
+    fixtureSchemaVersion: { type: 'number' },
   },
   additionalProperties: true,
 }
@@ -197,8 +246,22 @@ export function validateAppPreferencesData(data: AppPreferences): ConfigValidati
   return runValidate(validateAppPreferencesCompiled, data, 'prefs')
 }
 
+/**
+ * Every schema error in `data`, with the path it points at, for a caller that repairs fields. Read
+ * straight after the call, since the compiled validator holds only its latest errors.
+ */
+export function appPreferenceErrors(data: unknown): ErrorObject[] {
+  return validateAppPreferencesCompiled(data)
+    ? []
+    : [...(validateAppPreferencesCompiled.errors ?? [])]
+}
+
 export function validateUserLightsData(data: { lights: DmxFixture[] }): ConfigValidationOutcome {
   return runValidate(validateUserLightsCompiled, data, 'lights')
+}
+
+export function validateAccessoriesData(data: DmxAccessoriesConfig): ConfigValidationOutcome {
+  return runValidate(validateAccessoriesCompiled, data, 'accessories')
 }
 
 export function validateLightingLayoutData(data: LightingConfiguration): ConfigValidationOutcome {

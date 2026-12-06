@@ -1,71 +1,55 @@
 import { app, IpcMain } from 'electron'
 import { ControllerManager } from '../../controllers/ControllerManager'
-import { setGlobalBrightnessConfig } from '../../../photonics-dmx/helpers/dmxHelpers'
-import { ipcError } from '../ipcResult'
+import { applyAfterSave, ipcError } from '../ipcResult'
 import { CONFIG } from '../../../shared/ipcChannels'
-import { validatePreferencesPayload } from '../inputValidation'
+import type { BlackoutShortcutBinding } from '../../../shared/blackoutShortcut'
+import { validatePreferencesSave } from '../inputValidation'
 import { createLogger } from '../../../shared/logger'
+import { handleInvoke, handlePersistingInvoke } from '../handleInvoke'
+import { applySavedPreferences } from './preferenceLiveApply'
 const log = createLogger('preferences-handlers')
 
+/**
+ * @param onBlackoutShortcutChanged Rebinds the application's system-wide blackout shortcut after a
+ *   save changes its key or scope.
+ */
 export function registerPreferencesDiagnosticsConfigHandlers(
   ipcMain: IpcMain,
   controllerManager: ControllerManager,
+  onBlackoutShortcutChanged: (binding: BlackoutShortcutBinding) => void,
 ): void {
-  ipcMain.handle(CONFIG.GET_APP_VERSION, () => {
+  handleInvoke(ipcMain, CONFIG.GET_APP_VERSION, log, () => {
     return app.getVersion()
   })
 
-  ipcMain.handle(CONFIG.GET_VALIDATION_ERRORS, () => {
+  handleInvoke(ipcMain, CONFIG.GET_VALIDATION_ERRORS, log, () => {
     return controllerManager.flushValidationErrors()
   })
 
-  ipcMain.handle(CONFIG.GET_CORRUPT_RECOVERY_EVENTS, () => {
+  handleInvoke(ipcMain, CONFIG.GET_CORRUPT_RECOVERY_EVENTS, log, () => {
     return { files: controllerManager.getConfig().drainConfigCorruptRecovery() }
   })
 
-  ipcMain.handle(CONFIG.GET_PREFS, async () => {
+  handleInvoke(ipcMain, CONFIG.GET_PREFS, log, async () => {
     return controllerManager.getConfig().getAllPreferences()
   })
 
-  ipcMain.handle(CONFIG.SAVE_PREFS, async (_, updates: unknown) => {
+  handlePersistingInvoke(ipcMain, CONFIG.SAVE_PREFS, log, async (_, updates: unknown) => {
     try {
-      const validation = validatePreferencesPayload(updates)
+      const config = controllerManager.getConfig()
+      const validation = validatePreferencesSave(updates, () => config.getAudioGameModeConfig())
       if (!validation.ok) {
         return { success: false, error: validation.error }
       }
-      await controllerManager.getConfig().updatePreferences(validation.value)
-
-      if (validation.value.brightness) {
-        const brightnessConfig = controllerManager.getConfig().getAllPreferences().brightness
-        if (brightnessConfig) {
-          setGlobalBrightnessConfig(brightnessConfig)
-        }
-      }
-
-      // Hot-swap the publisher's output-rate governor — no need to restart controllers
-      // (which would tear down senders / interrupt DMX output) just to change a single number.
-      if (typeof validation.value.globalDmxPublishingRateHz === 'number') {
-        const publisher = controllerManager.getDmxPublisher()
-        if (publisher) {
-          publisher.setOutputRateHz(validation.value.globalDmxPublishingRateHz)
-        }
-      }
-
-      // Same hot-swap treatment as the rate above.
-      if (typeof validation.value.whiteChannelMixMode === 'string') {
-        const publisher = controllerManager.getDmxPublisher()
-        if (publisher) {
-          publisher.setWhiteChannelMixMode(validation.value.whiteChannelMixMode)
-        }
-      }
-
-      if (typeof validation.value.venuePostProcessingEnabled === 'boolean') {
-        controllerManager
-          .getVenueFrameProcessor()
-          .setVenuePostProcessingEnabled(validation.value.venuePostProcessingEnabled)
-      }
-
-      return { success: true }
+      const masterAtSaveStart = controllerManager.getMasterOutput().getSnapshot()
+      await config.updatePreferences(validation.value)
+      return await applyAfterSave(log, 'preferences', () =>
+        applySavedPreferences(validation.value, {
+          controllerManager,
+          onBlackoutShortcutChanged,
+          masterAtSaveStart,
+        }),
+      )
     } catch (error) {
       log.error('Error saving preferences:', error)
       return ipcError(error)

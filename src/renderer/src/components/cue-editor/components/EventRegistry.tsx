@@ -1,9 +1,11 @@
-import React, { useState } from 'react'
-import type {
-  EventDefinition,
-  NodeCueFile,
-} from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
+import React, { useId, useState } from 'react'
+import Modal from '../../Modal'
+import type { EventDefinition } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
+import { nameIssue } from '../../../../../photonics-dmx/cues/node/cueValueRules'
+import FieldIssue, { issueAttributes } from './shared/FieldIssue'
 import type { EditorDocument } from '../lib/types'
+import { useConfirm } from '../../../hooks/useConfirm'
+import { useToast } from '../../../hooks/useToast'
 
 type Props = {
   editorDoc: EditorDocument | null
@@ -18,17 +20,20 @@ const EventRegistry: React.FC<Props> = ({
   onEventsChange,
   getEventReferences,
 }) => {
+  const confirm = useConfirm()
+  const { showToast } = useToast()
   const [showDialog, setShowDialog] = useState<boolean>(false)
   const [editingEvent, setEditingEvent] = useState<EventDefinition | null>(null)
   const [formData, setFormData] = useState<Partial<EventDefinition>>({
     name: '',
     description: '',
   })
+  const dialogTitleId = useId()
+  const nameIssueId = useId()
+  const typedNameIssue = formData.name ? nameIssue('event', formData.name) : null
 
   const currentCue =
-    editorDoc?.mode === 'cue'
-      ? (editorDoc.file as NodeCueFile).cues.find((c) => c.id === selectedCueId)
-      : null
+    editorDoc?.mode === 'cue' ? editorDoc.file.cues.find((c) => c.id === selectedCueId) : null
   const cueEvents = currentCue?.events ?? []
 
   const openDialog = (existing?: EventDefinition) => {
@@ -56,7 +61,11 @@ const EventRegistry: React.FC<Props> = ({
 
   const handleSave = () => {
     if (!formData.name) {
-      alert('Please enter an event name')
+      showToast('Please enter an event name', 'error')
+      return
+    }
+    if (typedNameIssue) {
+      showToast(`${typedNameIssue.message}.`, 'error')
       return
     }
 
@@ -72,7 +81,7 @@ const EventRegistry: React.FC<Props> = ({
     } else {
       // Check for duplicate names
       if (updatedEvents.some((e) => e.name === newEvent.name)) {
-        alert(`An event named "${newEvent.name}" already exists`)
+        showToast(`An event named "${newEvent.name}" already exists`, 'error')
         return
       }
       updatedEvents.push(newEvent)
@@ -81,16 +90,23 @@ const EventRegistry: React.FC<Props> = ({
     closeDialog()
   }
 
-  const handleDelete = (eventName: string) => {
+  const handleDelete = async (eventName: string) => {
     const references = getEventReferences(eventName)
     if (references.length > 0) {
-      alert(`Cannot delete "${eventName}". It is referenced by: ${references.join(', ')}`)
+      showToast(
+        `Cannot delete "${eventName}". It is referenced by: ${references.join(', ')}`,
+        'error',
+      )
       return
     }
 
-    if (!confirm(`Delete event "${eventName}"?`)) {
-      return
-    }
+    const confirmed = await confirm({
+      title: 'Delete event',
+      message: `Delete event "${eventName}"?`,
+      confirmLabel: 'Delete',
+      danger: true,
+    })
+    if (!confirmed) return
 
     const updatedEvents = cueEvents.filter((e) => e.name !== eventName)
     onEventsChange(updatedEvents)
@@ -127,7 +143,7 @@ const EventRegistry: React.FC<Props> = ({
               cueEvents.map((event) => (
                 <div
                   key={event.name}
-                  className="flex items-center gap-2 text-[11px] p-1.5 rounded border border-purple-200 dark:border-purple-700 bg-purple-50 dark:bg-purple-900/30">
+                  className="flex items-center gap-2 text-[11px] p-1.5 rounded-sm border border-purple-200 dark:border-purple-700 bg-purple-50 dark:bg-purple-900/30">
                   <div className="flex-1 min-w-0">
                     <div className="font-mono font-semibold truncate">{event.name}</div>
                     {event.description && (
@@ -141,7 +157,7 @@ const EventRegistry: React.FC<Props> = ({
                   </button>
                   <button
                     className="text-red-500 hover:underline text-[10px]"
-                    onClick={() => handleDelete(event.name)}>
+                    onClick={() => void handleDelete(event.name)}>
                     Del
                   </button>
                 </div>
@@ -153,52 +169,57 @@ const EventRegistry: React.FC<Props> = ({
 
       {/* Add/Edit Dialog */}
       {showDialog && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6 w-96 max-w-full">
-            <h3 className="font-semibold text-lg mb-4">{editingEvent ? 'Edit' : 'Add'} Event</h3>
-            <div className="space-y-3">
-              <label className="flex flex-col font-medium text-sm">
-                Name
-                <input
-                  type="text"
-                  className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
-                  value={formData.name ?? ''}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="eventName"
-                  pattern="[a-zA-Z_][a-zA-Z0-9_]*"
-                  disabled={!!editingEvent}
-                />
-                <span className="text-[10px] text-gray-500 mt-1">
-                  Must start with letter or underscore
-                </span>
-              </label>
+        <Modal
+          onClose={closeDialog}
+          labelledBy={dialogTitleId}
+          dismissible={false}
+          panelClassName="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6 w-96 max-w-full">
+          <h3 id={dialogTitleId} className="font-semibold text-lg mb-4">
+            {editingEvent ? 'Edit' : 'Add'} Event
+          </h3>
+          <div className="space-y-3">
+            <label className="flex flex-col font-medium text-sm">
+              Name
+              <input
+                type="text"
+                className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+                value={formData.name ?? ''}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                placeholder="eventName"
+                disabled={!!editingEvent}
+                {...issueAttributes(typedNameIssue, nameIssueId)}
+              />
+              <FieldIssue issue={typedNameIssue} id={nameIssueId} />
+              <span className="text-[10px] text-gray-500 mt-1">
+                Must start with letter or underscore
+              </span>
+            </label>
 
-              <label className="flex flex-col font-medium text-sm">
-                Description (optional)
-                <input
-                  type="text"
-                  className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
-                  value={formData.description ?? ''}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  placeholder="What this event is for"
-                />
-              </label>
-            </div>
-
-            <div className="flex gap-2 mt-6">
-              <button
-                className="flex-1 px-3 py-2 rounded bg-purple-600 text-white hover:bg-purple-500"
-                onClick={handleSave}>
-                Save
-              </button>
-              <button
-                className="px-3 py-2 rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600"
-                onClick={closeDialog}>
-                Cancel
-              </button>
-            </div>
+            <label className="flex flex-col font-medium text-sm">
+              Description (optional)
+              <input
+                type="text"
+                className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+                value={formData.description ?? ''}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                placeholder="What this event is for"
+              />
+            </label>
           </div>
-        </div>
+
+          <div className="flex gap-2 mt-6">
+            <button
+              className="flex-1 px-3 py-2 rounded-sm bg-purple-600 text-white hover:bg-purple-500"
+              onClick={handleSave}>
+              Save
+            </button>
+            <button
+              className="px-3 py-2 rounded-sm bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600"
+              onClick={closeDialog}>
+              Cancel
+            </button>
+          </div>
+        </Modal>
       )}
     </>
   )

@@ -1,8 +1,6 @@
 export enum Pages {
   Status = 'Status',
-  MyLights = 'MyLights',
-  LightLayout = 'LightLayout',
-  DmxConsole = 'DmxConsole',
+  DmxSetup = 'DmxSetup',
   NetworkDebug = 'NetworkDebug',
   CuePreview = 'CuePreview',
   CueSimulation = 'CueSimulation',
@@ -10,4 +8,5 @@ export enum Pages {
   CueEditor = 'CueEditor',
   Preferences = 'Preferences',
   About = 'About',
+  Notifications = 'Notifications',
 }

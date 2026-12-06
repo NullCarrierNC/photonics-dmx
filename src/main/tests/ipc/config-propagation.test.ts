@@ -2,16 +2,12 @@
  * Config-propagation IPC tests: verifies that SAVE_DMX_RIG, setConsoleFixtureConfig, and
  * DELETE_DMX_RIG trigger the correct controller restart/refresh strategy, and that SAVE_PREFS
  * hot-swaps the publisher settings that must apply without a restart.
- *
- * Regression coverage for the config-staleness bugs fixed alongside the inversion pipeline:
- *   - Bug 2: SAVE_DMX_RIG didn't call restartControllers when config fields changed
- *   - Bug 3: setConsoleFixtureConfig only called refreshActiveRigs, leaving sequencer stale
  */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { withCollaboratorGetters } from './managerFacades'
 import { ConfigStrobeType } from '../../../photonics-dmx/types'
 import { CONFIG } from '../../../shared/ipcChannels'
-import { LIGHT } from '../../../shared/ipcChannels'
+import { LIGHT, RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 
 // --- Mocks set up before any imports that use them ---
 
@@ -23,13 +19,11 @@ const mockIpcMain = {
 // Config object returned by controllerManager.getConfig()
 const mockConfig = {
   getDmxRig: jest.fn(),
-  saveDmxRig: jest.fn().mockImplementation(() => Promise.resolve()),
-  deleteDmxRig: jest.fn().mockImplementation(() => Promise.resolve()),
+  saveDmxRig: jest.fn(async (): Promise<boolean> => false),
+  deleteDmxRig: jest.fn(async (): Promise<boolean> => false),
   getDmxRigs: jest.fn().mockImplementation(() => Promise.resolve([])),
   getLightLibrary: jest.fn().mockReturnValue([]),
   getUserLights: jest.fn().mockReturnValue([]),
-  getLightingLayout: jest.fn().mockReturnValue(null),
-  updateUserLights: jest.fn().mockImplementation(() => Promise.resolve()),
   getAllPreferences: jest.fn().mockReturnValue({}),
   getPreference: jest.fn().mockReturnValue(undefined),
   updatePreferences: jest.fn().mockImplementation(() => Promise.resolve()),
@@ -46,15 +40,22 @@ const mockVenueFrameProcessor = {
   setVenuePostProcessingEnabled: jest.fn(),
 }
 
+const mockMasterOutput = {
+  setDimmerPercent: jest.fn(),
+  setStrobeOutputEnabled: jest.fn(),
+  getSnapshot: jest.fn(() => ({ dimmerPercent: 100, blackout: false, strobeOutputEnabled: true })),
+}
+
 const mockControllerManager = withCollaboratorGetters({
   getConfig: jest.fn().mockReturnValue(mockConfig),
   restartControllers: jest.fn().mockImplementation(() => Promise.resolve()),
-  refreshActiveRigs: jest.fn(),
   setConsoleFixtureConfig: jest.fn().mockImplementation(() => Promise.resolve({ success: true })),
   flushValidationErrors: jest.fn().mockReturnValue([]),
   getIsInitialized: jest.fn().mockReturnValue(true),
   getDmxPublisher: jest.fn().mockReturnValue(mockPublisher),
   getVenueFrameProcessor: jest.fn().mockReturnValue(mockVenueFrameProcessor),
+  getMasterOutput: jest.fn().mockReturnValue(mockMasterOutput),
+  applyRb3ProcessingMode: jest.fn(async () => {}),
 })
 
 const mockSendToAllWindows = jest.fn()
@@ -66,8 +67,9 @@ jest.mock('electron', () => ({
 
 jest.mock('../../utils/windowUtils', () => ({ sendToAllWindows: mockSendToAllWindows }))
 
+const mockSetBlackoutShortcut = jest.fn()
+
 // These registries are imported inside config-handlers; mock them to avoid side effects
-jest.mock('../../../photonics-dmx/cues', () => ({}))
 jest.mock('../../../photonics-dmx/cues/registries/CueRegistry', () => ({
   CueRegistry: {
     getInstance: jest.fn().mockReturnValue({
@@ -92,6 +94,7 @@ jest.mock('../../../photonics-dmx/helpers/dmxHelpers', () => ({
 
 import { setupConfigHandlers } from '../../ipc/config-handlers'
 import { setupConsoleHandlers } from '../../ipc/console-handlers'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 /** Build a minimal valid DmxRig payload for SAVE_DMX_RIG. */
 function makeRig(id: string, active: boolean) {
@@ -114,10 +117,10 @@ function makeRig(id: string, active: boolean) {
 function captureHandlers(): Map<string, (event: unknown, ...args: any[]) => Promise<any>> {
   const handlers = new Map<string, (event: unknown, ...args: any[]) => Promise<any>>()
   mockIpcMain.handle.mockImplementation((channel: string, handler: any) => {
-    handlers.set(channel, handler)
+    handlers.set(channel, calledFromRenderer(handler))
   })
   mockIpcMain.on.mockImplementation((channel: string, handler: any) => {
-    handlers.set(channel, handler)
+    handlers.set(channel, calledFromRenderer(handler))
   })
   return handlers
 }
@@ -127,39 +130,56 @@ describe('SAVE_DMX_RIG config propagation', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
-    mockConfig.saveDmxRig.mockImplementation(() => Promise.resolve())
+    mockConfig.saveDmxRig.mockImplementation(() => Promise.resolve(false))
     handlers = captureHandlers()
-    setupConfigHandlers(mockIpcMain as any, mockControllerManager as any)
+    setupConfigHandlers(mockIpcMain as any, mockControllerManager as any, mockSetBlackoutShortcut)
   })
 
-  it('calls restartControllers when saving an active rig', async () => {
-    mockConfig.getDmxRig.mockReturnValue(null) // new rig, no previous state
+  it('calls restartControllers when saveDmxRig answers that the write touched an active rig', async () => {
+    mockConfig.saveDmxRig.mockResolvedValue(true)
     const handler = handlers.get(CONFIG.SAVE_DMX_RIG)!
     const rig = makeRig('rig-1', true)
     await handler({}, rig)
     expect(mockControllerManager.restartControllers).toHaveBeenCalledTimes(1)
   })
 
-  it('calls restartControllers when deactivating a previously active rig', async () => {
-    // Previous state: active. New state: inactive.
-    mockConfig.getDmxRig.mockReturnValue({ active: true })
+  it('calls restartControllers for an inactive rig payload when saveDmxRig answers true', async () => {
+    mockConfig.saveDmxRig.mockResolvedValue(true)
     const handler = handlers.get(CONFIG.SAVE_DMX_RIG)!
     const rig = makeRig('rig-1', false)
     await handler({}, rig)
     expect(mockControllerManager.restartControllers).toHaveBeenCalledTimes(1)
   })
 
-  it('does not call restartControllers when saving an inactive rig that was never active', async () => {
-    mockConfig.getDmxRig.mockReturnValue(null) // no previous state → previously inactive
+  it('does not call restartControllers when saveDmxRig answers false', async () => {
+    mockConfig.saveDmxRig.mockResolvedValue(false)
     const handler = handlers.get(CONFIG.SAVE_DMX_RIG)!
     const rig = makeRig('rig-1', false)
     await handler({}, rig)
     expect(mockControllerManager.restartControllers).not.toHaveBeenCalled()
-    expect(mockControllerManager.refreshActiveRigs).not.toHaveBeenCalled()
+  })
+
+  it('tells every window the rigs changed, before the restart', async () => {
+    mockConfig.saveDmxRig.mockResolvedValue(true)
+    const handler = handlers.get(CONFIG.SAVE_DMX_RIG)!
+    await handler({}, makeRig('rig-1', true))
+    expect(mockSendToAllWindows).toHaveBeenCalledWith(RENDERER_RECEIVE.DMX_RIGS_CHANGED, undefined)
+    expect(mockSendToAllWindows.mock.invocationCallOrder[0]).toBeLessThan(
+      mockControllerManager.restartControllers.mock.invocationCallOrder[0],
+    )
+  })
+
+  it('tells every window the rigs changed when the restart fails', async () => {
+    mockConfig.saveDmxRig.mockResolvedValue(true)
+    mockControllerManager.restartControllers.mockImplementationOnce(() =>
+      Promise.reject(new Error('teardown failed')),
+    )
+    const handler = handlers.get(CONFIG.SAVE_DMX_RIG)!
+    await handler({}, makeRig('rig-1', true))
+    expect(mockSendToAllWindows).toHaveBeenCalledWith(RENDERER_RECEIVE.DMX_RIGS_CHANGED, undefined)
   })
 
   it('returns { success: true } on a valid save', async () => {
-    mockConfig.getDmxRig.mockReturnValue(null)
     const handler = handlers.get(CONFIG.SAVE_DMX_RIG)!
     const result = await handler({}, makeRig('rig-2', false))
     expect(result).toEqual({ success: true })
@@ -213,28 +233,31 @@ describe('DELETE_DMX_RIG propagation', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
-    mockConfig.deleteDmxRig.mockImplementation(() => Promise.resolve())
+    mockConfig.deleteDmxRig.mockImplementation(() => Promise.resolve(false))
     handlers = captureHandlers()
-    setupConfigHandlers(mockIpcMain as any, mockControllerManager as any)
+    setupConfigHandlers(mockIpcMain as any, mockControllerManager as any, mockSetBlackoutShortcut)
   })
 
-  it('calls restartControllers when deleting an active rig', async () => {
-    mockConfig.getDmxRig.mockReturnValue({ active: true })
+  it('calls restartControllers when deleteDmxRig answers that the rig was active', async () => {
+    mockConfig.deleteDmxRig.mockResolvedValue(true)
     const handler = handlers.get(CONFIG.DELETE_DMX_RIG)!
     await handler({}, 'rig-1')
     expect(mockControllerManager.restartControllers).toHaveBeenCalledTimes(1)
   })
 
-  it('does not call restartControllers or refreshActiveRigs when deleting an inactive rig', async () => {
-    mockConfig.getDmxRig.mockReturnValue({ active: false })
+  it('does not call restartControllers when deleteDmxRig answers false', async () => {
     const handler = handlers.get(CONFIG.DELETE_DMX_RIG)!
     await handler({}, 'rig-1')
     expect(mockControllerManager.restartControllers).not.toHaveBeenCalled()
-    expect(mockControllerManager.refreshActiveRigs).not.toHaveBeenCalled()
+  })
+
+  it('tells every window the rigs changed', async () => {
+    const handler = handlers.get(CONFIG.DELETE_DMX_RIG)!
+    await handler({}, 'rig-1')
+    expect(mockSendToAllWindows).toHaveBeenCalledWith(RENDERER_RECEIVE.DMX_RIGS_CHANGED, undefined)
   })
 
   it('returns { success: true } on a valid delete', async () => {
-    mockConfig.getDmxRig.mockReturnValue(null)
     const handler = handlers.get(CONFIG.DELETE_DMX_RIG)!
     const result = await handler({}, 'rig-1')
     expect(result).toEqual({ success: true })
@@ -248,7 +271,7 @@ describe('SAVE_PREFS publisher hot-swap', () => {
     jest.clearAllMocks()
     mockControllerManager.getDmxPublisher.mockReturnValue(mockPublisher)
     handlers = captureHandlers()
-    setupConfigHandlers(mockIpcMain as any, mockControllerManager as any)
+    setupConfigHandlers(mockIpcMain as any, mockControllerManager as any, mockSetBlackoutShortcut)
   })
 
   it('persists a White Channel Mix Mode change and applies it without a restart', async () => {
@@ -267,6 +290,21 @@ describe('SAVE_PREFS publisher hot-swap', () => {
     expect(mockControllerManager.restartControllers).not.toHaveBeenCalled()
   })
 
+  it('answers a landed save as saved and names the failure when applying it throws', async () => {
+    mockPublisher.setWhiteChannelMixMode.mockImplementationOnce(() => {
+      throw new Error('publisher gone')
+    })
+
+    const result = await handlers.get(CONFIG.SAVE_PREFS)!(
+      {},
+      { whiteChannelMixMode: 'always-rgbw', globalDmxPublishingRateHz: 30 },
+    )
+
+    expect(result).toEqual({ success: true, applyError: 'publisher gone' })
+    expect(mockConfig.updatePreferences).toHaveBeenCalledTimes(1)
+    expect(mockPublisher.setOutputRateHz).toHaveBeenCalledWith(30)
+  })
+
   it('rejects an unknown mode without persisting or applying it', async () => {
     const result = await handlers.get(CONFIG.SAVE_PREFS)!({}, { whiteChannelMixMode: 'rgbw' })
 
@@ -276,11 +314,22 @@ describe('SAVE_PREFS publisher hot-swap', () => {
   })
 
   it('leaves the mode alone when the payload does not carry it', async () => {
-    const result = await handlers.get(CONFIG.SAVE_PREFS)!({}, { effectDebounce: 5 })
+    const result = await handlers.get(CONFIG.SAVE_PREFS)!({}, { leftMenuCollapsed: true })
 
     expect(result).toEqual({ success: true })
     expect(mockPublisher.setWhiteChannelMixMode).not.toHaveBeenCalled()
     expect(mockVenueFrameProcessor.setVenuePostProcessingEnabled).not.toHaveBeenCalled()
+  })
+
+  it('applies an RB3 processing mode change to the running session', async () => {
+    const result = await handlers.get(CONFIG.SAVE_PREFS)!(
+      {},
+      { rb3Prefs: { processingMode: 'cue' } },
+    )
+
+    expect(result).toEqual({ success: true })
+    expect(mockControllerManager.applyRb3ProcessingMode).toHaveBeenCalledTimes(1)
+    expect(mockControllerManager.restartControllers).not.toHaveBeenCalled()
   })
 
   it('persists a venue post-processing change and applies it without a restart', async () => {
@@ -300,6 +349,78 @@ describe('SAVE_PREFS publisher hot-swap', () => {
     expect(result.success).toBe(false)
     expect(mockConfig.updatePreferences).not.toHaveBeenCalled()
     expect(mockVenueFrameProcessor.setVenuePostProcessingEnabled).not.toHaveBeenCalled()
+  })
+
+  it('persists a lag compensation change without restarting anything', async () => {
+    // The publisher reads this per frame, so storing it is the whole of applying it. A restart
+    // here would drop the running cues for a setting the user is expected to tune mid-song.
+    const result = await handlers.get(CONFIG.SAVE_PREFS)!({}, { videoLagCompensationMs: 180 })
+
+    expect(result).toEqual({ success: true })
+    expect(mockConfig.updatePreferences).toHaveBeenCalledWith({ videoLagCompensationMs: 180 })
+    expect(mockControllerManager.restartControllers).not.toHaveBeenCalled()
+  })
+
+  it('refuses a lag compensation that is not a usable number', async () => {
+    const result = await handlers.get(CONFIG.SAVE_PREFS)!({}, { videoLagCompensationMs: 'slow' })
+
+    expect(result.success).toBe(false)
+    expect(mockConfig.updatePreferences).not.toHaveBeenCalled()
+  })
+
+  it('rebinds the blackout shortcut in this process and in every window', async () => {
+    mockConfig.getAllPreferences.mockReturnValue({
+      blackoutShortcutKey: 'backquote',
+      blackoutShortcutScope: 'system-wide',
+    })
+
+    const result = await handlers.get(CONFIG.SAVE_PREFS)!({}, { blackoutShortcutKey: 'backquote' })
+
+    expect(result).toEqual({ success: true })
+    const binding = { key: 'backquote', scope: 'system-wide' }
+    expect(mockSetBlackoutShortcut).toHaveBeenCalledWith(binding)
+    expect(mockSendToAllWindows).toHaveBeenCalledWith(
+      RENDERER_RECEIVE.BLACKOUT_SHORTCUT_CHANGED,
+      binding,
+    )
+  })
+
+  it('announces the whole binding when only one half was saved', async () => {
+    // SAVE_PREFS takes a partial, so a save carrying just the key has to report the stored scope
+    // too. A window that missed an earlier change would otherwise be left applying half of this one.
+    mockConfig.getAllPreferences.mockReturnValue({
+      blackoutShortcutKey: 'escape',
+      blackoutShortcutScope: 'system-wide',
+    })
+
+    await handlers.get(CONFIG.SAVE_PREFS)!({}, { blackoutShortcutKey: 'escape' })
+
+    expect(mockSendToAllWindows).toHaveBeenCalledWith(RENDERER_RECEIVE.BLACKOUT_SHORTCUT_CHANGED, {
+      key: 'escape',
+      scope: 'system-wide',
+    })
+  })
+
+  it('falls back to the defaults when the stored pair is unreadable', async () => {
+    mockConfig.getAllPreferences.mockReturnValue({})
+
+    await handlers.get(CONFIG.SAVE_PREFS)!({}, { blackoutShortcutScope: 'focused' })
+
+    expect(mockSetBlackoutShortcut).toHaveBeenCalledWith({ key: 'escape', scope: 'focused' })
+  })
+
+  it('leaves the blackout shortcut alone when the payload does not carry it', async () => {
+    await handlers.get(CONFIG.SAVE_PREFS)!({}, { leftMenuCollapsed: true })
+
+    expect(mockSetBlackoutShortcut).not.toHaveBeenCalled()
+  })
+
+  it('rejects an unknown blackout shortcut value without applying it', async () => {
+    const result = await handlers.get(CONFIG.SAVE_PREFS)!({}, { blackoutShortcutKey: 'backtick' })
+
+    expect(result.success).toBe(false)
+    expect(mockSetBlackoutShortcut).not.toHaveBeenCalled()
+    expect(mockConfig.updatePreferences).not.toHaveBeenCalled()
   })
 
   it('survives a publisher that has not been built yet', async () => {

@@ -3,7 +3,8 @@
  * Single source of truth for pattern filters, light groups, and cue data properties.
  */
 
-import type { LocationGroup } from '../types'
+import type { LightTarget, LocationGroup } from '../types'
+import { PLAYER_STAR_POWER_PROPERTIES } from '../cues/types/cueTypes'
 
 // ============================================================================
 // Light Pattern Filters
@@ -29,9 +30,13 @@ export const PATTERN_TARGETS = [
   'quarter-2',
   'quarter-3',
   'quarter-4',
-] as const
+] as const satisfies readonly LightTarget[]
 
 export type PatternTarget = (typeof PATTERN_TARGETS)[number]
+
+export function isPatternTarget(value: unknown): value is PatternTarget {
+  return typeof value === 'string' && (PATTERN_TARGETS as readonly string[]).includes(value)
+}
 
 /**
  * Location groups for config data light patterns.
@@ -39,6 +44,14 @@ export type PatternTarget = (typeof PATTERN_TARGETS)[number]
  */
 export const CONFIG_LIGHT_GROUPS = ['front', 'back'] as const satisfies readonly LocationGroup[]
 export type ConfigLightGroup = (typeof CONFIG_LIGHT_GROUPS)[number]
+
+/** The groups each whole-group light-array config property holds every light of. */
+export const CONFIG_LIGHT_ARRAY_GROUPS: ReadonlyMap<string, readonly LocationGroup[]> = new Map([
+  ['all-lights-array', ['front', 'back']],
+  ['front-lights-array', ['front']],
+  ['back-lights-array', ['back']],
+  ['strobe-lights-array', ['strobe']],
+])
 
 // Helper to generate pattern property IDs (used only for constant generation)
 const makePatternPropertyId = (group: ConfigLightGroup, target: PatternTarget): string =>
@@ -62,6 +75,9 @@ export const BASE_CONFIG_DATA_PROPERTIES = [
   'total-lights',
   'front-lights-count',
   'back-lights-count',
+  'shortest-flash-ms',
+  'shortest-strobe-half-ms',
+  'first-flash-ms',
   'all-lights-array',
   'front-lights-array',
   'back-lights-array',
@@ -103,6 +119,11 @@ export const NET_CUE_DATA_PROPERTIES = [
   'performer',
   'bonus-effect',
   'fog-state',
+  'player-count',
+  'star-power-active',
+  'star-power-active-count',
+  'star-power-max-percent',
+  ...PLAYER_STAR_POWER_PROPERTIES,
   'time-since-cue-start',
   'time-since-last-cue',
   // RB3 StageKit LED / effect state (populated by the RB3 cue-mode processor).
@@ -184,3 +205,23 @@ export const AUDIO_CUE_DATA_PROPERTIES = [
   'detected-key',
   'detected-key-strength',
 ] as const
+
+// ============================================================================
+// Layers
+// ============================================================================
+
+/** The blackout's own layer, above everything else. The sequencer refuses any submission on it. */
+export const BLACKOUT_LAYER = 255
+
+/** The highest layer an action may draw on, the one under the blackout. */
+export const MAX_NODE_LAYER = BLACKOUT_LAYER - 1
+
+/** Where a blackout leaves a stopped motion pattern's aim, under every layer an action draws on. */
+export const HELD_AIM_LAYER = -1
+
+// ============================================================================
+// Motion
+// ============================================================================
+
+/** The fastest a motion pattern runs, in Hz, on every path. A cue asking for more runs at this. */
+export const MAX_MOTION_PATTERN_SPEED_HZ = 2

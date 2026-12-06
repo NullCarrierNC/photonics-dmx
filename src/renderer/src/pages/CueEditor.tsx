@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState, useEffect } from 'react'
+import ConfirmModal from '../components/ConfirmModal'
 import type { Layout } from 'react-resizable-panels'
 import 'reactflow/dist/style.css'
 import CueEditorToolbar from '../components/cue-editor/components/CueEditorToolbar'
@@ -13,20 +14,22 @@ import EffectListenerNodeComponent from '../components/cue-editor/components/flo
 import NotesNodeComponent from '../components/cue-editor/components/flow/NotesNode'
 import NewFileModal from '../components/cue-editor/components/NewFileModal'
 import ImportCueFileModal from '../components/cue-editor/components/ImportCueFileModal'
-import ToastContainer from '../components/Toast'
 import { useToast } from '../hooks/useToast'
+import { useUnloadGuard } from '../hooks/useUnloadGuard'
+import { createLogger } from '../../../shared/logger'
 import { useCueFiles } from '../components/cue-editor/hooks/useCueFiles'
 import { useCueFlow } from '../components/cue-editor/hooks/useCueFlow'
 import { useActiveNodes } from '../components/cue-editor/hooks/useActiveNodes'
 import { useErrorNodes } from '../components/cue-editor/hooks/useErrorNodes'
 import { useLevelModeWarnings } from '../components/cue-editor/hooks/useLevelModeWarnings'
+import { useStrobeGroupWarnings } from '../components/cue-editor/hooks/useStrobeGroupWarnings'
+import { useStopEffectWarnings } from '../components/cue-editor/hooks/useStopEffectWarnings'
 import { useEffectDefinitions } from '../components/cue-editor/hooks/useEffectDefinitions'
 import { useCueEditorNavigation } from '../components/cue-editor/hooks/useCueEditorNavigation'
 import { useCueRegistryPanel } from '../components/cue-editor/hooks/useCueRegistryPanel'
 import { useCueJsonEditor } from '../components/cue-editor/hooks/useCueJsonEditor'
+import type { EditorDocument } from '../components/cue-editor/lib/types'
 import type {
-  NodeCueFile,
-  EffectFile,
   YargEffectDefinition,
   AudioEffectDefinition,
   NetNodeCueDefinition,
@@ -37,6 +40,8 @@ import {
   DEFAULT_SIDEBAR_LAYOUT,
   getStoredSidebarLayout,
 } from '../components/cue-editor/lib/sidebarLayout'
+
+const log = createLogger('CueEditor')
 
 type EditorCueOrEffect =
   | NetNodeCueDefinition
@@ -51,9 +56,17 @@ const CueEditor: React.FC = () => {
   )
   const [showNewFileModal, setShowNewFileModal] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
-  const { toasts, showToast, hideToast } = useToast()
+  // Save and Delete hold each other until main answers, so a save cannot write a file back
+  // behind its delete.
+  const [writingFile, setWritingFile] = useState(false)
+  const holdWhileWriting = (write: () => Promise<unknown>): void => {
+    if (writingFile) return
+    setWritingFile(true)
+    void write().finally(() => setWritingFile(false))
+  }
+  const { showToast } = useToast()
   const loadCueIntoFlowRef = useRef<(cue: EditorCueOrEffect) => void>(() => {})
-  const getUpdatedDocumentRef = useRef<() => NodeCueFile | EffectFile | null>(() => null)
+  const getUpdatedDocumentRef = useRef<() => EditorDocument | null>(() => null)
   const flowWrapperRef = useRef<HTMLDivElement | null>(null)
 
   const loadCueIntoFlowProxy = useCallback(
@@ -84,6 +97,7 @@ const CueEditor: React.FC = () => {
     handleModeChange,
     handleCreateNewFile,
     existingGroupIdsForNewFileModal,
+    existingFilenamesLowerForNewFileModal,
     updateGroupMeta,
     updateCueMetadata,
     updateEffectMetadata,
@@ -99,6 +113,7 @@ const CueEditor: React.FC = () => {
     handleExport,
     handleReload,
     revertCurrentFileToDisk,
+    cancelPendingRestore,
     pendingImport,
     clearPendingImport,
     commitPendingImport,
@@ -153,6 +168,7 @@ const CueEditor: React.FC = () => {
     loadCueIntoFlow,
   })
   const { showJsonEditor, jsonEditorDirty, closeJsonEditor, getUpdatedDocument } = json
+  useUnloadGuard(isDirty || (showJsonEditor && jsonEditorDirty))
 
   useEffect(() => {
     getUpdatedDocumentRef.current = getUpdatedDocument
@@ -165,11 +181,13 @@ const CueEditor: React.FC = () => {
     guardJsonEditorNavigation,
     pendingNavigation,
     handleDiscardNavigation,
+    discarding,
     cancelPendingNavigation,
   } = useCueEditorNavigation({
     mode,
     cueKind,
     isEffectMode,
+    editorDoc,
     isDirty,
     jsonEditorDirty: showJsonEditor && jsonEditorDirty,
     setCueKind,
@@ -177,21 +195,41 @@ const CueEditor: React.FC = () => {
     closeJsonEditor,
     revertCurrentFileToDisk,
     setIsDirty,
+    cancelPendingRestore,
   })
 
   const currentGraphId =
     editorDoc?.mode === 'effect'
       ? (currentEffectDefinition as { id?: string } | null)?.id ?? null
-      : editorDoc?.file && selectedCueId && 'group' in editorDoc.file
-        ? `${(editorDoc.file as NodeCueFile).group.id}:${selectedCueId}`
+      : editorDoc && selectedCueId
+        ? `${editorDoc.file.group.id}:${selectedCueId}`
         : selectedCueId ?? null
   const activeNodeIds = useActiveNodes(currentGraphId)
   const errorNodeIds = useErrorNodes(currentGraphId)
-  const { warningNodeIds, warningMessages } = useLevelModeWarnings(nodes, edges)
+  const levelModeWarnings = useLevelModeWarnings(nodes, edges)
+  const strobeGroupWarnings = useStrobeGroupWarnings(nodes, currentCueDefinition)
+  const stopEffectWarnings = useStopEffectWarnings(nodes, currentCueDefinition)
+  const warningNodeIds = useMemo(
+    () =>
+      new Set([
+        ...levelModeWarnings.warningNodeIds,
+        ...strobeGroupWarnings.warningNodeIds,
+        ...stopEffectWarnings.warningNodeIds,
+      ]),
+    [levelModeWarnings, strobeGroupWarnings, stopEffectWarnings],
+  )
+  const warningMessages = useMemo(
+    () => [
+      ...levelModeWarnings.warningMessages,
+      ...strobeGroupWarnings.warningMessages,
+      ...stopEffectWarnings.warningMessages,
+    ],
+    [levelModeWarnings, strobeGroupWarnings, stopEffectWarnings],
+  )
 
   const usedCueTypes = useMemo((): Set<string> => {
     if (!editorDoc || editorDoc.mode !== 'cue' || cueKind !== 'lighting') return new Set()
-    const cueFile = editorDoc.file as NodeCueFile
+    const cueFile = editorDoc.file
     return new Set(
       cueFile.cues
         .filter((cue) => cue.id !== selectedCueId && cue.kind === 'lighting')
@@ -238,6 +276,10 @@ const CueEditor: React.FC = () => {
     mode === 'rb3' ? groupedFiles.rb3 : mode === 'audio' ? groupedFiles.audio : groupedFiles.yarg
   // rb3 has no effect files of its own; only audio differs from the yarg effect bucket.
   const effectFiles = mode === 'audio' ? groupedEffectFiles.audio : groupedEffectFiles.yarg
+  // The loader lists a file as shipped when the build seeds it again at its name.
+  const listedFiles: ReadonlyArray<{ path: string; bundled?: boolean }> =
+    editorDoc?.mode === 'effect' ? effectFiles : fileList
+  const openFileShipped = listedFiles.some((f) => f.path === editorDoc?.path && f.bundled === true)
 
   const hasFile = !!editorDoc?.path
 
@@ -255,13 +297,14 @@ const CueEditor: React.FC = () => {
         onCuePlatformChange={(p) => guardJsonEditorNavigation(() => handleCuePlatformChange(p))}
         onCueKindChange={(k) => guardJsonEditorNavigation(() => handleCueKindChange(k))}
         onEffectToggle={(e) => guardJsonEditorNavigation(() => handleEffectToggle(e))}
-        onNewFile={() => setShowNewFileModal(true)}
-        onSave={handleSave}
-        onImport={handleImport}
-        onExport={handleExport}
+        onNewFile={() => guardJsonEditorNavigation(() => setShowNewFileModal(true))}
+        onSave={() => holdWhileWriting(handleSave)}
+        onImport={() => guardJsonEditorNavigation(() => void handleImport())}
+        onExport={() => void handleExport()}
         onDelete={() => setShowDeleteConfirm(true)}
-        hasEditorDoc={!!editorDoc}
+        canSave={!!(editorDoc?.mode === 'effect' ? currentEffectDefinition : currentCueDefinition)}
         hasFile={hasFile}
+        writing={writingFile}
         newFileLabel={newFileLabel}
         importLabel={importLabel}
         exportLabel={exportLabel}
@@ -286,9 +329,9 @@ const CueEditor: React.FC = () => {
           currentCueDefinition,
           currentEffectDefinition,
           hasFile,
-          selectFile,
-          selectEffectFile,
-          handleReload,
+          selectFile: (file) => void selectFile(file),
+          selectEffectFile: (file) => void selectEffectFile(file),
+          handleReload: () => void handleReload(),
           handleAddCue,
           handleAddEffect,
           removeCue,
@@ -314,7 +357,11 @@ const CueEditor: React.FC = () => {
           <button
             className="hover:text-blue-600 hover:underline text-left"
             onClick={() => {
-              if (editorDoc?.path) showItemInFolder(editorDoc.path)
+              if (editorDoc?.path) {
+                showItemInFolder(editorDoc.path).catch((error) =>
+                  log.error('Failed to reveal the file:', error),
+                )
+              }
             }}
             title="Click to reveal in file explorer">
             {editorDoc.path}
@@ -325,52 +372,45 @@ const CueEditor: React.FC = () => {
         <span>{isDirty ? 'Unsaved changes' : 'All changes saved'}</span>
       </div>
 
-      {showDeleteConfirm && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-confirm-title">
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-4 max-w-sm text-sm space-y-3">
-            <p id="delete-confirm-title" className="font-semibold">
-              Delete {deleteLabel}?
-            </p>
-            <p className="text-gray-600 dark:text-gray-400">
+      <ConfirmModal
+        isOpen={showDeleteConfirm}
+        title={`${deleteLabel}?`}
+        message={
+          openFileShipped ? (
+            <>
+              This will delete all items in the <span className="font-medium">{filename}</span>{' '}
+              file. It ships with Photonics and comes back on restart.
+            </>
+          ) : (
+            <>
               This will permanently delete all items in the{' '}
               <span className="font-medium">{filename}</span> file. This cannot be undone.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={async () => {
-                  setShowDeleteConfirm(false)
-                  await handleDelete()
-                }}
-                className="px-3 py-1.5 text-sm font-medium rounded text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500">
-                Delete
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowDeleteConfirm(false)}
-                className="px-3 py-1.5 text-sm font-medium rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-400">
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <NewFileModal
-        isOpen={showNewFileModal}
-        isEffectMode={isEffectMode}
-        mode={mode}
-        existingGroupIds={existingGroupIdsForNewFileModal}
-        onCancel={() => setShowNewFileModal(false)}
-        onSave={(metadata) => {
-          handleCreateNewFile(metadata)
-          setShowNewFileModal(false)
+            </>
+          )
+        }
+        confirmLabel="Delete"
+        danger
+        onConfirm={() => {
+          setShowDeleteConfirm(false)
+          holdWhileWriting(handleDelete)
         }}
+        onCancel={() => setShowDeleteConfirm(false)}
       />
+
+      {showNewFileModal && (
+        <NewFileModal
+          isOpen
+          isEffectMode={isEffectMode}
+          mode={mode}
+          existingGroupIds={existingGroupIdsForNewFileModal}
+          existingFilenamesLower={existingFilenamesLowerForNewFileModal}
+          onCancel={() => setShowNewFileModal(false)}
+          onSave={(metadata) => {
+            void handleCreateNewFile(metadata)
+            setShowNewFileModal(false)
+          }}
+        />
+      )}
 
       {pendingImport !== null && (
         <ImportCueFileModal
@@ -383,39 +423,20 @@ const CueEditor: React.FC = () => {
           existingGroupIds={existingGroupIdsForImportModal}
           existingFilenamesLower={existingFilenamesLowerForImportModal}
           onCancel={clearPendingImport}
-          onSave={(saveFilename, groupId) => {
-            void commitPendingImport(saveFilename, groupId)
-          }}
+          onSave={commitPendingImport}
         />
       )}
 
-      {pendingNavigation && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="unsaved-title">
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-4 max-w-sm text-sm space-y-3">
-            <p id="unsaved-title">You have unsaved changes. Discard them?</p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={handleDiscardNavigation}
-                className="px-3 py-1.5 text-sm font-medium rounded text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500">
-                Discard
-              </button>
-              <button
-                type="button"
-                onClick={cancelPendingNavigation}
-                className="px-3 py-1.5 text-sm font-medium rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-400">
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <ToastContainer toasts={toasts} onDismiss={hideToast} />
+      <ConfirmModal
+        isOpen={!!pendingNavigation}
+        title="Unsaved changes"
+        message="You have unsaved changes. Discard them?"
+        confirmLabel="Discard"
+        danger
+        busy={discarding}
+        onConfirm={() => void handleDiscardNavigation()}
+        onCancel={cancelPendingNavigation}
+      />
     </div>
   )
 }

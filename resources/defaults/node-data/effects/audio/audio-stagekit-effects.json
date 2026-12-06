@@ -1,18 +1,18 @@
 {
-  "version": 1,
-  "cueVersion": 1,
+  "version": 2,
+  "cueVersion": 5,
   "mode": "audio",
   "group": {
     "id": "audio-stagekit-effects",
     "name": "Stage Kit Audio Effects",
-    "description": "Audio-mode rotation and sweep effects adapted from Stage Kit"
+    "description": "Stage Kit style chases and sweeps for audio cues."
   },
   "effects": [
     {
       "id": "effect-audio-sweep-color",
       "mode": "audio",
       "name": "Sweep Colour (Audio)",
-      "description": "Sweeps a colour across target lights with staggered delays.",
+      "description": "Sweeps a colour across the lights, one after another.",
       "variables": [
         {
           "name": "lights",
@@ -42,7 +42,7 @@
           "name": "brightness",
           "type": "string",
           "scope": "cue",
-          "initialValue": "max",
+          "initialValue": "high",
           "description": "Brightness level",
           "isParameter": true
         },
@@ -99,7 +99,7 @@
           "type": "string",
           "scope": "cue",
           "initialValue": "low",
-          "description": "Brightness level to fade out to (same colour as sweep)",
+          "description": "Brightness level to fade out to (uses the inactive colour)",
           "isParameter": true
         },
         {
@@ -846,7 +846,7 @@
           {
             "id": "sweep-listener",
             "type": "effect-listener",
-            "label": "Sweep Entry",
+            "label": "Sweep entry",
             "outputs": []
           }
         ],
@@ -1103,7 +1103,7 @@
       "id": "effect-audio-rotation-cw",
       "mode": "audio",
       "name": "Rotation Clockwise (Audio)",
-      "description": "Rotates a colour clockwise across target lights, beat-synchronised. Uses 3 chained set-color transitions per light.",
+      "description": "Steps a colour clockwise round the lights, on the beat or a set time.",
       "parameters": [],
       "variables": [
         {
@@ -1151,7 +1151,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 1,
-          "description": "Beats per full rotation cycle",
+          "description": "Beats each light stays lit (one step of the rotation)",
           "isParameter": true
         },
         {
@@ -1167,7 +1167,7 @@
           "type": "string",
           "scope": "cue",
           "initialValue": "beat",
-          "description": "Event type to count per phase (beat, keyframe)",
+          "description": "Event type to count per phase (beat or delay)",
           "isParameter": true
         },
         {
@@ -1183,7 +1183,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 0,
-          "description": "Ms to wait per phase when waitUntilCondition is delay",
+          "description": "Time in ms to wait per phase when the wait condition is delay",
           "isParameter": true
         },
         {
@@ -1530,18 +1530,10 @@
           {
             "id": "rcw-num-groups",
             "type": "logic",
-            "logicType": "math",
-            "label": "numGroups = numLights / groupSize",
+            "logicType": "expression",
+            "label": "numGroups = floor(numLights / groupSize)",
             "outputs": [],
-            "operator": "divide",
-            "left": {
-              "source": "variable",
-              "name": "numLights"
-            },
-            "right": {
-              "source": "variable",
-              "name": "groupSize"
-            },
+            "expression": "floor(numLights / groupSize)",
             "assignTo": "numGroups"
           },
           {
@@ -1767,7 +1759,7 @@
           {
             "id": "rcw-listener",
             "type": "effect-listener",
-            "label": "Rotation CW Entry",
+            "label": "Rotation clockwise entry",
             "outputs": []
           }
         ],
@@ -1776,9 +1768,9 @@
             "id": "notes-602af270-549c-43e5-939b-b9dae67901ed",
             "type": "notes",
             "label": "Notes",
-            "note": "For each normally increments by 1.\nGroup Size lets us increment by X, while also reducing\nthe number of iterations / X.\n\nE.g. groupSize 2 means for each step we iterate two\nlights instead of one, and halve the total number\nof iterations. \n\nThis is used by cues like Score to move groups of two\ndefined lights in a clockwise pattern.",
+            "note": "Group Size steps through the lights that many at a time. Set it to 2 to move the lights in pairs.",
             "style": "notes",
-            "title": "For Each Light & Group Size"
+            "title": "Group size"
           }
         ]
       },
@@ -1957,7 +1949,7 @@
       "id": "effect-audio-rotation-ccw",
       "mode": "audio",
       "name": "Rotation Counter-Clockwise (Audio)",
-      "description": "Rotates a colour counter-clockwise across target lights, beat-synchronised. Uses 3 chained set-color transitions per light.",
+      "description": "Steps a colour counter-clockwise round the lights, on the beat or a set time.",
       "parameters": [],
       "variables": [
         {
@@ -2005,7 +1997,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 1,
-          "description": "Beats per full rotation cycle",
+          "description": "Beats each light stays lit (one step of the rotation)",
           "isParameter": true
         },
         {
@@ -2021,7 +2013,7 @@
           "type": "string",
           "scope": "cue",
           "initialValue": "beat",
-          "description": "Event type to count per phase (beat, keyframe)",
+          "description": "Event type to count per phase (beat or delay)",
           "isParameter": true
         },
         {
@@ -2037,7 +2029,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 0,
-          "description": "Ms to wait per phase when waitUntilCondition is delay",
+          "description": "Time in ms to wait per phase when the wait condition is delay",
           "isParameter": true
         },
         {
@@ -2384,18 +2376,10 @@
           {
             "id": "rccw-num-groups",
             "type": "logic",
-            "logicType": "math",
-            "label": "numGroups = numLights / groupSize",
+            "logicType": "expression",
+            "label": "numGroups = floor(numLights / groupSize)",
             "outputs": [],
-            "operator": "divide",
-            "left": {
-              "source": "variable",
-              "name": "numLights"
-            },
-            "right": {
-              "source": "variable",
-              "name": "groupSize"
-            },
+            "expression": "floor(numLights / groupSize)",
             "assignTo": "numGroups"
           },
           {
@@ -2621,7 +2605,7 @@
           {
             "id": "rccw-listener",
             "type": "effect-listener",
-            "label": "Rotation CCW Entry",
+            "label": "Rotation counter-clockwise entry",
             "outputs": []
           }
         ],
@@ -2797,7 +2781,7 @@
     {
       "id": "effect-audio-diagonal-sweep",
       "name": "Diagonal Sweep (Audio)",
-      "description": "Two CCW rotations offset by half ring for diagonal pair stepping on beat",
+      "description": "Two counter-clockwise chases half the stage apart, so opposite lights step together on the beat.",
       "mode": "audio",
       "variables": [
         {
@@ -2972,7 +2956,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -3114,7 +3098,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -3185,7 +3169,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -3327,7 +3311,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -3647,7 +3631,7 @@
           {
             "id": "diag-sweep-listener",
             "type": "effect-listener",
-            "label": "Effect Entry",
+            "label": "Effect entry",
             "outputs": []
           }
         ],

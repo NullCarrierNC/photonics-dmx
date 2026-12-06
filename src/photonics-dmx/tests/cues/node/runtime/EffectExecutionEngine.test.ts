@@ -5,6 +5,11 @@ import type { CueData } from '../../../../cues/types/cueTypes'
 import type { ILightingController } from '../../../../controllers/sequencer/interfaces'
 import type { DmxLightManager } from '../../../../controllers/DmxLightManager'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
+import type { VariableValue } from '../../../../cues/node/runtime/executionTypes'
+import { UnknownValueWarnings } from '../../../../cues/node/runtime/valueResolver'
+
+/** The idle callback is queued as a microtask, so let it run before asserting on it. */
+const flushIdle = (): Promise<void> => Promise.resolve()
 
 describe('EffectExecutionEngine', () => {
   let mockSequencer: jest.Mocked<ILightingController>
@@ -42,19 +47,15 @@ describe('EffectExecutionEngine', () => {
       addEffect: jest.fn(),
       replaceEffect: jest.fn(),
       setEffect: jest.fn(),
-      addEffectWithCallback: jest.fn((_name, _effect, callback) => {
-        setTimeout(() => callback(), 0)
-      }),
-      setEffectWithCallback: jest.fn((_name, _effect, callback) => {
-        setTimeout(() => callback(), 0)
-      }),
       addEffectUnblockedName: jest.fn().mockReturnValue(true),
       setEffectUnblockedName: jest.fn().mockReturnValue(true),
       addEffectUnblockedNameWithCallback: jest.fn((_name, _effect, callback) => {
         setTimeout(() => callback(), 0)
+        return true
       }),
       setEffectUnblockedNameWithCallback: jest.fn((_name, _effect, callback) => {
         setTimeout(() => callback(), 0)
+        return true
       }),
       removeEffectCallback: jest.fn(),
       removeEffect: jest.fn(),
@@ -71,6 +72,8 @@ describe('EffectExecutionEngine', () => {
         { id: 'light1', group: 'front', location: 'left' },
         { id: 'light2', group: 'front', location: 'right' },
       ]),
+      getStrobeOnlyLightIds: jest.fn(() => new Set<string>()),
+      getArrayLightsByTarget: jest.fn((lights: unknown[]) => [...lights]),
     } as any
   })
 
@@ -130,9 +133,9 @@ describe('EffectExecutionEngine', () => {
       }
 
       const compiledEffect = EffectCompiler.compile(effect)
-      const parameterValues = {
-        speed: 150,
-        color: 'blue',
+      const parameterValues: Record<string, VariableValue> = {
+        speed: { type: 'number', value: 150 },
+        color: { type: 'string', value: 'blue' },
       }
 
       const engine = new EffectExecutionEngine(
@@ -140,9 +143,9 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        parameterValues,
+        new Map(Object.entries(parameterValues)),
         createCueData(),
-        { callerMode: 'yarg' },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       await engine.triggerEffect(createCueData())
@@ -153,7 +156,7 @@ describe('EffectExecutionEngine', () => {
       expect(varStore.get('color')).toEqual({ type: 'string', value: 'blue' })
     })
 
-    it('should use default values when parameters not provided', async () => {
+    it('gives a parameter the caller leaves out its declared initial value', async () => {
       const effect: YargEffectDefinition = {
         id: 'test-effect',
         mode: 'yarg',
@@ -170,51 +173,72 @@ describe('EffectExecutionEngine', () => {
         ],
         nodes: {
           events: [],
-          actions: [],
-          logic: [],
-          eventRaisers: [
+          actions: [
             {
-              id: 'raiser-1',
-              type: 'event-raiser',
-              eventName: 'test-event',
-              label: 'Raise Event',
-              inputs: [],
-              outputs: [],
+              id: 'action-1',
+              type: 'action',
+              effectType: 'set-color',
+              target: {
+                groups: { source: 'literal', value: 'front' },
+                filter: { source: 'literal', value: 'all' },
+              },
+              color: {
+                name: { source: 'literal', value: 'white' },
+                brightness: { source: 'literal', value: 'medium' },
+                blendMode: { source: 'literal', value: 'replace' },
+              },
+              timing: {
+                waitForCondition: { source: 'literal', value: 'none' },
+                waitForTime: { source: 'literal', value: 0 },
+                duration: { source: 'literal', value: 0 },
+                waitUntilCondition: { source: 'literal', value: 'delay' },
+                waitUntilTime: { source: 'variable', name: 'localSpeed' },
+                easing: { source: 'literal', value: 'linear' },
+                level: { source: 'literal', value: 1 },
+              },
+              layer: { source: 'literal', value: 0 },
             },
           ],
+          logic: [],
+          eventRaisers: [],
           eventListeners: [],
           effectListeners: [
             {
               id: 'listener-1',
               type: 'effect-listener',
               label: 'Entry',
-              outputs: ['raiser-1'],
+              outputs: ['action-1'],
             },
           ],
         },
-        events: [{ name: 'test-event', description: '' }],
-        connections: [{ from: 'listener-1', to: 'raiser-1' }],
+        connections: [{ from: 'listener-1', to: 'action-1' }],
         layout: { nodePositions: {} },
       }
 
-      const compiledEffect = EffectCompiler.compile(effect)
-      const parameterValues = {} // Missing 'speed'
+      const holds: number[] = []
+      const record = (_name: string, submitted: { transitions: { waitUntilTime: number }[] }) => {
+        holds.push(...submitted.transitions.map(({ waitUntilTime }) => waitUntilTime))
+        return true
+      }
+      mockSequencer.addEffectUnblockedNameWithCallback.mockImplementation(record)
+      mockSequencer.setEffectUnblockedNameWithCallback.mockImplementation(record)
 
       const engine = new EffectExecutionEngine(
-        compiledEffect,
+        EffectCompiler.compile(effect),
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        parameterValues,
+        new Map(),
         createCueData(),
-        { callerMode: 'yarg' },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
-      // Should not throw
-      expect(() => engine.triggerEffect(createCueData())).not.toThrow()
+      await engine.triggerEffect(createCueData())
+
+      expect(holds).toEqual([100])
     })
 
-    it('preserves delay timing and color in transitions when params are delay and 500/200 (score cue regression)', async () => {
+    it('preserves delay timing and color in transitions when params are delay and 500/200', async () => {
       const effect: YargEffectDefinition = {
         id: 'score-like-effect',
         mode: 'yarg',
@@ -298,20 +322,24 @@ describe('EffectExecutionEngine', () => {
       }
 
       const compiledEffect = EffectCompiler.compile(effect)
-      const parameterValues = {
-        lights: [
-          { id: 'light1', position: 0 },
-          { id: 'light2', position: 1 },
-        ],
-        color: 'yellow',
-        waitUntilCondition: 'delay',
-        waitUntilTime: 500,
+      const parameterValues: Record<string, VariableValue> = {
+        lights: {
+          type: 'light-array',
+          value: [
+            { id: 'light1', position: 0 },
+            { id: 'light2', position: 1 },
+          ],
+        },
+        color: { type: 'color', value: 'yellow' },
+        waitUntilCondition: { type: 'string', value: 'delay' },
+        waitUntilTime: { type: 'number', value: 500 },
       }
 
       let submittedEffect: any
       mockSequencer.addEffectUnblockedNameWithCallback.mockImplementation(
         (_name, effectArg, _callback) => {
           submittedEffect = effectArg
+          return true
         },
       )
 
@@ -320,9 +348,9 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        parameterValues,
+        new Map(Object.entries(parameterValues)),
         createCueData(),
-        { callerMode: 'yarg' },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       await engine.triggerEffect(createCueData())
@@ -339,7 +367,7 @@ describe('EffectExecutionEngine', () => {
       expect(firstTransition.transform.color.green).toBeGreaterThan(0)
     })
 
-    it('second trigger still applies delay params (regression: stop then start score)', async () => {
+    it('second trigger still applies delay params on a restart', async () => {
       const effect: YargEffectDefinition = {
         id: 'score-like',
         mode: 'yarg',
@@ -401,12 +429,16 @@ describe('EffectExecutionEngine', () => {
       }
 
       const compiledEffect = EffectCompiler.compile(effect)
-      const parameterValues = { waitUntilCondition: 'delay', waitUntilTime: 500 }
+      const parameterValues: Record<string, VariableValue> = {
+        waitUntilCondition: { type: 'string', value: 'delay' },
+        waitUntilTime: { type: 'number', value: 500 },
+      }
 
       const submitted: any[] = []
       mockSequencer.addEffectUnblockedNameWithCallback.mockImplementation(
         (_name, effectArg, _callback) => {
           submitted.push(effectArg)
+          return true
         },
       )
 
@@ -415,9 +447,9 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        parameterValues,
+        new Map(Object.entries(parameterValues)),
         createCueData(),
-        { callerMode: 'yarg' },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       await engine.triggerEffect(createCueData())
@@ -517,10 +549,10 @@ describe('EffectExecutionEngine', () => {
 
       const compiledEffect = EffectCompiler.compile(effect)
       const lights = [{ id: 'light1', position: 0 }]
-      const parameterValues = {
-        lights,
-        waitUntilCondition: 'delay',
-        waitUntilTime: 0,
+      const parameterValues: Record<string, VariableValue> = {
+        lights: { type: 'light-array', value: lights },
+        waitUntilCondition: { type: 'string', value: 'delay' },
+        waitUntilTime: { type: 'number', value: 0 },
       }
 
       const submitted: any[] = []
@@ -528,6 +560,7 @@ describe('EffectExecutionEngine', () => {
       mockSequencer.addEffectUnblockedNameWithCallback.mockImplementation(
         (_name, effectArg, _callback) => {
           submitted.push(effectArg)
+          return true
         },
       )
       mockSequencer.addEffect.mockImplementation((_name, effectArg) => {
@@ -540,9 +573,9 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        parameterValues,
+        new Map(Object.entries(parameterValues)),
         createCueData(),
-        { callerMode: 'yarg' },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       await engine.triggerEffect(createCueData())
@@ -690,16 +723,17 @@ describe('EffectExecutionEngine', () => {
       }
 
       const compiledEffect = EffectCompiler.compile(effect)
-      const parameterValues = {
-        lights: [{ id: 'light1', position: 0 }],
-        waitUntilCondition: 'delay',
-        waitUntilTime: 200,
+      const parameterValues: Record<string, VariableValue> = {
+        lights: { type: 'light-array', value: [{ id: 'light1', position: 0 }] },
+        waitUntilCondition: { type: 'string', value: 'delay' },
+        waitUntilTime: { type: 'number', value: 200 },
       }
 
       let submittedEffect: any
       mockSequencer.addEffectUnblockedNameWithCallback.mockImplementation(
         (_name, effectArg, _callback) => {
           submittedEffect = effectArg
+          return true
         },
       )
 
@@ -708,9 +742,9 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        parameterValues,
+        new Map(Object.entries(parameterValues)),
         createCueData(),
-        { callerMode: 'yarg' },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       await engine.triggerEffect(createCueData())
@@ -802,12 +836,18 @@ describe('EffectExecutionEngine', () => {
         { id: 'light3', position: 2 },
         { id: 'light4', position: 3 },
       ]
-      const parameterValues = { lights, groupSize: 2 }
+      const parameterValues: Record<string, VariableValue> = {
+        lights: { type: 'light-array', value: lights },
+        groupSize: { type: 'number', value: 2 },
+      }
 
       const submissions: any[] = []
       const captureEffect = (_name: string, effectArg: any) => submissions.push(effectArg)
       mockSequencer.addEffectUnblockedNameWithCallback.mockImplementation(
-        (name, effectArg, _callback) => captureEffect(name, effectArg),
+        (name, effectArg, _callback) => {
+          captureEffect(name, effectArg)
+          return true
+        },
       )
       mockSequencer.addEffect.mockImplementation((name, effectArg) => {
         captureEffect(name, effectArg)
@@ -819,9 +859,9 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        parameterValues,
+        new Map(Object.entries(parameterValues)),
         createCueData(),
-        { callerMode: 'yarg' },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       await engine.triggerEffect(createCueData())
@@ -917,9 +957,9 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        {},
+        new Map(),
         createCueData(),
-        { callerMode: 'yarg' },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       await engine.triggerEffect(createCueData())
@@ -1016,9 +1056,9 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        {},
+        new Map(),
         createCueData(),
-        { callerMode: 'yarg' },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       await engine.triggerEffect(createCueData())
@@ -1089,19 +1129,16 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        {},
+        new Map(),
         createCueData(),
-        { callerMode: 'yarg' },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
-      const startTime = Date.now()
-      const promise = engine.triggerEffect(createCueData())
-      const callTime = Date.now() - startTime
+      engine.triggerEffect(createCueData())
 
-      // Should return immediately, not wait for action to complete
-      expect(callTime).toBeLessThan(100)
-
-      await promise // Wait for actual completion
+      // The call hands the 1000 ms action to the sequencer and holds nothing for its duration.
+      expect(mockSequencer.addEffect).toHaveBeenCalledTimes(1)
+      expect(engine.isBusy()).toBe(false)
     })
   })
 
@@ -1156,16 +1193,16 @@ describe('EffectExecutionEngine', () => {
       layout: { nodePositions: {} },
     })
 
-    it('does not stack overflow when onIdle re-triggers triggerEffect synchronously', () => {
+    it('does not stack overflow when onIdle re-triggers triggerEffect synchronously', async () => {
       const compiledEffect = EffectCompiler.compile(createSyncMinimalEffect())
       const engine = new EffectExecutionEngine(
         compiledEffect,
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        {},
+        new Map(),
         createCueData(),
-        { callerMode: 'yarg' },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
       const cueData = createCueData()
       const onIdle = jest.fn(() => {
@@ -1174,26 +1211,45 @@ describe('EffectExecutionEngine', () => {
       engine.setOnIdle(onIdle)
 
       expect(() => engine.triggerEffect(cueData)).not.toThrow()
+      await flushIdle()
+      expect(onIdle).toHaveBeenCalledTimes(1)
+    })
+
+    it('queues the idle callback instead of running it inside the trigger', async () => {
+      const compiledEffect = EffectCompiler.compile(createSyncMinimalEffect())
+      const engine = new EffectExecutionEngine(
+        compiledEffect,
+        mockSequencer,
+        mockLightManager,
+        noopRuntimeBroadcaster(),
+        new Map(),
+        createCueData(),
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
+      )
+      const onIdle = jest.fn()
+      engine.setOnIdle(onIdle)
+
+      engine.triggerEffect(createCueData())
+
+      expect(onIdle).not.toHaveBeenCalled()
+      await flushIdle()
       expect(onIdle).toHaveBeenCalledTimes(1)
     })
   })
 
   describe('Idle gating for callback-backed effects', () => {
+    const lights = [
+      { id: 'light1', position: 0 },
+      { id: 'light2', position: 1 },
+    ]
+
     const createForEachBlockingEffect = (): YargEffectDefinition => ({
       id: 'for-each-blocking-effect',
       mode: 'yarg',
       name: 'For Each Blocking Effect',
       description: '',
       variables: [
-        {
-          name: 'lights',
-          type: 'light-array',
-          scope: 'cue',
-          initialValue: [
-            { id: 'light1', position: 0 },
-            { id: 'light2', position: 1 },
-          ],
-        },
+        { name: 'lights', type: 'light-array', scope: 'cue', initialValue: [], isParameter: true },
         { name: 'currentLight', type: 'light-array', scope: 'cue', initialValue: [] },
         { name: 'idx', type: 'number', scope: 'cue', initialValue: 0 },
       ],
@@ -1253,11 +1309,12 @@ describe('EffectExecutionEngine', () => {
       layout: { nodePositions: {} },
     })
 
-    it('does not fire idle until all pending callback-backed submissions complete', () => {
+    it('does not fire idle until all pending callback-backed submissions complete', async () => {
       const callbacks: Array<(cancelled: boolean) => void> = []
       mockSequencer.addEffectUnblockedNameWithCallback.mockImplementation(
         (_name, _effect, callback) => {
           callbacks.push(callback)
+          return true
         },
       )
 
@@ -1267,9 +1324,9 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        {},
+        new Map([['lights', { type: 'light-array', value: lights }]]),
         createCueData(),
-        { callerMode: 'yarg' },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
       const onIdle = jest.fn()
       engine.setOnIdle(onIdle)
@@ -1277,12 +1334,15 @@ describe('EffectExecutionEngine', () => {
       engine.triggerEffect(createCueData())
 
       expect(callbacks).toHaveLength(2)
+      await flushIdle()
       expect(onIdle).not.toHaveBeenCalled()
 
       callbacks[0](false)
+      await flushIdle()
       expect(onIdle).not.toHaveBeenCalled()
 
       callbacks[1](false)
+      await flushIdle()
       expect(onIdle).toHaveBeenCalledTimes(1)
     })
 
@@ -1291,6 +1351,7 @@ describe('EffectExecutionEngine', () => {
       mockSequencer.addEffectUnblockedNameWithCallback.mockImplementation(
         (_name, _effect, callback) => {
           callbacks.push(callback)
+          return true
         },
       )
 
@@ -1300,9 +1361,9 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        {},
+        new Map([['lights', { type: 'light-array', value: lights }]]),
         createCueData(),
-        { callerMode: 'yarg' },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
       const onIdle = jest.fn()
       engine.setOnIdle(onIdle)
@@ -1333,6 +1394,7 @@ describe('EffectExecutionEngine', () => {
       mockSequencer.addEffectUnblockedNameWithCallback.mockImplementation(
         (_name, _effect, callback) => {
           callbacks.push(callback)
+          return true
         },
       )
 
@@ -1342,9 +1404,9 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        {},
+        new Map([['lights', { type: 'light-array', value: lights }]]),
         createCueData(),
-        { callerMode: 'yarg' },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       engine.triggerEffect(createCueData())
@@ -1361,7 +1423,7 @@ describe('EffectExecutionEngine', () => {
     })
   })
 
-  describe('multiple effect-listeners (C-30)', () => {
+  describe('multiple effect-listeners', () => {
     const setColorAction = (id: string) => ({
       id,
       type: 'action' as const,
@@ -1426,14 +1488,14 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         broadcaster,
-        {},
+        new Map(),
         createCueData(),
-        { callerMode: 'yarg' },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       await engine.triggerEffect(createCueData())
 
-      // Both listeners' downstream actions ran (the old code only ran the first listener).
+      // Every listener's downstream actions run, the second listener's as well as the first's.
       expect(activated).toEqual(expect.arrayContaining(['action-a', 'action-b']))
     })
   })

@@ -1,113 +1,171 @@
-import { monotonicNowMs } from '../../shared/time'
-import { pickRandom, randomFloatInRange } from '../helpers/utils'
+import { pickRandom } from '../helpers/utils'
+import { DwellTimer, type DwellSchedulePayload } from './dwellTimer'
 
 /** Countdown state pushed to the renderer for the RB3 primary-cue countdown display. */
-export type Rb3GameModeSchedulePayload = { deadlineMs: number | null; pending: boolean }
+export type Rb3GameModeSchedulePayload = DwellSchedulePayload
+
+/** A switch-timer range in seconds, read each time its countdown is drawn. */
+type RangeSec = () => { min: number; max: number }
+
+/** What the game mode manager reads its pool and timing from, and calls on a switch. */
+interface Rb3GameModeOptions {
+  getPrimaryGroupPool: () => string[]
+  /** The lighting rotation range. Omitted, the primary group is held for the whole song. */
+  getLightingRangeSec?: RangeSec
+  /** The motion re-roll range. Omitted, motion is never re-rolled. */
+  getMotionRangeSec?: RangeSec
+  onSwitchDue: () => void
+  /**
+   * Read live on every tick and Light-1 edge: false is the RB3 lighting domain's `oncePerSong`
+   * mode, where `start()` still picks a group but no lighting switch is armed or fired and no
+   * countdown is shown. Reading it live means a change mid-song takes effect without a restart. It
+   * gates the lighting timer only, so motion keeps re-rolling whatever it returns. Omitted, true.
+   */
+  getRotationEnabled?: () => boolean
+  /** Picks the primary group from a pool, by the RB3 lighting group weights. Omitted, at random. */
+  pickGroup?: (pool: string[]) => string | undefined
+}
 
 /**
- * Drives RB3 "game mode" primary-cue rotation. RB3E sends no cue-change signal, so — like the audio
- * Game Mode dwell timer — a countdown drawn from a [min, max] second range arms a pending switch once
- * it elapses, and the switch fires on the next StageKit Light-1 (led-1) edge. On each switch it rotates
- * the primary cue GROUP (RB3 has a single cueType, so rotation is by group) and re-rolls motion via
- * `onSwitchDue` (the handler owns the probability + min-hold gated re-pick). It mirrors
- * {@link AudioGameModeManager}, but keyed on Light-1 edges instead of beats and on groups instead of
- * cueTypes; it keeps a monotonic deadline for the switch logic and a wall-clock mirror for the display.
+ * Drives RB3 "game mode" primary-cue rotation and motion re-rolls. RB3E sends no cue-change signal,
+ * so each runs on its own {@link DwellTimer}: a dwell drawn from that timer's [min, max] second
+ * range arms a pending switch once it elapses, and the switch fires on the next StageKit Light-1
+ * (led-1) edge. The lighting timer rotates the primary cue GROUP, since RB3 has a single cueType,
+ * and is the countdown the renderer shows. The motion timer re-rolls motion via `onSwitchDue`, where
+ * the handler owns the probability and min-hold gated re-pick. {@link AudioGameModeManager} runs
+ * the same timer on beats and cue types.
  */
 export class Rb3GameModeManager {
   private started = false
-  private pendingSwitch = false
   private primaryGroupId = ''
-  private switchDeadlineMs = 0 // monotonic; drives the actual switch (immune to clock changes)
-  private switchDeadlineWallMs = 0 // wall-clock mirror; sent to the renderer countdown
+  private readonly lighting = new DwellTimer()
+  private readonly motion = new DwellTimer()
+  /** Whether rotation was off when its gate was last read. */
+  private lightingPinned = false
   private onPrimaryCueChange: ((groupId: string | null) => void) | null = null
-  private onScheduleChange: ((info: Rb3GameModeSchedulePayload) => void) | null = null
+  private readonly getPrimaryGroupPool: () => string[]
+  private readonly getLightingRangeSec: RangeSec | undefined
+  private readonly getMotionRangeSec: RangeSec | undefined
+  private readonly onSwitchDue: () => void
+  private readonly getRotationEnabled: () => boolean
+  private readonly pickGroup: (pool: string[]) => string | undefined
 
-  /**
-   * @param getRotationEnabled Read live on every tick: false is the RB3 lighting domain's
-   *   `oncePerSong` mode, where `start()` still picks a group but no switch is ever armed. Reading
-   *   it per tick rather than per song means a change mid-song takes effect without a restart.
-   */
-  constructor(
-    private readonly getPrimaryGroupPool: () => string[],
-    private readonly getDurationRangeSec: () => { min: number; max: number },
-    private readonly onSwitchDue: () => void,
-    private readonly getRotationEnabled: () => boolean = () => true,
-  ) {}
+  constructor(options: Rb3GameModeOptions) {
+    this.getPrimaryGroupPool = options.getPrimaryGroupPool
+    this.getLightingRangeSec = options.getLightingRangeSec
+    this.getMotionRangeSec = options.getMotionRangeSec
+    this.onSwitchDue = options.onSwitchDue
+    this.getRotationEnabled = options.getRotationEnabled ?? (() => true)
+    this.pickGroup = options.pickGroup ?? pickRandom
+  }
 
   public setOnPrimaryCueChange(cb: ((groupId: string | null) => void) | null): void {
     this.onPrimaryCueChange = cb
   }
 
+  /** The lighting rotation countdown. The motion timer is not shown. */
   public setOnScheduleChange(cb: ((info: Rb3GameModeSchedulePayload) => void) | null): void {
-    this.onScheduleChange = cb
+    this.lighting.setOnChange(cb)
   }
 
   public getActivePrimaryGroupId(): string {
     return this.primaryGroupId
   }
 
-  /** Begin scheduling (call on song start): pick an initial primary group and arm a fresh countdown. */
+  /** Begin scheduling (call on song start): pick an initial primary group and arm both countdowns. */
   public start(): void {
     this.started = true
-    this.pendingSwitch = false
-    this.primaryGroupId = pickRandom(this.getPrimaryGroupPool()) ?? ''
-    this.scheduleNext()
+    this.lighting.clearPending()
+    this.motion.clearPending()
+    this.primaryGroupId = this.pickGroup(this.getPrimaryGroupPool()) ?? ''
+    this.scheduleLighting()
+    this.scheduleMotion()
+    this.lightingPinned = !this.getRotationEnabled()
     this.onPrimaryCueChange?.(this.primaryGroupId || null)
-    this.emitScheduleChange()
+    this.emitSchedule()
   }
 
   /** Stop scheduling (call on song end). Clears the renderer countdown. */
   public stop(): void {
     this.started = false
-    this.pendingSwitch = false
-    this.onScheduleChange?.({ deadlineMs: null, pending: false })
+    this.lighting.clearPending()
+    this.motion.clearPending()
+    this.lighting.emitCleared()
   }
 
-  /** Run on the ~30 Hz keepalive tick: arm a pending switch once the countdown has elapsed. */
+  /** Run on the ~30 Hz keepalive tick: arm each pending switch once its countdown has elapsed. */
   public tick(): void {
-    if (!this.started || this.pendingSwitch) return
-    if (!this.getRotationEnabled()) return
-    if (monotonicNowMs() >= this.switchDeadlineMs) {
-      this.pendingSwitch = true
-      this.emitScheduleChange()
+    if (!this.started) return
+    if (this.lightingRotatesNow() && this.lighting.isScheduled) {
+      this.lighting.armIfElapsed()
+    }
+    if (this.motion.isScheduled) {
+      this.motion.armIfElapsed()
     }
   }
 
   /**
-   * Run on any Light-1 (led-1 / led-1-off) edge: once the countdown has elapsed, rotate the primary
-   * group, re-arm the timer, and re-roll motion. A no-op until the timer elapses, so edges before the
-   * deadline are ignored. Emission order per switch: primary change (only when the group actually
-   * changes) -> schedule -> motion re-roll, matching the audio flow.
+   * Read the rotation gate. Pinning the group drops a pending lighting switch and clears the
+   * countdown, and un-pinning it starts a whole fresh lighting dwell, so a switch never fires on a
+   * deadline that ran out while the group was pinned. The motion timer is not touched.
+   */
+  private lightingRotatesNow(): boolean {
+    const rotates = this.getRotationEnabled()
+    if (!rotates && !this.lightingPinned) {
+      this.lighting.clearPending()
+      this.lighting.emitCleared()
+    } else if (rotates && this.lightingPinned) {
+      this.scheduleLighting()
+      this.lighting.emit()
+    }
+    this.lightingPinned = !rotates
+    return rotates
+  }
+
+  /**
+   * Run on any Light-1 (led-1 / led-1-off) edge: fire each timer whose countdown has elapsed. A due
+   * lighting switch rotates the primary group and re-arms the lighting timer, and a due motion
+   * switch re-arms the motion timer and re-rolls motion. Edges before a deadline are ignored, and
+   * the lighting switch never fires while rotation is off. When both are due on one edge the
+   * emission order is primary change (only when the group actually changes), then schedule, then
+   * motion re-roll, matching the audio flow.
    */
   public notifyLight1Edge(): void {
-    if (!this.started || !this.pendingSwitch) return
-    this.pendingSwitch = false
-    const changed = this.switchToNextGroup()
-    this.scheduleNext()
-    if (changed) {
-      this.onPrimaryCueChange?.(this.primaryGroupId || null)
+    if (!this.started) return
+    if (this.lightingRotatesNow() && this.lighting.isPending) {
+      this.lighting.clearPending()
+      const changed = this.switchToNextGroup()
+      this.scheduleLighting()
+      if (changed) {
+        this.onPrimaryCueChange?.(this.primaryGroupId || null)
+      }
+      this.lighting.emit()
     }
-    this.emitScheduleChange()
-    this.onSwitchDue()
+    if (this.motion.isPending) {
+      this.motion.clearPending()
+      this.scheduleMotion()
+      this.onSwitchDue()
+    }
   }
 
   /**
    * Re-validate the active primary group against the current pool WITHOUT restarting a still-valid
    * run (e.g. after the user toggles enabled groups). Leaves a still-eligible group and its timer
-   * running; only re-picks and reschedules when the active group left the pool.
+   * running, and only re-picks and reschedules the lighting timer when the active group left the
+   * pool. The motion timer keeps its countdown either way.
    */
   public ensureValidPrimary(): void {
     if (!this.started) return
     const pool = this.getPrimaryGroupPool()
     if (this.primaryGroupId !== '' && pool.includes(this.primaryGroupId)) {
-      this.emitScheduleChange()
+      this.emitSchedule()
       return
     }
-    this.primaryGroupId = pickRandom(pool) ?? ''
-    this.pendingSwitch = false
-    this.scheduleNext()
+    this.primaryGroupId = this.pickGroup(pool) ?? ''
+    this.lighting.clearPending()
+    this.scheduleLighting()
     this.onPrimaryCueChange?.(this.primaryGroupId || null)
-    this.emitScheduleChange()
+    this.emitSchedule()
   }
 
   /** Advance to a different primary group (avoid-repeat). Returns whether the group actually changed. */
@@ -115,28 +173,33 @@ export class Rb3GameModeManager {
     const prev = this.primaryGroupId
     const pool = this.getPrimaryGroupPool()
     if (pool.length === 0) return false
-    const others = pool.filter((id) => id !== this.primaryGroupId)
-    if (others.length > 0) {
-      this.primaryGroupId = pickRandom(others) ?? this.primaryGroupId
+    const next = this.pickGroup(pool.filter((id) => id !== this.primaryGroupId))
+    if (next !== undefined) {
+      this.primaryGroupId = next
     } else if (!pool.includes(this.primaryGroupId)) {
       this.primaryGroupId = pool[0]!
     }
     return this.primaryGroupId !== prev
   }
 
-  private scheduleNext(): void {
-    const { min, max } = this.getDurationRangeSec()
-    const lo = Math.max(0, min)
-    const hi = Math.max(lo, max)
-    const durationMs = Math.round(randomFloatInRange(lo, hi) * 1000)
-    this.switchDeadlineMs = monotonicNowMs() + durationMs
-    this.switchDeadlineWallMs = Date.now() + durationMs
+  /** Tell the renderer the countdown, or that there is none while the group is pinned. */
+  private emitSchedule(): void {
+    if (this.lightingPinned) {
+      this.lighting.emitCleared()
+    } else {
+      this.lighting.emit()
+    }
   }
 
-  private emitScheduleChange(): void {
-    this.onScheduleChange?.({
-      deadlineMs: this.switchDeadlineMs > 0 ? this.switchDeadlineWallMs : null,
-      pending: this.pendingSwitch,
-    })
+  private scheduleLighting(): void {
+    if (!this.getLightingRangeSec) return
+    const { min, max } = this.getLightingRangeSec()
+    this.lighting.schedule(min, max)
+  }
+
+  private scheduleMotion(): void {
+    if (!this.getMotionRangeSec) return
+    const { min, max } = this.getMotionRangeSec()
+    this.motion.schedule(min, max)
   }
 }

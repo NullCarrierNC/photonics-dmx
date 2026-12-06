@@ -1,14 +1,11 @@
 import React, { useCallback, useState } from 'react'
 import { useAtom } from 'jotai'
 import { lightingPrefsAtom } from '../atoms'
-import { savePrefs } from '../ipcApi'
+import { persistPrefs } from '../ipc/persistPrefs'
 import {
   DEFAULT_WHITE_CHANNEL_MIX_MODE,
   type WhiteChannelMixMode,
 } from '../../../photonics-dmx/types'
-import { createLogger } from '../../../shared/logger'
-
-const log = createLogger('WhiteChannelMixModeSettings')
 
 const MODE_OPTIONS: { value: WhiteChannelMixMode; label: string }[] = [
   { value: 'always-rgbw', label: 'Always RGBW' },
@@ -30,6 +27,7 @@ function modeDescription(mode: WhiteChannelMixMode): string {
 const WhiteChannelMixModeSettings: React.FC = () => {
   const [prefs, setPrefs] = useAtom(lightingPrefsAtom)
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
   const mode = prefs.whiteChannelMixMode ?? DEFAULT_WHITE_CHANNEL_MIX_MODE
 
@@ -37,14 +35,16 @@ const WhiteChannelMixModeSettings: React.FC = () => {
     async (next: WhiteChannelMixMode) => {
       if (saving) return
       setSaving(true)
-      try {
-        await savePrefs({ whiteChannelMixMode: next })
+      setSaveError(null)
+      const saved = await persistPrefs(
+        { whiteChannelMixMode: next },
+        'the White Channel Mix Mode',
+        setSaveError,
+      )
+      if (saved) {
         setPrefs((prev) => ({ ...prev, whiteChannelMixMode: next }))
-      } catch (e) {
-        log.error('Failed to save White Channel Mix Mode preference', e)
-      } finally {
-        setSaving(false)
       }
+      setSaving(false)
     },
     [saving, setPrefs],
   )
@@ -69,7 +69,7 @@ const WhiteChannelMixModeSettings: React.FC = () => {
         disabled={saving}
         aria-describedby="white-mix-mode-description"
         onChange={(e) => void onChange(e.target.value as WhiteChannelMixMode)}
-        className="border border-gray-300 dark:border-gray-600 rounded px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+        className="border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
         {MODE_OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
@@ -77,6 +77,11 @@ const WhiteChannelMixModeSettings: React.FC = () => {
         ))}
       </select>
       <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">{modeDescription(mode)}</p>
+      {saveError && (
+        <p className="mt-3 text-sm text-red-600 dark:text-red-400" role="alert">
+          {saveError}
+        </p>
+      )}
     </div>
   )
 }

@@ -12,10 +12,10 @@ import type {
 import { ActionEffectFactory } from '../../../cues/node/compiler/ActionEffectFactory'
 import { VariableValue } from '../../../cues/node/runtime/executionTypes'
 import { Beat, CueData } from '../../../cues/types/cueTypes'
-import type { ILightingController } from '../../../controllers/sequencer/interfaces'
 import type { DmxLightManager } from '../../../controllers/DmxLightManager'
 import type { TrackedLight } from '../../../types'
 import { noopRuntimeBroadcaster } from '../../../runtime/broadcaster'
+import { fakeLightingController } from '../../helpers/fakeLightingController'
 
 const createCueData = (beat?: Beat): CueData =>
   ({
@@ -78,10 +78,16 @@ function setupEffectMocks() {
     setEffectUnblockedName: jest.fn().mockReturnValue(true),
     addEffectUnblockedNameWithCallback: jest
       .fn()
-      .mockImplementation((_n: string, _e: unknown, cb: () => void) => cb()),
+      .mockImplementation((_n: string, _e: unknown, cb: () => void) => {
+        cb()
+        return true
+      }),
     setEffectUnblockedNameWithCallback: jest
       .fn()
-      .mockImplementation((_n: string, _e: unknown, cb: () => void) => cb()),
+      .mockImplementation((_n: string, _e: unknown, cb: () => void) => {
+        cb()
+        return true
+      }),
   } as any
   const lightManager = {
     getLights: jest.fn().mockReturnValue([{ id: 'l1', position: 0 }]),
@@ -105,7 +111,7 @@ describe('Node cue logic runtime', () => {
     jest.restoreAllMocks()
   })
 
-  it('branches through conditional logic and clamps divide-by-zero', async () => {
+  it('branches through conditional logic and clamps divide-by-zero', () => {
     const definition: NetNodeCueDefinition = {
       id: 'logic-cue',
       name: 'Logic Cue',
@@ -199,12 +205,14 @@ describe('Node cue logic runtime', () => {
     const sequencer = {
       addEffect,
       setEffectUnblockedName: jest.fn().mockReturnValue(true),
-      addEffectUnblockedNameWithCallback: jest
-        .fn()
-        .mockImplementation((_n, _e, cb: () => void) => cb()),
-      setEffectUnblockedNameWithCallback: jest
-        .fn()
-        .mockImplementation((_n, _e, cb: () => void) => cb()),
+      addEffectUnblockedNameWithCallback: jest.fn().mockImplementation((_n, _e, cb: () => void) => {
+        cb()
+        return true
+      }),
+      setEffectUnblockedNameWithCallback: jest.fn().mockImplementation((_n, _e, cb: () => void) => {
+        cb()
+        return true
+      }),
     } as any
 
     const lightManager = {
@@ -244,7 +252,7 @@ describe('Node cue logic runtime', () => {
         }) as any,
     )
 
-    await cue.execute({ beat: 'Strong' } as any, sequencer, lightManager)
+    cue.execute({ beat: 'Strong' } as any, sequencer, lightManager)
 
     // Verify the conditional logic evaluated correctly (10/0 = 0, 0 == 0 is true)
     expect(buildEffectSpy).toHaveBeenCalledWith(
@@ -256,7 +264,7 @@ describe('Node cue logic runtime', () => {
     expect(addEffect).toHaveBeenCalledTimes(1)
   })
 
-  it('computes wrap, clamp, and select-from-list in a chain and branches on the result', async () => {
+  it('computes wrap, clamp, and select-from-list in a chain and branches on the result', () => {
     const definition: NetNodeCueDefinition = {
       id: 'p6-cue',
       name: 'P6 Cue',
@@ -321,7 +329,7 @@ describe('Node cue logic runtime', () => {
     const cue = new LightingNodeCue('group-1', compiled)
     const { sequencer, lightManager, buildEffectSpy } = setupEffectMocks()
 
-    await cue.execute({ beat: 'Strong' } as any, sequencer, lightManager)
+    cue.execute({ beat: 'Strong' } as any, sequencer, lightManager)
 
     // 4 -> clamped to 2 -> [100,200,300][2] = 300, so 300 == 300 is true.
     expect(buildEffectSpy).toHaveBeenCalledWith(
@@ -339,31 +347,31 @@ describe('Node cue logic runtime', () => {
         { id: 'l2', position: 1, config: {} as any },
         { id: 'l3', position: 2, config: {} as any },
       ]
-      const cueLevelVarStore = new Map<string, VariableValue>()
+      const cueLevelVarStore = new Map<string, VariableValue>([
+        ['arr', { type: 'light-array', value: mockLights }],
+      ])
       const groupLevelVarStore = new Map<string, VariableValue>()
-      const mockSequencer = {
-        addEffect: jest.fn(),
-        addEffectUnblockedName: jest.fn().mockReturnValue(true),
-        setEffectUnblockedName: jest.fn().mockReturnValue(true),
-        addEffectUnblockedNameWithCallback: jest
-          .fn()
-          .mockImplementation((_n: string, _e: unknown, cb: () => void) => cb()),
-        setEffectUnblockedNameWithCallback: jest
-          .fn()
-          .mockImplementation((_n: string, _e: unknown, cb: () => void) => cb()),
-      } as unknown as ILightingController
+      const mockSequencer = fakeLightingController({
+        addEffectUnblockedNameWithCallback: (
+          _n: string,
+          _e: unknown,
+          cb: (cancelled: boolean) => void,
+        ) => {
+          cb(false)
+          return true
+        },
+        setEffectUnblockedNameWithCallback: (
+          _n: string,
+          _e: unknown,
+          cb: (cancelled: boolean) => void,
+        ) => {
+          cb(false)
+          return true
+        },
+      })
       const mockLightManager = { getLights: jest.fn() } as unknown as DmxLightManager
 
       const eventNode: NetEventNode = { id: 'e1', type: 'event', eventType: 'beat' }
-      const initNode: LogicNode = {
-        id: 'init1',
-        type: 'logic',
-        logicType: 'variable',
-        mode: 'init',
-        varName: 'arr',
-        valueType: 'light-array',
-        value: { source: 'literal', value: mockLights },
-      }
       const shuffleNode: LogicNode = {
         id: 'shuffle1',
         type: 'logic',
@@ -381,11 +389,10 @@ describe('Node cue logic runtime', () => {
         nodes: {
           events: [eventNode],
           actions: [action],
-          logic: [initNode, shuffleNode],
+          logic: [shuffleNode],
         },
         connections: [
-          { from: 'e1', to: 'init1' },
-          { from: 'init1', to: 'shuffle1' },
+          { from: 'e1', to: 'shuffle1' },
           { from: 'shuffle1', to: 'action1' },
         ],
         variables: [
@@ -408,9 +415,8 @@ describe('Node cue logic runtime', () => {
       engine.startExecution(eventNode, createCueData('Strong'))
 
       const out = cueLevelVarStore.get('out')
-      expect(out).toBeDefined()
-      expect(out?.type).toBe('light-array')
-      const arr = out?.value as TrackedLight[]
+      if (out?.type !== 'light-array') throw new Error('out is not a light array')
+      const arr = out.value
       expect(arr).toHaveLength(3)
       const ids = new Set(arr.map((l) => l.id))
       expect(ids).toEqual(new Set(['l1', 'l2', 'l3']))
@@ -419,17 +425,24 @@ describe('Node cue logic runtime', () => {
     it('empty array input produces empty output', () => {
       const cueLevelVarStore = new Map<string, VariableValue>()
       const groupLevelVarStore = new Map<string, VariableValue>()
-      const mockSequencer = {
-        addEffect: jest.fn(),
-        addEffectUnblockedName: jest.fn().mockReturnValue(true),
-        setEffectUnblockedName: jest.fn().mockReturnValue(true),
-        addEffectUnblockedNameWithCallback: jest
-          .fn()
-          .mockImplementation((_n: string, _e: unknown, cb: () => void) => cb()),
-        setEffectUnblockedNameWithCallback: jest
-          .fn()
-          .mockImplementation((_n: string, _e: unknown, cb: () => void) => cb()),
-      } as unknown as ILightingController
+      const mockSequencer = fakeLightingController({
+        addEffectUnblockedNameWithCallback: (
+          _n: string,
+          _e: unknown,
+          cb: (cancelled: boolean) => void,
+        ) => {
+          cb(false)
+          return true
+        },
+        setEffectUnblockedNameWithCallback: (
+          _n: string,
+          _e: unknown,
+          cb: (cancelled: boolean) => void,
+        ) => {
+          cb(false)
+          return true
+        },
+      })
       const mockLightManager = { getLights: jest.fn() } as unknown as DmxLightManager
 
       const eventNode: NetEventNode = { id: 'e1', type: 'event', eventType: 'beat' }
@@ -440,7 +453,6 @@ describe('Node cue logic runtime', () => {
         mode: 'init',
         varName: 'arr',
         valueType: 'light-array',
-        value: { source: 'literal', value: [] },
       }
       const shuffleNode: LogicNode = {
         id: 'shuffle1',
@@ -502,17 +514,24 @@ describe('Node cue logic runtime', () => {
     const runBuildRing = (lights: TrackedLight[]) => {
       const cueLevelVarStore = new Map<string, VariableValue>()
       const groupLevelVarStore = new Map<string, VariableValue>()
-      const mockSequencer = {
-        addEffect: jest.fn(),
-        addEffectUnblockedName: jest.fn().mockReturnValue(true),
-        setEffectUnblockedName: jest.fn().mockReturnValue(true),
-        addEffectUnblockedNameWithCallback: jest
-          .fn()
-          .mockImplementation((_n: string, _e: unknown, cb: () => void) => cb()),
-        setEffectUnblockedNameWithCallback: jest
-          .fn()
-          .mockImplementation((_n: string, _e: unknown, cb: () => void) => cb()),
-      } as unknown as ILightingController
+      const mockSequencer = fakeLightingController({
+        addEffectUnblockedNameWithCallback: (
+          _n: string,
+          _e: unknown,
+          cb: (cancelled: boolean) => void,
+        ) => {
+          cb(false)
+          return true
+        },
+        setEffectUnblockedNameWithCallback: (
+          _n: string,
+          _e: unknown,
+          cb: (cancelled: boolean) => void,
+        ) => {
+          cb(false)
+          return true
+        },
+      })
       const mockLightManager = {
         getLights: jest.fn(),
         getLightsInGroup: jest.fn().mockReturnValue(lights),
@@ -563,12 +582,9 @@ describe('Node cue logic runtime', () => {
 
       const ring = cueLevelVarStore.get('ring')
       const groupSize = cueLevelVarStore.get('ringGroupSize')
-      expect(ring?.type).toBe('light-array')
-      expect(groupSize?.type).toBe('number')
-      return {
-        ringIds: (ring?.value as TrackedLight[]).map((l) => l.id),
-        groupSize: groupSize?.value as number,
-      }
+      if (ring?.type !== 'light-array') throw new Error('ring is not a light array')
+      if (groupSize?.type !== 'number') throw new Error('ringGroupSize is not a number')
+      return { ringIds: ring.value.map((l) => l.id), groupSize: groupSize.value }
     }
 
     it('4 lights: ring is the array doubled with group size 1', () => {
@@ -672,17 +688,24 @@ describe('Node cue logic runtime', () => {
     it('random-integer: result is in [min, max] and min === max returns that value', () => {
       const cueLevelVarStore = new Map<string, VariableValue>()
       const groupLevelVarStore = new Map<string, VariableValue>()
-      const mockSequencer = {
-        addEffect: jest.fn(),
-        addEffectUnblockedName: jest.fn().mockReturnValue(true),
-        setEffectUnblockedName: jest.fn().mockReturnValue(true),
-        addEffectUnblockedNameWithCallback: jest
-          .fn()
-          .mockImplementation((_n: string, _e: unknown, cb: () => void) => cb()),
-        setEffectUnblockedNameWithCallback: jest
-          .fn()
-          .mockImplementation((_n: string, _e: unknown, cb: () => void) => cb()),
-      } as unknown as ILightingController
+      const mockSequencer = fakeLightingController({
+        addEffectUnblockedNameWithCallback: (
+          _n: string,
+          _e: unknown,
+          cb: (cancelled: boolean) => void,
+        ) => {
+          cb(false)
+          return true
+        },
+        setEffectUnblockedNameWithCallback: (
+          _n: string,
+          _e: unknown,
+          cb: (cancelled: boolean) => void,
+        ) => {
+          cb(false)
+          return true
+        },
+      })
       const mockLightManager = { getLights: jest.fn() } as unknown as DmxLightManager
 
       const eventNode: NetEventNode = { id: 'e1', type: 'event', eventType: 'beat' }
@@ -739,17 +762,24 @@ describe('Node cue logic runtime', () => {
     it('random-integer: min === max always returns that value', () => {
       const cueLevelVarStore = new Map<string, VariableValue>()
       const groupLevelVarStore = new Map<string, VariableValue>()
-      const mockSequencer = {
-        addEffect: jest.fn(),
-        addEffectUnblockedName: jest.fn().mockReturnValue(true),
-        setEffectUnblockedName: jest.fn().mockReturnValue(true),
-        addEffectUnblockedNameWithCallback: jest
-          .fn()
-          .mockImplementation((_n: string, _e: unknown, cb: () => void) => cb()),
-        setEffectUnblockedNameWithCallback: jest
-          .fn()
-          .mockImplementation((_n: string, _e: unknown, cb: () => void) => cb()),
-      } as unknown as ILightingController
+      const mockSequencer = fakeLightingController({
+        addEffectUnblockedNameWithCallback: (
+          _n: string,
+          _e: unknown,
+          cb: (cancelled: boolean) => void,
+        ) => {
+          cb(false)
+          return true
+        },
+        setEffectUnblockedNameWithCallback: (
+          _n: string,
+          _e: unknown,
+          cb: (cancelled: boolean) => void,
+        ) => {
+          cb(false)
+          return true
+        },
+      })
       const mockLightManager = { getLights: jest.fn() } as unknown as DmxLightManager
 
       const eventNode: NetEventNode = { id: 'e1', type: 'event', eventType: 'beat' }
@@ -800,17 +830,24 @@ describe('Node cue logic runtime', () => {
     it('random-choice: result is one of the choices', () => {
       const cueLevelVarStore = new Map<string, VariableValue>()
       const groupLevelVarStore = new Map<string, VariableValue>()
-      const mockSequencer = {
-        addEffect: jest.fn(),
-        addEffectUnblockedName: jest.fn().mockReturnValue(true),
-        setEffectUnblockedName: jest.fn().mockReturnValue(true),
-        addEffectUnblockedNameWithCallback: jest
-          .fn()
-          .mockImplementation((_n: string, _e: unknown, cb: () => void) => cb()),
-        setEffectUnblockedNameWithCallback: jest
-          .fn()
-          .mockImplementation((_n: string, _e: unknown, cb: () => void) => cb()),
-      } as unknown as ILightingController
+      const mockSequencer = fakeLightingController({
+        addEffectUnblockedNameWithCallback: (
+          _n: string,
+          _e: unknown,
+          cb: (cancelled: boolean) => void,
+        ) => {
+          cb(false)
+          return true
+        },
+        setEffectUnblockedNameWithCallback: (
+          _n: string,
+          _e: unknown,
+          cb: (cancelled: boolean) => void,
+        ) => {
+          cb(false)
+          return true
+        },
+      })
       const mockLightManager = { getLights: jest.fn() } as unknown as DmxLightManager
 
       const eventNode: NetEventNode = { id: 'e1', type: 'event', eventType: 'beat' }
@@ -866,17 +903,24 @@ describe('Node cue logic runtime', () => {
       ]
       const cueLevelVarStore = new Map<string, VariableValue>()
       const groupLevelVarStore = new Map<string, VariableValue>()
-      const mockSequencer = {
-        addEffect: jest.fn(),
-        addEffectUnblockedName: jest.fn().mockReturnValue(true),
-        setEffectUnblockedName: jest.fn().mockReturnValue(true),
-        addEffectUnblockedNameWithCallback: jest
-          .fn()
-          .mockImplementation((_n: string, _e: unknown, cb: () => void) => cb()),
-        setEffectUnblockedNameWithCallback: jest
-          .fn()
-          .mockImplementation((_n: string, _e: unknown, cb: () => void) => cb()),
-      } as unknown as ILightingController
+      const mockSequencer = fakeLightingController({
+        addEffectUnblockedNameWithCallback: (
+          _n: string,
+          _e: unknown,
+          cb: (cancelled: boolean) => void,
+        ) => {
+          cb(false)
+          return true
+        },
+        setEffectUnblockedNameWithCallback: (
+          _n: string,
+          _e: unknown,
+          cb: (cancelled: boolean) => void,
+        ) => {
+          cb(false)
+          return true
+        },
+      })
       const mockLightManager = {
         getLightsInGroup: jest.fn().mockReturnValue(mockLights),
       } as unknown as DmxLightManager
@@ -935,8 +979,8 @@ describe('Node cue logic runtime', () => {
       engine.startExecution(eventNode, createCueData('Strong'))
 
       const picked = cueLevelVarStore.get('picked')
-      expect(picked?.type).toBe('light-array')
-      const arr = picked?.value as TrackedLight[]
+      if (picked?.type !== 'light-array') throw new Error('picked is not a light array')
+      const arr = picked.value
       expect(arr).toHaveLength(1)
       expect(['front1', 'front2']).toContain(arr[0].id)
     })
@@ -945,16 +989,25 @@ describe('Node cue logic runtime', () => {
   describe('debugger', () => {
     it('execution passes through and downstream action fires', () => {
       const addEffect = jest.fn()
-      const mockSequencer = {
+      const mockSequencer = fakeLightingController({
         addEffect,
-        setEffectUnblockedName: jest.fn().mockReturnValue(true),
-        addEffectUnblockedNameWithCallback: jest
-          .fn()
-          .mockImplementation((_n: string, _e: unknown, cb: () => void) => cb()),
-        setEffectUnblockedNameWithCallback: jest
-          .fn()
-          .mockImplementation((_n: string, _e: unknown, cb: () => void) => cb()),
-      } as unknown as ILightingController
+        addEffectUnblockedNameWithCallback: (
+          _n: string,
+          _e: unknown,
+          cb: (cancelled: boolean) => void,
+        ) => {
+          cb(false)
+          return true
+        },
+        setEffectUnblockedNameWithCallback: (
+          _n: string,
+          _e: unknown,
+          cb: (cancelled: boolean) => void,
+        ) => {
+          cb(false)
+          return true
+        },
+      })
       const mockLightManager = {
         getLights: jest.fn().mockReturnValue([{ id: 'l1', position: 0, config: {} }]),
       } as unknown as DmxLightManager

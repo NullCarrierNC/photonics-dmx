@@ -1,7 +1,7 @@
 /**
  * Tests for GraphExecutionEngine (cue-graph policy). Key scenarios ported from
  * NodeExecutionEngine.test.ts to assert identical sequencer behaviour.
- * Includes regression coverage for sustained strobe/Frenzy (repeated same-cue).
+ * Covers sustained strobe/Frenzy (repeated same-cue).
  */
 
 import { beforeEach, describe, expect, it } from '@jest/globals'
@@ -25,6 +25,7 @@ import type { ILightingController } from '../../../controllers/sequencer/interfa
 import type { CueData } from '../../../cues/types/cueTypes'
 import type { NodeRuntimeCallbacks } from '../../../cues/node/runtime/executionTypes'
 import { noopRuntimeBroadcaster } from '../../../runtime/broadcaster'
+import { fakeLightingController } from '../../helpers/fakeLightingController'
 
 const noopCallbacks: NodeRuntimeCallbacks = { emit: () => {} }
 
@@ -113,7 +114,7 @@ function sustainPatternCueDefinition(): NetNodeCueDefinition {
   }
 }
 
-/** cue-started + cue-called + beat on same tick: beat must consume setEffect before lifecycle submissions. */
+/** cue-started, cue-called and beat on one tick: cue-started submits first and takes setEffect. */
 function firstTickClearPolicyOrderingCueDefinition(): NetNodeCueDefinition {
   const eventStart: NetEventNode = { id: 'ev-start', type: 'event', eventType: 'cue-started' }
   const eventCalled: NetEventNode = { id: 'ev-called', type: 'event', eventType: 'cue-called' }
@@ -203,31 +204,24 @@ describe('GraphExecutionEngine', () => {
 
   beforeEach(() => {
     lightManager = new DmxLightManager(createMockLightingConfig())
-    sequencer = {
-      addEffect: jest.fn(),
-      setEffect: jest.fn(),
-      removeEffect: jest.fn(),
-      addEffectWithCallback: jest.fn((_name: string, _e: unknown, cb: () => void) => {
-        if (cb) setTimeout(cb, 0)
-      }),
-      setEffectWithCallback: jest.fn((_name: string, _e: unknown, cb: () => void) => {
-        if (cb) setTimeout(cb, 0)
-      }),
-      addEffectUnblockedNameWithCallback: jest.fn((_name: string, _e: unknown, cb: () => void) => {
-        if (cb) setTimeout(cb, 0)
-      }),
-      setEffectUnblockedNameWithCallback: jest.fn((_name: string, _e: unknown, cb: () => void) => {
-        if (cb) setTimeout(cb, 0)
-      }),
-      removeEffectCallback: jest.fn(),
-      blackout: jest.fn().mockResolvedValue(undefined),
-      onBeat: jest.fn(),
-      onMeasure: jest.fn(),
-      onKeyframe: jest.fn(),
-      addEffectUnblockedName: jest.fn().mockReturnValue(true),
-      setEffectUnblockedName: jest.fn().mockReturnValue(true),
-      removeEffectByLayer: jest.fn(),
-    } as unknown as ILightingController
+    sequencer = fakeLightingController({
+      addEffectUnblockedNameWithCallback: (
+        _name: string,
+        _e: unknown,
+        cb: (cancelled: boolean) => void,
+      ) => {
+        if (cb) setTimeout(() => cb(false), 0)
+        return true
+      },
+      setEffectUnblockedNameWithCallback: (
+        _name: string,
+        _e: unknown,
+        cb: (cancelled: boolean) => void,
+      ) => {
+        if (cb) setTimeout(() => cb(false), 0)
+        return true
+      },
+    })
     session = new CueSession()
     const def = minimalCueDefinition()
     session.initializeVariables(def.variables ?? [], [])
@@ -1117,7 +1111,7 @@ describe('GraphExecutionEngine', () => {
   describe('first activation clear policy vs non-lifecycle ordering', () => {
     const orderingCueId = 'group1:first-tick-clear-order'
 
-    it('non-lifecycle entry event survives setEffect when triggered alongside cue-started on the first activation tick', () => {
+    it('adds a non-lifecycle entry event over the setEffect cue-started submits on the first activation tick', () => {
       const def = firstTickClearPolicyOrderingCueDefinition()
       const compiled = NodeCueCompiler.compileCue(def, 'yarg')
       session.initializeVariables(def.variables ?? [], [])
@@ -1137,14 +1131,13 @@ describe('GraphExecutionEngine', () => {
       const params: CueData = { beat: 'Strong', strobeState: 'Strobe_Off' } as CueData
       engine.startCueRun(params, { hasCueStartedFired: false })
 
-      expect(sequencer.setEffectUnblockedName).toHaveBeenCalled()
       const setNames = (sequencer.setEffectUnblockedName as jest.Mock).mock.calls.map((c) =>
         String(c[0]),
       )
-      expect(setNames.some((n) => n === `${orderingCueId}:act-beat`)).toBe(true)
+      expect(setNames).toEqual([`${orderingCueId}:act-start`])
 
       const addNames = (sequencer.addEffect as jest.Mock).mock.calls.map((c) => String(c[0]))
-      expect(addNames.some((n) => n === `${orderingCueId}:act-start`)).toBe(true)
+      expect(addNames).toEqual([`${orderingCueId}:act-called`, `${orderingCueId}:act-beat`])
     })
 
     it('subsequent ticks do not re-trigger setEffect after the first activation tick', () => {

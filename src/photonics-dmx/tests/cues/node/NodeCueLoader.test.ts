@@ -4,8 +4,9 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { afterEach, beforeEach, describe, expect, it } from '@jest/globals'
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { NodeCueLoader } from '../../../cues/node/loader/NodeCueLoader'
+import { ShippedNodeFiles } from '../../../cues/node/loader/shippedNodeFiles'
 import { CueRegistry } from '../../../cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../../cues/registries/AudioCueRegistry'
 import { getCueRegistry } from '../../../cues/registries/cueRegistries'
@@ -26,6 +27,22 @@ import type {
 } from '../../../cues/types/nodeCueTypes'
 import { CueType } from '../../../cues/types/cueTypes'
 import { noopRuntimeBroadcaster } from '../../../runtime/broadcaster'
+import { itWithLinks } from '../../helpers/symbolicLinks'
+
+/** Set by a test to hand the loader its directory listing back to front. */
+let mockReverseReaddir = false
+
+jest.mock('fs/promises', () => {
+  const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
+  const readdir = actual.readdir as unknown as (...args: unknown[]) => Promise<unknown[]>
+  return {
+    ...actual,
+    readdir: async (...args: unknown[]) => {
+      const entries = await readdir(...args)
+      return mockReverseReaddir ? [...entries].reverse() : entries
+    },
+  }
+})
 
 /** A minimal RB3 lighting cue file (YARG-shaped, mode 'rb3') keyed to a real CueType. */
 function rb3LightingFile(
@@ -38,7 +55,7 @@ function rb3LightingFile(
     type: 'action',
     effectType: 'set-color',
     target: {
-      groups: { source: 'literal', value: 'all' },
+      groups: { source: 'literal', value: 'front' },
       filter: { source: 'literal', value: 'all' },
     },
     color: {
@@ -156,11 +173,60 @@ function audioMotionOnlyFile(): AudioNodeCueFile {
   }
 }
 
+/** A minimal audio lighting cue file whose one cue answers to `cueTypeId`. */
+function audioLightingFile(groupId: string, cueTypeId: string): AudioNodeCueFile {
+  const base = audioMotionOnlyFile()
+  const motion = base.cues[0] as AudioMotionNodeCueDefinition
+  const setColor: ActionNode = {
+    ...motion.nodes.actions[0],
+    effectType: 'set-color',
+    color: {
+      name: { source: 'literal', value: 'white' },
+      brightness: { source: 'literal', value: 'max' },
+    },
+    layer: { source: 'literal', value: 0 },
+  }
+  return {
+    ...base,
+    group: { id: groupId, name: groupId },
+    cues: [
+      {
+        kind: 'lighting',
+        id: `${groupId}-cue`,
+        name: 'Audio light',
+        cueTypeId,
+        style: 'primary',
+        nodes: { events: motion.nodes.events, actions: [setColor], logic: [] },
+        connections: [{ from: 'ev-b', to: 'mp1' }],
+        layout: { nodePositions: {} },
+      },
+    ],
+  } as AudioNodeCueFile
+}
+
+/** The files the designation cases ship under their own names. */
+const SHIPPED = ShippedNodeFiles.of([
+  { folder: 'cues/audio', name: 'b-flagged.json' },
+  { folder: 'cues/yarg', name: 'motion-only.json' },
+])
+
+class WatchedNodeCueLoader extends NodeCueLoader {
+  /** Reports a file change the way the directory watcher does. */
+  public reportChange(filePath: string): Promise<void> {
+    return this.handleFileChange(filePath)
+  }
+
+  /** Reports a file removal the way the directory watcher does. */
+  public reportRemoval(filePath: string): Promise<void> {
+    return this.handleFileRemoved(filePath)
+  }
+}
+
 describe('NodeCueLoader', () => {
   let tmpDir: string
   let yargRegistry: CueRegistry
   let audioRegistry: AudioCueRegistry
-  let loader: NodeCueLoader
+  let loader: WatchedNodeCueLoader
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'node-cue-loader-'))
@@ -171,14 +237,16 @@ describe('NodeCueLoader', () => {
     // The RB3 registry is a module singleton; reset it so rb3 groups don't leak across tests.
     getCueRegistry('rb3').reset()
 
-    loader = new NodeCueLoader({
+    loader = new WatchedNodeCueLoader({
       runtimeBroadcaster: noopRuntimeBroadcaster(),
       baseDir: tmpDir,
+      shipped: SHIPPED,
       registries: { yarg: yargRegistry, rb3: getCueRegistry('rb3'), audio: audioRegistry },
     })
   })
 
   afterEach(() => {
+    mockReverseReaddir = false
     yargRegistry.reset()
     audioRegistry.reset()
     getCueRegistry('rb3').reset()
@@ -204,9 +272,42 @@ describe('NodeCueLoader', () => {
     expect(loader.getAvailableCueTypes('yarg', 'motion')).toEqual([])
   })
 
+  it('registers groups in name order, whatever order the directory lists them in', async () => {
+    const audioDir = path.join(tmpDir, 'node-data', 'cues', 'audio')
+    fs.mkdirSync(audioDir, { recursive: true })
+    const first = audioMotionOnlyFile()
+    first.group = { ...first.group, id: 'group-a', name: 'Group A' }
+    const second = audioMotionOnlyFile()
+    second.group = { ...second.group, id: 'group-b', name: 'Group B' }
+    fs.writeFileSync(path.join(audioDir, 'a-first.json'), JSON.stringify(first), 'utf-8')
+    fs.writeFileSync(path.join(audioDir, 'b-second.json'), JSON.stringify(second), 'utf-8')
+    mockReverseReaddir = true
+
+    await loader.loadAll()
+
+    expect(audioRegistry.getAllGroups()).toEqual(['group-a', 'group-b'])
+  })
+
+  it("honours an audio file's default flag over the first group", async () => {
+    const audioDir = path.join(tmpDir, 'node-data', 'cues', 'audio')
+    fs.mkdirSync(audioDir, { recursive: true })
+    const plain = audioMotionOnlyFile()
+    plain.group = { ...plain.group, id: 'group-a', name: 'Group A' }
+    const flagged = audioMotionOnlyFile()
+    flagged.group = { ...flagged.group, id: 'group-b', name: 'Group B', isDefault: true }
+    flagged.bundled = true
+    fs.writeFileSync(path.join(audioDir, 'a-plain.json'), JSON.stringify(plain), 'utf-8')
+    fs.writeFileSync(path.join(audioDir, 'b-flagged.json'), JSON.stringify(flagged), 'utf-8')
+
+    await loader.loadAll()
+
+    expect(audioRegistry.getDefaultMotionGroupId()).toBe('group-b')
+  })
+
   it('routes a motion-only default claim to the motion default group', async () => {
     const file = yargMotionOnlyFile()
     file.group = { ...file.group, isDefault: true }
+    file.bundled = true
 
     const yargDir = path.join(tmpDir, 'node-data', 'cues', 'yarg')
     fs.mkdirSync(yargDir, { recursive: true })
@@ -218,7 +319,7 @@ describe('NodeCueLoader', () => {
     expect(yargRegistry.getDefaultGroupId()).toBeNull()
   })
 
-  it('unregisters a cue file that vanished from disk on reload (C-11)', async () => {
+  it('unregisters a cue file that vanished from disk on reload', async () => {
     const file = yargMotionOnlyFile()
     const yargDir = path.join(tmpDir, 'node-data', 'cues', 'yarg')
     fs.mkdirSync(yargDir, { recursive: true })
@@ -228,7 +329,7 @@ describe('NodeCueLoader', () => {
     await loader.loadAll()
     expect(yargRegistry.getGroup('loader-test-yarg-motion')).toBeDefined()
 
-    // Delete the file and reload with no watcher unlink event — the stale group must be dropped.
+    // Delete the file and reload with no watcher unlink event: the stale group must be dropped.
     fs.rmSync(filePath)
     await loader.reload()
 
@@ -266,6 +367,58 @@ describe('NodeCueLoader', () => {
     // The failed cue is reported on the summary rather than silently dropped.
     const summary = loader.getSummary().yarg.find((s) => s.path.endsWith('partial.json'))
     expect(summary?.errors?.some((e) => e.includes('m-broken'))).toBe(true)
+  })
+
+  it('warns when two enabled audio groups answer to the same cue id', async () => {
+    const warnings: string[] = []
+    const logger = await import('../../../../shared/logger')
+    logger.setMinLogLevel('debug')
+    logger.setLogSink((entry) => {
+      if (entry.level === 'warn') warnings.push(entry.message)
+    })
+    try {
+      const audioDir = path.join(tmpDir, 'node-data', 'cues', 'audio')
+      fs.mkdirSync(audioDir, { recursive: true })
+      for (const [file, group] of [
+        ['a.json', 'group-a'],
+        ['b.json', 'group-b'],
+      ]) {
+        const content = audioLightingFile(group, 'custom-audio-cue')
+        expect(validateAudioNodeCueFile(content).valid).toBe(true)
+        fs.writeFileSync(path.join(audioDir, file), JSON.stringify(content), 'utf-8')
+      }
+
+      await loader.loadAll()
+    } finally {
+      logger.resetLogConfiguration()
+    }
+
+    expect(warnings.some((w) => w.includes('custom-audio-cue') && w.includes('group-a'))).toBe(true)
+  })
+
+  it('keeps the audio group that plays a shared cue id when that group is saved again', async () => {
+    const audioDir = path.join(tmpDir, 'node-data', 'cues', 'audio')
+    fs.mkdirSync(audioDir, { recursive: true })
+    for (const [file, group] of [
+      ['a.json', 'group-a'],
+      ['b.json', 'group-b'],
+    ]) {
+      const content = audioLightingFile(group, 'custom-audio-cue')
+      fs.writeFileSync(path.join(audioDir, file), JSON.stringify(content), 'utf-8')
+    }
+    await loader.loadAll()
+    const playing = audioRegistry.getCueImplementation('custom-audio-cue')
+
+    await loader.saveFile('audio', 'a.json', audioLightingFile('group-a', 'custom-audio-cue'))
+
+    expect(audioRegistry.getEnabledGroupsProviding('custom-audio-cue')).toEqual([
+      'group-a',
+      'group-b',
+    ])
+    expect(audioRegistry.getCueImplementation('custom-audio-cue')).not.toBe(playing)
+    expect(audioRegistry.getCueImplementation('custom-audio-cue')).toBe(
+      audioRegistry.getGroup('group-a')?.cues.get('custom-audio-cue'),
+    )
   })
 
   it('registers Audio kind motion into the group motion map', async () => {
@@ -374,6 +527,164 @@ describe('NodeCueLoader', () => {
     expect(group!.motionCues?.get('am-cue-called')).toBeDefined()
   })
 
+  it('leaves an audio group turned off when its file is loaded again', async () => {
+    const file = audioMotionOnlyFile()
+    const audioDir = path.join(tmpDir, 'node-data', 'cues', 'audio')
+    fs.mkdirSync(audioDir, { recursive: true })
+    const filePath = path.join(audioDir, 'audio-motion-only.json')
+    fs.writeFileSync(filePath, JSON.stringify(file), 'utf-8')
+
+    await loader.loadAll()
+    expect(audioRegistry.getEnabledGroups()).toContain('loader-test-audio-motion')
+
+    audioRegistry.disableGroup('loader-test-audio-motion')
+    await loader.loadAll()
+
+    expect(audioRegistry.getEnabledGroups()).not.toContain('loader-test-audio-motion')
+  })
+
+  describe('a cue file whose link leads outside the cue folder', () => {
+    let outside: string
+    let yargDir: string
+
+    beforeEach(() => {
+      outside = fs.mkdtempSync(path.join(os.tmpdir(), 'node-cue-outside-'))
+      yargDir = path.join(tmpDir, 'node-data', 'cues', 'yarg')
+      fs.mkdirSync(yargDir, { recursive: true })
+    })
+
+    afterEach(() => {
+      fs.rmSync(outside, { recursive: true, force: true })
+    })
+
+    /** The motion-only file with one motion cue of the given id, raising an effect from `fx`. */
+    function motionFileText(cueId: string): string {
+      const file = yargMotionOnlyFile()
+      file.cues = file.cues.map((cue) => ({
+        ...cue,
+        id: cueId,
+        effects: [{ effectFileId: 'fx', effectId: 'e1', name: 'E' }],
+      }))
+      return JSON.stringify(file)
+    }
+
+    /** Loads a.json from the cue folder, then puts a link to a file outside in its place. */
+    async function loadThenLinkOutside(): Promise<string> {
+      const filePath = path.join(yargDir, 'a.json')
+      fs.writeFileSync(filePath, motionFileText('from-a'), 'utf-8')
+      await loader.loadAll()
+      const target = path.join(outside, 'elsewhere.json')
+      fs.writeFileSync(target, motionFileText('from-outside'), 'utf-8')
+      fs.rmSync(filePath)
+      fs.symlinkSync(target, filePath)
+      return filePath
+    }
+
+    const served = (): string[] => [
+      ...(yargRegistry.getGroup('loader-test-yarg-motion')?.motionCues?.keys() ?? []),
+    ]
+
+    const refused = (filePath: string) => [
+      expect.objectContaining({
+        path: filePath,
+        errors: [
+          'This file links outside the yarg cue folder, so it is not loaded. Move the file it links to into the folder.',
+        ],
+      }),
+    ]
+
+    itWithLinks('drops the file and says why when the watcher reports it', async () => {
+      const filePath = await loadThenLinkOutside()
+
+      await loader.reportChange(filePath)
+
+      expect(served()).toEqual([])
+      expect(loader.getSummary().yarg).toEqual(refused(filePath))
+    })
+
+    itWithLinks('drops the file and says why when an effect it raises changes', async () => {
+      const filePath = await loadThenLinkOutside()
+
+      await loader.reloadFilesUsingEffects(new Set(['fx']))
+
+      expect(served()).toEqual([])
+      expect(loader.getSummary().yarg).toEqual(refused(filePath))
+    })
+  })
+
+  describe('a cue file kept as a link to a file in its folder', () => {
+    /** Keeps `show.json` as a link to `kept/show.json` in the YARG cue folder, holding `text`. */
+    function linkedShow(text: string): { link: string; target: string } {
+      const yargDir = path.join(tmpDir, 'node-data', 'cues', 'yarg')
+      const target = path.join(yargDir, 'kept', 'show.json')
+      fs.mkdirSync(path.dirname(target), { recursive: true })
+      fs.writeFileSync(target, text, 'utf-8')
+      const link = path.join(yargDir, 'show.json')
+      fs.symlinkSync(target, link)
+      return { link, target }
+    }
+
+    itWithLinks('saves through the link to the file it leads to', async () => {
+      const { link, target } = linkedShow(JSON.stringify(yargMotionOnlyFile()))
+      await loader.loadAll()
+      const renamed = yargMotionOnlyFile()
+      renamed.group = { ...renamed.group, name: 'Renamed' }
+
+      await loader.saveFile('yarg', 'show.json', renamed)
+
+      expect(fs.lstatSync(link).isSymbolicLink()).toBe(true)
+      expect(JSON.parse(fs.readFileSync(target, 'utf-8')).group.name).toBe('Renamed')
+    })
+
+    itWithLinks('writes a file an older build left back through the link', async () => {
+      const file = yargMotionOnlyFile()
+      const timing = (file.cues[0] as NetMotionNodeCueDefinition).nodes.actions[0].timing
+      Object.assign(timing, { easing: { source: 'literal', value: 'sin-out' } })
+      const { link, target } = linkedShow(JSON.stringify(file))
+
+      const result = await loader.loadAll()
+
+      expect(result.migrations).not.toEqual([])
+      expect(fs.lstatSync(link).isSymbolicLink()).toBe(true)
+      expect(fs.readFileSync(target, 'utf-8')).not.toContain('sin-out')
+    })
+  })
+
+  describe('a cue file that is a link which cannot be followed', () => {
+    itWithLinks(
+      'names a link to a missing file and a link that loops in the load errors',
+      async () => {
+        const yargDir = path.join(tmpDir, 'node-data', 'cues', 'yarg')
+        fs.mkdirSync(yargDir, { recursive: true })
+        fs.writeFileSync(
+          path.join(yargDir, 'a.json'),
+          JSON.stringify(yargMotionOnlyFile()),
+          'utf-8',
+        )
+        fs.symlinkSync(path.join(yargDir, 'gone.json'), path.join(yargDir, 'dangling.json'))
+        fs.symlinkSync(path.join(yargDir, 'loop.json'), path.join(yargDir, 'loop.json'))
+
+        const result = await loader.loadAll()
+
+        expect(result).toEqual(
+          expect.objectContaining({
+            loaded: 1,
+            failed: 2,
+            errors: [
+              'dangling.json: This file links to a missing file, so it is not loaded.',
+              'loop.json: This file is a link that loops, so it is not loaded.',
+            ],
+          }),
+        )
+        expect(loader.getSummary().yarg.map((summary) => path.basename(summary.path))).toEqual([
+          'a.json',
+          'dangling.json',
+          'loop.json',
+        ])
+      },
+    )
+  })
+
   describe('cue file path resolution', () => {
     it('rejects readFile for paths outside YARG/audio cue directories', async () => {
       await expect(loader.readFile('/etc/passwd')).rejects.toThrow(
@@ -432,12 +743,180 @@ describe('NodeCueLoader', () => {
     })
   })
 
+  describe('a group id two files on disk share', () => {
+    const shared = 'loader-test-yarg-motion'
+    const refusal = (file: string, holder: string): string =>
+      `${file}: The yarg cue file ${holder} already uses group id '${shared}'. Import this file to give it a group ID of its own.`
+
+    /** A motion-only file whose one motion cue has the given id. */
+    function writeMotionFile(name: string, cueId: string): string {
+      const file = yargMotionOnlyFile()
+      file.cues = file.cues.map((cue) => ({ ...cue, id: cueId }))
+      const yargDir = path.join(tmpDir, 'node-data', 'cues', 'yarg')
+      fs.mkdirSync(yargDir, { recursive: true })
+      const filePath = path.join(yargDir, name)
+      fs.writeFileSync(filePath, JSON.stringify(file), 'utf-8')
+      return filePath
+    }
+
+    it('loads the first in name order and refuses the other, naming the file that holds it', async () => {
+      writeMotionFile('a.json', 'from-a')
+      writeMotionFile('b.json', 'from-b')
+
+      const result = await loader.loadAll()
+
+      expect(result.errors).toEqual([refusal('b.json', 'a.json')])
+      const group = yargRegistry.getGroup(shared)
+      expect([...(group?.motionCues?.keys() ?? [])]).toEqual(['from-a'])
+      expect(loader.getSummary().yarg.find((s) => s.path.endsWith('b.json'))?.errors).toEqual([
+        refusal('b.json', 'a.json').slice('b.json: '.length),
+      ])
+    })
+
+    it('keeps the group when the refused file is deleted', async () => {
+      writeMotionFile('a.json', 'from-a')
+      const refused = writeMotionFile('b.json', 'from-b')
+      await loader.loadAll()
+
+      fs.rmSync(refused)
+      await loader.reload()
+
+      expect([...(yargRegistry.getGroup(shared)?.motionCues?.keys() ?? [])]).toEqual(['from-a'])
+    })
+
+    const served = (): string[] => [...(yargRegistry.getGroup(shared)?.motionCues?.keys() ?? [])]
+    const errorsOf = (name: string): string[] | undefined =>
+      loader.getSummary().yarg.find((s) => path.basename(s.path) === name)?.errors
+
+    it('gives the id to an earlier-named file that arrives on reload', async () => {
+      writeMotionFile('b.json', 'from-b')
+      await loader.loadAll()
+
+      writeMotionFile('a.json', 'from-a')
+      const result = await loader.reload()
+
+      expect(result.errors).toEqual([refusal('b.json', 'a.json')])
+      expect(served()).toEqual(['from-a'])
+    })
+
+    it('gives the id to an earlier-named file the watcher reports', async () => {
+      writeMotionFile('b.json', 'from-b')
+      await loader.loadAll()
+
+      await loader.reportChange(writeMotionFile('a.json', 'from-a'))
+
+      expect(served()).toEqual(['from-a'])
+      expect(errorsOf('a.json')).toBeUndefined()
+      expect(errorsOf('b.json')).toEqual([refusal('b.json', 'a.json').slice('b.json: '.length)])
+    })
+
+    it('serves group ids that differ only in case from their own files', async () => {
+      const upper = yargMotionOnlyFile()
+      upper.group = { ...upper.group, id: 'Foo' }
+      const lower = yargMotionOnlyFile()
+      lower.group = { ...lower.group, id: 'foo' }
+      const yargDir = path.join(tmpDir, 'node-data', 'cues', 'yarg')
+      fs.mkdirSync(yargDir, { recursive: true })
+      fs.writeFileSync(path.join(yargDir, 'a.json'), JSON.stringify(upper), 'utf-8')
+      fs.writeFileSync(path.join(yargDir, 'b.json'), JSON.stringify(lower), 'utf-8')
+
+      const result = await loader.loadAll()
+
+      expect(result.errors).toEqual([])
+      expect(yargRegistry.getGroup('Foo')).toBeDefined()
+      expect(yargRegistry.getGroup('foo')).toBeDefined()
+    })
+
+    it('hands the group to the refused file when the file holding it is deleted', async () => {
+      const holder = writeMotionFile('a.json', 'from-a')
+      writeMotionFile('b.json', 'from-b')
+      await loader.loadAll()
+
+      await loader.deleteFile(holder)
+
+      expect(served()).toEqual(['from-b'])
+      expect(errorsOf('b.json')).toBeUndefined()
+    })
+
+    it('hands the group to the refused file when the watcher reports the holder removed', async () => {
+      const holder = writeMotionFile('a.json', 'from-a')
+      writeMotionFile('b.json', 'from-b')
+      await loader.loadAll()
+
+      fs.rmSync(holder)
+      await loader.reportRemoval(holder)
+
+      expect(served()).toEqual(['from-b'])
+      expect(loader.getSummary().yarg.map((s) => path.basename(s.path))).toEqual(['b.json'])
+    })
+
+    it('hands the group to the refused file when the holder is saved under a new id', async () => {
+      writeMotionFile('a.json', 'from-a')
+      writeMotionFile('b.json', 'from-b')
+      await loader.loadAll()
+
+      const renamed = yargMotionOnlyFile()
+      renamed.group = { ...renamed.group, id: 'renamed' }
+      await loader.saveFile('yarg', 'a.json', renamed)
+
+      expect(served()).toEqual(['from-b'])
+      expect(errorsOf('b.json')).toBeUndefined()
+    })
+
+    it('keeps serving the last good group of a file edited onto an id another file holds', async () => {
+      writeMotionFile('a.json', 'from-a')
+      const edited = writeMotionFile('b.json', 'from-b')
+      const own = JSON.parse(fs.readFileSync(edited, 'utf-8'))
+      fs.writeFileSync(edited, JSON.stringify({ ...own, group: { ...own.group, id: 'own-id' } }))
+      await loader.loadAll()
+
+      await loader.reportChange(writeMotionFile('b.json', 'from-b-edited'))
+
+      expect(served()).toEqual(['from-a'])
+      expect([...(yargRegistry.getGroup('own-id')?.motionCues?.keys() ?? [])]).toEqual(['from-b'])
+      expect(errorsOf('b.json')).toEqual([refusal('b.json', 'a.json').slice('b.json: '.length)])
+    })
+
+    it('moves a file serving its last good group onto the id once the holder is deleted', async () => {
+      const holder = writeMotionFile('a.json', 'from-a')
+      const edited = writeMotionFile('b.json', 'from-b')
+      const own = JSON.parse(fs.readFileSync(edited, 'utf-8'))
+      fs.writeFileSync(edited, JSON.stringify({ ...own, group: { ...own.group, id: 'own-id' } }))
+      await loader.loadAll()
+      await loader.reportChange(writeMotionFile('b.json', 'from-b-edited'))
+
+      await loader.deleteFile(holder)
+
+      expect(served()).toEqual(['from-b-edited'])
+      expect(yargRegistry.getGroup('own-id')).toBeUndefined()
+      expect(errorsOf('b.json')).toBeUndefined()
+    })
+
+    it('keeps an audio group turned off when an earlier-named file takes its id', async () => {
+      const audioDir = path.join(tmpDir, 'node-data', 'cues', 'audio')
+      fs.mkdirSync(audioDir, { recursive: true })
+      const write = (name: string, cueTypeId: string): string => {
+        const filePath = path.join(audioDir, name)
+        fs.writeFileSync(filePath, JSON.stringify(audioLightingFile('audio-shared', cueTypeId)))
+        return filePath
+      }
+      write('b.json', 'from-b')
+      await loader.loadAll()
+      audioRegistry.disableGroup('audio-shared')
+
+      await loader.reportChange(write('a.json', 'from-a'))
+
+      expect([...(audioRegistry.getGroup('audio-shared')?.cues.keys() ?? [])]).toEqual(['from-a'])
+      expect(audioRegistry.getEnabledGroups()).not.toContain('audio-shared')
+    })
+  })
+
   describe('saveFile group id uniqueness', () => {
     it('rejects saving a second cue file with the same group.id on a different path', async () => {
       const file = yargMotionOnlyFile()
       await loader.saveFile('yarg', 'first.json', file)
       await expect(loader.saveFile('yarg', 'second.json', file)).rejects.toThrow(
-        /already uses group id/,
+        `The yarg cue file first.json already uses group id '${file.group.id}'.`,
       )
     })
 
@@ -447,6 +926,18 @@ describe('NodeCueLoader', () => {
       await expect(loader.saveFile('yarg', 'only.json', file)).resolves.toMatchObject({
         success: true,
       })
+    })
+
+    it('refuses a create-only save over an existing file and leaves it as it was', async () => {
+      await loader.saveFile('yarg', 'show.json', yargMotionOnlyFile())
+      const target = path.join(tmpDir, 'node-data', 'cues', 'yarg', 'show.json')
+      const before = fs.readFileSync(target, 'utf-8')
+      const other = { ...yargMotionOnlyFile(), group: { id: 'show', name: 'Scratch' } }
+
+      await expect(
+        loader.saveFile('yarg', 'show.json', other, { createOnly: true }),
+      ).rejects.toThrow(/already exists/)
+      expect(fs.readFileSync(target, 'utf-8')).toBe(before)
     })
   })
 
@@ -501,7 +992,7 @@ describe('NodeCueLoader', () => {
       await expect(loader.saveFile('rb3', 'second.json', file)).rejects.toThrow(
         /already uses group id/,
       )
-      // ...but a YARG file reusing the id is fine — the domains are independent.
+      // ...but a YARG file reusing the id is fine, since the domains are independent.
       const yargFile = yargMotionOnlyFile()
       yargFile.group.id = 'rb3-shared'
       await expect(loader.saveFile('yarg', 'yarg-shared.json', yargFile)).resolves.toMatchObject({

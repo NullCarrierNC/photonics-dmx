@@ -1,20 +1,24 @@
 import { IpcMain } from 'electron'
 import { ControllerManager } from '../../controllers/ControllerManager'
 import { sendToAllWindows } from '../../utils/windowUtils'
-import { CueRegistry } from '../../../photonics-dmx/cues/registries/CueRegistry'
-import { getCueRegistry } from '../../../photonics-dmx/cues/registries/cueRegistries'
 import {
   cueDomainBinding,
   reconcileAndApplyGroups,
+  serializeCueDomainOp,
   type CueDomainRegistryBinding,
 } from '../../controllers/cueDomainBindings'
-import { ipcError } from '../ipcResult'
-import { CONFIG, RENDERER_RECEIVE } from '../../../shared/ipcChannels'
-import { validateOptionalStringArray, validateDisabledCuesMap } from '../inputValidation'
+import { applyAfterSave, ipcError } from '../ipcResult'
+import { CONFIG } from '../../../shared/ipcChannels'
+import {
+  validateOptionalStringArray,
+  validateDisabledCuesMap,
+  validatePreferredCueList,
+  validateCueDomain,
+  validateCueGroupWeightsPayload,
+} from '../inputValidation'
 import { createLogger } from '../../../shared/logger'
+import { handleInvoke, handlePersistingInvoke } from '../handleInvoke'
 const log = createLogger('cue-selection-handlers')
-
-type ChangedEvent = (typeof RENDERER_RECEIVE)[keyof typeof RENDERER_RECEIVE]
 
 interface CueGroupDomainSpec {
   /** Shared registry binding (registered-ids / setEnabled / setDisabled) for this domain. */
@@ -26,9 +30,8 @@ interface CueGroupDomainSpec {
     setDisabled: string
   }
   disabledLabel: string
-  changedEvent?: ChangedEvent
-  /** SET-enabled side effect (activate groups / refresh selection); runs after disabled is applied. */
-  afterSetEnabled?: (controllerManager: ControllerManager) => void
+  /** Preferred Cue List channels, for a domain whose binding rolls one. */
+  preferredChannels?: { get: string; set: string }
   /** SET-disabled side effect (refresh selection); runs after disabled is applied. */
   afterSetDisabled?: (controllerManager: ControllerManager) => void
 }
@@ -47,20 +50,9 @@ function registerCueGroupDomain(
   const { binding } = spec
   const { domain } = binding
 
-  // Serialize this domain's get/set handlers so a GET's read-reconcile-persist-apply sequence can't
-  // interleave with a concurrent SET and revert the registry to a stale snapshot. Each op waits for
-  // the previous to settle; failures don't poison the chain.
-  let opChain: Promise<unknown> = Promise.resolve()
-  const serialize = <T>(op: () => Promise<T>): Promise<T> => {
-    const run = opChain.then(op, op)
-    opChain = run.then(
-      () => undefined,
-      () => undefined,
-    )
-    return run
-  }
+  const serialize = <T>(op: () => Promise<T>): Promise<T> => serializeCueDomainOp(domain, op)
 
-  ipcMain.handle(spec.channels.getEnabled, () =>
+  handleInvoke(ipcMain, spec.channels.getEnabled, log, () =>
     serialize(async () => {
       const config = controllerManager.getConfig()
       const reconciled = await reconcileAndApplyGroups(binding, config)
@@ -68,7 +60,7 @@ function registerCueGroupDomain(
     }),
   )
 
-  ipcMain.handle(spec.channels.setEnabled, (_, groupIds: unknown) =>
+  handlePersistingInvoke(ipcMain, spec.channels.setEnabled, log, (_, groupIds: unknown) =>
     serialize(async () => {
       try {
         const validation = validateOptionalStringArray(groupIds, 'groupIds')
@@ -77,14 +69,15 @@ function registerCueGroupDomain(
         }
         const config = controllerManager.getConfig()
         await config.updateCueDomain(domain, { enabledGroups: validation.value })
-        binding.setEnabled(validation.value)
-        binding.setDisabled(config.getPreference('cueDomains')[domain].disabledCues)
-        spec.afterSetEnabled?.(controllerManager)
-        if (spec.changedEvent) {
-          sendToAllWindows(spec.changedEvent, undefined)
-        }
         log.info(`Updated ${domain} enabled cue groups:`, validation.value)
-        return { success: true }
+        return await applyAfterSave(log, `the enabled ${domain} cue groups`, () => {
+          binding.setEnabled(validation.value)
+          binding.setDisabled(config.getPreference('cueDomains')[domain].disabledCues)
+          binding.afterEnabledChange?.(controllerManager)
+          if (binding.changedEvent) {
+            sendToAllWindows(binding.changedEvent, undefined)
+          }
+        })
       } catch (error) {
         log.error(`Error setting enabled ${domain} cue groups:`, error)
         return ipcError(error)
@@ -92,7 +85,7 @@ function registerCueGroupDomain(
     }),
   )
 
-  ipcMain.handle(spec.channels.getDisabled, () =>
+  handleInvoke(ipcMain, spec.channels.getDisabled, log, () =>
     serialize(async () => {
       const disabled = controllerManager.getConfig().getPreference('cueDomains')[
         domain
@@ -102,7 +95,7 @@ function registerCueGroupDomain(
     }),
   )
 
-  ipcMain.handle(spec.channels.setDisabled, (_, payload: unknown) =>
+  handlePersistingInvoke(ipcMain, spec.channels.setDisabled, log, (_, payload: unknown) =>
     serialize(async () => {
       try {
         const validation = validateDisabledCuesMap(payload, spec.disabledLabel)
@@ -111,29 +104,126 @@ function registerCueGroupDomain(
         }
         const config = controllerManager.getConfig()
         await config.updateCueDomain(domain, { disabledCues: validation.value })
-        binding.setDisabled(validation.value)
-        spec.afterSetDisabled?.(controllerManager)
-        if (spec.changedEvent) {
-          sendToAllWindows(spec.changedEvent, undefined)
-        }
-        return { success: true }
+        return await applyAfterSave(log, `the disabled ${domain} cues`, () => {
+          binding.setDisabled(validation.value)
+          spec.afterSetDisabled?.(controllerManager)
+          if (binding.changedEvent) {
+            sendToAllWindows(binding.changedEvent, undefined)
+          }
+        })
       } catch (error) {
         log.error(`Error setting disabled ${domain} cues:`, error)
         return ipcError(error)
       }
     }),
   )
+
+  if (spec.preferredChannels) {
+    registerPreferredCueListHandlers(ipcMain, controllerManager, binding, spec.preferredChannels)
+  }
 }
 
-/** Activate the enabled groups so a group enabled at runtime is immediately selectable (no restart). */
-function activateYargGroups(): void {
-  const registry = CueRegistry.getInstance()
-  registry.setActiveGroups(registry.getEnabledGroups())
+/**
+ * Register the Preferred Cue List getter and setter for one cue domain. The setter validates,
+ * persists, applies the list to the registry and broadcasts the domain's change event.
+ */
+function registerPreferredCueListHandlers(
+  ipcMain: IpcMain,
+  controllerManager: ControllerManager,
+  binding: CueDomainRegistryBinding,
+  channels: { get: string; set: string },
+): void {
+  const { domain } = binding
+  const serialize = <T>(op: () => Promise<T>): Promise<T> => serializeCueDomainOp(domain, op)
+
+  handleInvoke(ipcMain, channels.get, log, () =>
+    serialize(
+      async () =>
+        controllerManager.getConfig().getPreference('cueDomains')[domain].preferredCueList ?? [],
+    ),
+  )
+
+  handlePersistingInvoke(ipcMain, channels.set, log, (_, payload: unknown) =>
+    serialize(async () => {
+      try {
+        const validation = validatePreferredCueList(payload)
+        if (!validation.ok) {
+          return { success: false, error: validation.error }
+        }
+        const config = controllerManager.getConfig()
+        await config.updateCueDomain(domain, { preferredCueList: validation.value })
+        return await applyAfterSave(log, `the preferred ${domain} cues`, () => {
+          binding.setPreferredCueList?.(validation.value)
+          if (binding.changedEvent) {
+            sendToAllWindows(binding.changedEvent, undefined)
+          }
+        })
+      } catch (error) {
+        log.error(`Error setting preferred ${domain} cues:`, error)
+        return ipcError(error)
+      }
+    }),
+  )
 }
 
-function activateRb3Groups(): void {
-  const registry = getCueRegistry('rb3')
-  registry.setActiveGroups(registry.getEnabledGroups())
+/** The refusal for a domain whose binding picks no groups by weight. */
+const unweightedDomain = (domain: string) => ({
+  success: false as const,
+  error: `${domain} does not pick its groups by weight`,
+})
+
+/**
+ * Register the group weights getter and setter, which take the cue domain they act on and refuse
+ * a domain whose binding declares no weights setter. The setter validates, persists, applies the
+ * weights to the domain's registry and broadcasts its change event.
+ */
+function registerGroupWeightHandlers(ipcMain: IpcMain, controllerManager: ControllerManager): void {
+  handleInvoke(ipcMain, CONFIG.GET_CUE_GROUP_WEIGHTS, log, async (_, payload: unknown) => {
+    const domain = validateCueDomain(payload)
+    if (!domain.ok) {
+      return { success: false, error: domain.error }
+    }
+    if (!cueDomainBinding(domain.value).setGroupWeights) {
+      return unweightedDomain(domain.value)
+    }
+    return serializeCueDomainOp(
+      domain.value,
+      async () =>
+        controllerManager.getConfig().getPreference('cueDomains')[domain.value].groupWeights ?? {},
+    )
+  })
+
+  handlePersistingInvoke(
+    ipcMain,
+    CONFIG.SET_CUE_GROUP_WEIGHTS,
+    log,
+    async (_, payload: unknown) => {
+      const validation = validateCueGroupWeightsPayload(payload)
+      if (!validation.ok) {
+        return { success: false, error: validation.error }
+      }
+      const { domain, weights } = validation.value
+      const binding = cueDomainBinding(domain)
+      const { setGroupWeights } = binding
+      if (!setGroupWeights) {
+        return unweightedDomain(domain)
+      }
+      return serializeCueDomainOp(domain, async () => {
+        try {
+          await controllerManager.getConfig().updateCueDomain(domain, { groupWeights: weights })
+          return await applyAfterSave(log, `the ${domain} group weights`, () => {
+            setGroupWeights(weights)
+            if (binding.changedEvent) {
+              sendToAllWindows(binding.changedEvent, undefined)
+            }
+          })
+        } catch (error) {
+          log.error(`Error setting ${domain} group weights:`, error)
+          return ipcError(error)
+        }
+      })
+    },
+  )
 }
 
 export function registerCueSelectionConfigHandlers(
@@ -150,7 +240,10 @@ export function registerCueSelectionConfigHandlers(
         setDisabled: CONFIG.SET_DISABLED_YARG_CUES,
       },
       disabledLabel: 'disabledYargCues',
-      afterSetEnabled: activateYargGroups,
+      preferredChannels: {
+        get: CONFIG.GET_PREFERRED_YARG_CUES,
+        set: CONFIG.SET_PREFERRED_YARG_CUES,
+      },
     },
     {
       binding: cueDomainBinding('audio'),
@@ -161,8 +254,6 @@ export function registerCueSelectionConfigHandlers(
         setDisabled: CONFIG.SET_DISABLED_AUDIO_CUES,
       },
       disabledLabel: 'disabledAudioCues',
-      changedEvent: RENDERER_RECEIVE.AUDIO_CUE_GROUPS_CHANGED,
-      afterSetEnabled: (cm) => cm.refreshAudioCueSelection(),
       afterSetDisabled: (cm) => cm.refreshAudioCueSelection(),
     },
     {
@@ -174,7 +265,6 @@ export function registerCueSelectionConfigHandlers(
         setDisabled: CONFIG.SET_DISABLED_YARG_MOTION_CUES,
       },
       disabledLabel: 'disabledYargMotionCues',
-      changedEvent: RENDERER_RECEIVE.YARG_MOTION_CUE_GROUPS_CHANGED,
     },
     {
       binding: cueDomainBinding('audioMotion'),
@@ -185,7 +275,6 @@ export function registerCueSelectionConfigHandlers(
         setDisabled: CONFIG.SET_DISABLED_AUDIO_MOTION_CUES,
       },
       disabledLabel: 'disabledAudioMotionCues',
-      changedEvent: RENDERER_RECEIVE.AUDIO_MOTION_CUE_GROUPS_CHANGED,
     },
     {
       binding: cueDomainBinding('rb3'),
@@ -196,11 +285,6 @@ export function registerCueSelectionConfigHandlers(
         setDisabled: CONFIG.SET_DISABLED_RB3_CUES,
       },
       disabledLabel: 'disabledRb3Cues',
-      changedEvent: RENDERER_RECEIVE.RB3_CUE_GROUPS_CHANGED,
-      afterSetEnabled: (cm) => {
-        activateRb3Groups()
-        cm.refreshRb3CueSelection()
-      },
       afterSetDisabled: (cm) => cm.refreshRb3CueSelection(),
     },
     {
@@ -212,11 +296,11 @@ export function registerCueSelectionConfigHandlers(
         setDisabled: CONFIG.SET_DISABLED_RB3_MOTION_CUES,
       },
       disabledLabel: 'disabledRb3MotionCues',
-      changedEvent: RENDERER_RECEIVE.RB3_MOTION_CUE_GROUPS_CHANGED,
     },
   ]
 
   for (const spec of specs) {
     registerCueGroupDomain(ipcMain, controllerManager, spec)
   }
+  registerGroupWeightHandlers(ipcMain, controllerManager)
 }

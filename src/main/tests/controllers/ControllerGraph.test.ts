@@ -6,22 +6,43 @@ jest.mock('../../utils/windowUtils', () => ({
   mainRuntimeBroadcaster: { emit: jest.fn() },
 }))
 
+import { AccessoryOutputState } from '../../../photonics-dmx/controllers/AccessoryOutputState'
+import { smokeMachine } from '../../../photonics-dmx/tests/helpers/accessories'
 import { ControllerGraph, type ControllerGraphDeps } from '../../controllers/ControllerGraph'
 import { ChainFanout } from '../../controllers/ChainFanout'
 import { VenueFrameProcessor } from '../../../photonics-dmx/controllers/VenueFrameProcessor'
+import { MasterOutputState } from '../../../photonics-dmx/controllers/MasterOutputState'
+import { OutputFaultHold } from '../../../photonics-dmx/controllers/OutputFaultHold'
 import type { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
 import type { CueHandler } from '../../../photonics-dmx/cueHandlers/CueHandler'
+import { SenderManager } from '../../../photonics-dmx/controllers/SenderManager'
+import type { Clock } from '../../../photonics-dmx/controllers/sequencer/Clock'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
-function makeGraph(prefs: Record<string, unknown> = {}): ControllerGraph {
+function makeGraph(
+  prefs: Record<string, unknown> = {},
+  senderManager?: SenderManager,
+  masterOutput = new MasterOutputState(),
+  accessoryOutput?: AccessoryOutputState,
+): ControllerGraph {
   const config = {
     getPreference: (key: string) => prefs[key],
     getActiveRigs: () => [],
+    getAccessories: () => [smokeMachine()],
   } as unknown as ConfigurationManager
   const deps: ControllerGraphDeps = {
     getConfig: () => config,
-    getSenderManager: jest.fn() as unknown as ControllerGraphDeps['getSenderManager'],
+    isRb3Enabled: () => false,
+    isYargEnabled: () => false,
+    isAudioEnabled: () => false,
+    getSenderManager: (senderManager
+      ? () => senderManager
+      : jest.fn()) as unknown as ControllerGraphDeps['getSenderManager'],
     chainFanout: new ChainFanout(),
     venueFrameProcessor: new VenueFrameProcessor(),
+    masterOutput,
+    faultHold: new OutputFaultHold(),
+    accessoryOutput,
   }
   return new ControllerGraph(deps)
 }
@@ -49,10 +70,12 @@ describe('ControllerGraph teardown steps', () => {
     expect(graph.getRb3CueHandler()).toBeNull()
   })
 
-  it('disposeChainsForShutdown tolerates a failing chain and clears the chain refs', async () => {
+  it('disposeChainsForShutdown tolerates a failing chain and clears the chain refs', () => {
     const graph = makeGraph()
-    const disposeOk = jest.fn().mockImplementation(() => Promise.resolve())
-    const disposeBad = jest.fn().mockImplementation(() => Promise.reject(new Error('boom')))
+    const disposeOk = jest.fn()
+    const disposeBad = jest.fn(() => {
+      throw new Error('boom')
+    })
     seed(graph, {
       rigChains: [
         { rigId: 'a', dispose: disposeBad },
@@ -62,7 +85,7 @@ describe('ControllerGraph teardown steps', () => {
       effectsController: {},
     })
 
-    await graph.disposeChainsForShutdown()
+    graph.disposeChainsForShutdown()
 
     expect(disposeBad).toHaveBeenCalledTimes(1)
     expect(disposeOk).toHaveBeenCalledTimes(1)
@@ -71,21 +94,23 @@ describe('ControllerGraph teardown steps', () => {
     expect(graph.getEffectsController()).toBeNull()
   })
 
-  it('disposeChainsForRestart propagates the first failing chain', async () => {
+  it('disposeChainsForRestart disposes every chain and propagates the first failure', () => {
     const graph = makeGraph()
-    const disposeAfter = jest.fn().mockImplementation(() => Promise.resolve())
+    const disposeAfter = jest.fn()
     seed(graph, {
       rigChains: [
         {
           rigId: 'a',
-          dispose: jest.fn().mockImplementation(() => Promise.reject(new Error('boom'))),
+          dispose: jest.fn(() => {
+            throw new Error('boom')
+          }),
         },
         { rigId: 'b', dispose: disposeAfter },
       ],
     })
 
-    await expect(graph.disposeChainsForRestart()).rejects.toThrow('boom')
-    expect(disposeAfter).not.toHaveBeenCalled()
+    expect(() => graph.disposeChainsForRestart()).toThrow('boom')
+    expect(disposeAfter).toHaveBeenCalledTimes(1)
   })
 
   it('disposeLoaders tolerates each failure and nulls the refs', async () => {
@@ -110,36 +135,68 @@ describe('ControllerGraph teardown steps', () => {
     expect(graph.getEffectLoader()).toBeNull()
   })
 
-  it('shutdownPublisherSafe swallows a failing publisher, shutdownPublisher propagates it', async () => {
+  it('shutdownPublisherSafe swallows a failing publisher, shutdownPublisher propagates it', () => {
     const graph = makeGraph()
     seed(graph, {
       dmxPublisher: {
-        shutdown: jest.fn().mockImplementation(() => Promise.reject(new Error('boom'))),
-      },
-    })
-
-    await expect(graph.shutdownPublisherSafe()).resolves.toBeUndefined()
-    await expect(graph.shutdownPublisher()).rejects.toThrow('boom')
-  })
-
-  it('destroyClock tolerates a throwing clock and clears it either way', () => {
-    const graph = makeGraph()
-    seed(graph, {
-      clock: {
-        destroy: jest.fn(() => {
+        shutdown: jest.fn(() => {
           throw new Error('boom')
         }),
       },
     })
 
-    expect(() => graph.destroyClock()).not.toThrow()
-    seed(graph, { clock: { destroy: jest.fn() } })
-    graph.destroyClock()
+    expect(() => graph.shutdownPublisherSafe()).not.toThrow()
+    expect(() => graph.shutdownPublisher()).toThrow('boom')
   })
 
-  it('refreshActiveRigs is a no-op without a publisher', () => {
+  it('destroyClock tolerates a throwing clock and clears it either way', () => {
     const graph = makeGraph()
-    expect(() => graph.refreshActiveRigs()).not.toThrow()
+    const throwing = jest.fn(() => {
+      throw new Error('boom')
+    })
+    seed(graph, { clock: { destroy: throwing } })
+
+    expect(() => graph.destroyClock()).not.toThrow()
+    graph.destroyClock()
+    expect(throwing).toHaveBeenCalledTimes(1)
+
+    const quiet = jest.fn()
+    seed(graph, { clock: { destroy: quiet } })
+    graph.destroyClock()
+    graph.destroyClock()
+    expect(quiet).toHaveBeenCalledTimes(1)
+  })
+
+  it('a second build disposes the clock, chains and publisher of the first', () => {
+    jest.useFakeTimers()
+    const senderManager = new SenderManager(
+      {
+        broadcaster: { emit: () => {} },
+        hasReceivers: () => false,
+      },
+      new OutputPacing(),
+    )
+    const graph = makeGraph({ clockRate: 10 }, senderManager)
+    try {
+      graph.buildChains()
+      const clock = (graph as unknown as { clock: Clock }).clock
+      const publisher = graph.getDmxPublisher()!
+      const chain = graph.getChains()[0]
+      const destroyClock = jest.spyOn(clock, 'destroy')
+      const shutdownPublisher = jest.spyOn(publisher, 'shutdown')
+      const disposeChain = jest.spyOn(chain, 'dispose')
+
+      graph.buildChains()
+
+      expect(destroyClock).toHaveBeenCalled()
+      expect(shutdownPublisher).toHaveBeenCalled()
+      expect(disposeChain).toHaveBeenCalled()
+    } finally {
+      graph.disposeChainsForShutdown()
+      graph.shutdownPublisherSafe()
+      graph.destroyClock()
+      jest.useRealTimers()
+    }
   })
 
   it('fans motion toggles and manual refs out to every chain handler', () => {
@@ -161,5 +218,86 @@ describe('ControllerGraph teardown steps', () => {
     expect(rb3B.setMotionEnabled).toHaveBeenCalledWith(false)
     expect(yargA.setManualMotionRef).toHaveBeenCalledWith({ groupId: 'g', cueId: 'c' })
     expect(rb3B.setManualMotionRef).toHaveBeenCalledWith(null)
+  })
+})
+
+describe('ControllerGraph master output', () => {
+  /** Builds the graph twice over the saved preferences, with `between` run after the first. */
+  function build(
+    prefs: Record<string, unknown>,
+    master: MasterOutputState,
+    between: () => void = () => {},
+    accessoryOutput?: AccessoryOutputState,
+  ): void {
+    jest.useFakeTimers()
+    const senderManager = new SenderManager(
+      {
+        broadcaster: { emit: () => {} },
+        hasReceivers: () => false,
+      },
+      new OutputPacing(),
+    )
+    const graph = makeGraph({ clockRate: 10, ...prefs }, senderManager, master, accessoryOutput)
+    try {
+      graph.buildChains()
+      between()
+      graph.buildChains()
+    } finally {
+      graph.disposeChainsForShutdown()
+      graph.shutdownPublisherSafe()
+      graph.destroyClock()
+      jest.useRealTimers()
+    }
+  }
+
+  it('seeds the accessory list on the first build and leaves it to live changes after', () => {
+    const output = new AccessoryOutputState()
+    let seeded: unknown
+    build(
+      {},
+      new MasterOutputState(),
+      () => {
+        seeded = output.getRows().map((row) => row.channel)
+        output.setAccessories([])
+      },
+      output,
+    )
+
+    expect(seeded).toEqual([100])
+    expect(output.getRows()).toEqual([])
+  })
+
+  it('seeds the dimmer and both gates from preferences on the first build', () => {
+    const master = new MasterOutputState()
+    let afterFirst: unknown
+    build(
+      { masterDimmerPercent: 40, strobeOutputEnabled: false, accessoriesOutputEnabled: false },
+      master,
+      () => {
+        afterFirst = master.getSnapshot()
+      },
+    )
+
+    expect(afterFirst).toEqual({
+      dimmerPercent: 40,
+      blackout: false,
+      strobeOutputEnabled: false,
+      accessoriesOutputEnabled: false,
+    })
+  })
+
+  it('keeps a live master change whose save failed through a rebuild', () => {
+    const master = new MasterOutputState()
+    // The live change reaches the state, and the failed save leaves the preferences as they were.
+    build({ masterDimmerPercent: 80, strobeOutputEnabled: true }, master, () => {
+      master.update({ dimmerPercent: 30, strobeOutputEnabled: false })
+    })
+
+    expect(master.getSnapshot()).toEqual({
+      dimmerPercent: 30,
+      blackout: false,
+      strobeOutputEnabled: false,
+      accessoriesOutputEnabled: true,
+    })
   })
 })

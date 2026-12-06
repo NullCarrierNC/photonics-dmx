@@ -1,5 +1,6 @@
 {
-  "version": 1,
+  "version": 2,
+  "cueVersion": 4,
   "mode": "yarg",
   "group": {
     "id": "stage-kit-alt-1",
@@ -10,7 +11,7 @@
     {
       "id": "cue-sk-alt1-harmony",
       "name": "Harmony",
-      "description": "Large: yellow forward and red reverse single chases on the beat. Small: green and blue forward single chases on the beat. Harmony.",
+      "description": "Yellow and red chase opposite ways on the beat, or green and blue together in a small venue.",
       "cueType": "Harmony",
       "style": "primary",
       "kind": "lighting",
@@ -87,7 +88,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 3
+                "value": 21
               },
               "color": {
                 "source": "literal",
@@ -143,7 +144,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 4
+                "value": 31
               },
               "color": {
                 "source": "literal",
@@ -199,7 +200,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 2
+                "value": 11
               },
               "color": {
                 "source": "literal",
@@ -308,7 +309,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Branches on venue (1 step/beat). Large: yellow forward + red reverse single chases. Small: green forward + blue forward single chases."
+            "note": "Picks the chases by venue size, one step a beat. A big venue gets yellow and red going opposite ways, a small one green and blue both going clockwise."
           }
         ]
       },
@@ -438,19 +439,19 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         }
       ]
     },
     {
       "id": "cue-sk-alt1-searchlights",
       "name": "Searchlights",
-      "description": "Yellow chase one way and a second chase the other way, a quarter beat per step (large: blue, small: red).",
+      "description": "Fast yellow and blue chases run opposite ways, with red for the blue in small venues.",
       "cueType": "Searchlights",
       "style": "primary",
       "kind": "lighting",
@@ -549,7 +550,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 3
+                "value": 11
               },
               "color": {
                 "source": "literal",
@@ -659,7 +660,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 4
+                "value": 21
               },
               "color": {
                 "source": "literal",
@@ -711,7 +712,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "A yellow forward (CW) chase plus reverse (CCW) red/blue searchlights; venue-gated, with step time derived from live BPM."
+            "note": "Yellow chases clockwise and blue or red the other way, picked by venue size. Each step is a quarter of the live beat."
           }
         ]
       },
@@ -867,12 +868,12 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         }
       ]
     },
@@ -1078,12 +1079,12 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         }
       ]
     },
@@ -1289,12 +1290,12 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         }
       ]
     }

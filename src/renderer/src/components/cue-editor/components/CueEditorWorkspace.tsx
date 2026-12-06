@@ -15,6 +15,7 @@ import { ActiveNodesContext } from '../context/ActiveNodesContext'
 import { ErrorNodesContext } from '../context/ErrorNodesContext'
 import { WarningNodesContext } from '../context/WarningNodesContext'
 import { setStoredSidebarLayout } from '../lib/sidebarLayout'
+import { effectRaiserOptions } from '../lib/effectRaiserOptions'
 import type { useCueFlow } from '../hooks/useCueFlow'
 import type { useCueRegistryPanel } from '../hooks/useCueRegistryPanel'
 import type { useCueJsonEditor } from '../hooks/useCueJsonEditor'
@@ -27,6 +28,7 @@ import type {
   YargEffectDefinition,
   AudioEffectDefinition,
 } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
+import { ownedLayerUse } from '../../../../../photonics-dmx/cues/node/cueValueRules'
 
 type EditorCueOrEffect =
   | NetNodeCueDefinition
@@ -34,6 +36,13 @@ type EditorCueOrEffect =
   | YargEffectDefinition
   | AudioEffectDefinition
   | null
+
+/** The cue or effect `id` names in `doc`, or null when the document holds none by that id. */
+function findItem(doc: EditorDocument | null, id: string): EditorCueOrEffect {
+  if (!doc) return null
+  if (doc.mode === 'effect') return doc.file.effects.find((e) => e.id === id) ?? null
+  return doc.file.cues.find((c) => c.id === id) ?? null
+}
 
 /** The document, file lists and metadata callbacks the workspace panels read and write. */
 export interface WorkspaceFiles {
@@ -78,8 +87,11 @@ export interface CueEditorWorkspaceProps {
   errorNodeIds: Set<string>
   warningNodeIds: Set<string>
   warningMessages: Parameters<typeof CueEditorWarnings>[0]['warnings']
-  /** Run an action, prompting first when the editor holds unsaved work. */
-  guardJsonEditorNavigation: (action: () => void) => void
+  /**
+   * Run an action against the open document, prompting first when the editor holds unsaved work.
+   * After a Discard the action gets the document reverted from disk.
+   */
+  guardJsonEditorNavigation: (action: (doc: EditorDocument | null) => void) => void
 }
 
 /**
@@ -174,15 +186,18 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
     availableVariables,
     availableEvents,
     availableEffects,
+    lightArrayGroups,
   } = registry
   const {
     showJsonEditor,
     setShowJsonEditor,
+    openJsonEditor,
     setJsonEditorDirty,
     handleJsonEditorSave,
     handleJsonEffectSave,
     handleGraphPrettify,
   } = json
+  const availableRaisers = editorMode === 'cue' ? effectRaiserOptions(nodes) : []
 
   return (
     <Group
@@ -208,15 +223,17 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
           onSelectEffectFile={(fileSummary) =>
             guardJsonEditorNavigation(() => selectEffectFile(fileSummary))
           }
-          onReload={handleReload}
+          onReload={() => guardJsonEditorNavigation(handleReload)}
           onAddCue={handleAddCue}
           onAddEffect={handleAddEffect}
           onRemoveCue={removeCue}
           onRemoveEffect={removeEffect}
-          onSelectCue={(cue) =>
-            guardJsonEditorNavigation(() => {
-              setSelectedCueId(cue?.id ?? null)
-              loadCueIntoFlow(cue as EditorCueOrEffect)
+          onSelectCue={(cueId) =>
+            guardJsonEditorNavigation((doc) => {
+              const item = findItem(doc, cueId)
+              if (!item) return
+              setSelectedCueId(item.id)
+              loadCueIntoFlow(item)
             })
           }
         />
@@ -235,7 +252,7 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
           onEffectsChange={handleEffectsChange}
         />
       </Panel>
-      <Separator className="w-2 shrink-0 rounded bg-gray-200 dark:bg-gray-700 hover:bg-blue-400 transition-colors data-[resize-handle-active]:bg-blue-500 cursor-col-resize min-w-2" />
+      <Separator className="w-2 shrink-0 rounded-sm bg-gray-200 dark:bg-gray-700 hover:bg-blue-400 transition-colors data-resize-handle-active:bg-blue-500 cursor-col-resize min-w-2" />
       <Panel id="center" minSize="30%" className="flex flex-col min-h-0 overflow-hidden">
         <section
           className={`flex flex-col flex-1 min-h-0 overflow-hidden bg-white dark:bg-gray-900 rounded-lg shadow-inner ${!hasFile ? 'opacity-50 pointer-events-none' : ''}`}>
@@ -256,7 +273,7 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
           {showJsonEditor &&
           editorMode === 'effect' &&
           selectedCueId &&
-          editorDoc &&
+          editorDoc?.mode === 'effect' &&
           currentEffectDefinition ? (
             <EffectJsonEditor
               effectDefinition={currentEffectDefinition}
@@ -272,7 +289,7 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
           ) : showJsonEditor &&
             editorMode === 'cue' &&
             selectedCueId &&
-            editorDoc &&
+            editorDoc?.mode === 'cue' &&
             currentCueDefinition ? (
             <CueJsonEditor
               cueDefinition={currentCueDefinition}
@@ -324,7 +341,7 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
                     addEffectRaiserNode={addEffectRaiserNode}
                     addEffectListenerNode={addEffectListenerNode}
                     addNotesNode={addNotesNode}
-                    onJsonToggle={() => setShowJsonEditor(true)}
+                    onJsonToggle={openJsonEditor}
                     onGraphPrettify={handleGraphPrettify}
                   />
                 </WarningNodesContext.Provider>
@@ -335,7 +352,7 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
           <CueEditorWarnings warnings={warningMessages} />
         </section>
       </Panel>
-      <Separator className="w-2 shrink-0 rounded bg-gray-200 dark:bg-gray-700 hover:bg-blue-400 transition-colors data-[resize-handle-active]:bg-blue-500 cursor-col-resize min-w-2" />
+      <Separator className="w-2 shrink-0 rounded-sm bg-gray-200 dark:bg-gray-700 hover:bg-blue-400 transition-colors data-resize-handle-active:bg-blue-500 cursor-col-resize min-w-2" />
       <Panel id="right" minSize="15%" maxSize="50%" className="overflow-hidden">
         <div className={`h-full ${!hasFile ? 'opacity-50 pointer-events-none' : ''}`}>
           <NodeSidebar
@@ -347,6 +364,9 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
             availableVariables={availableVariables}
             availableEvents={availableEvents}
             availableEffects={availableEffects}
+            availableRaisers={availableRaisers}
+            lightArrayGroups={lightArrayGroups}
+            ownedLayer={currentCueDefinition ? ownedLayerUse(currentCueDefinition) : undefined}
             currentEffect={currentEffectDefinition}
             onSyncVariableValidValues={handleSyncVariableValidValues}
             addEventNode={addEventNode}

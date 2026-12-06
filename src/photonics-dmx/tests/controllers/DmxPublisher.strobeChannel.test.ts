@@ -2,23 +2,34 @@
  * Strobe-channel-specific DmxPublisher tests.
  *
  * Covers the runtime contract added with hardware-strobe-channel support:
- *  - When a strobe cue is active and a light has both `hasStrobeChannel` (channels.strobeChannel
- *    set) and `isStrobeEnabled` (layout-level), the strobe DMX channel receives the per-cue speed
- *    value from `strobeValues`.
+ *  - When a strobe cue is active in a Strobe Enabled Lights rig and a light has both
+ *    `hasStrobeChannel` (channels.strobeChannel set) and `isStrobeEnabled` (layout-level), the
+ *    strobe DMX channel receives the per-cue speed value from `strobeValues`.
  *  - When the cue's RGB enters an off-phase (intensity 0), the publisher latches and replays the
  *    most recent non-zero RGB it saw during the cue, so hardware-strobe lights see a steady colour
  *    while the strobe channel does the chopping.
  *  - When the strobe cue ends, the latch clears, the strobe channel parks at 0, and RGB output
  *    reverts to whatever the cue is producing.
- *  - Lights without a strobe channel (or with isStrobeEnabled off) are unaffected by either
- *    behaviour.
+ *  - Lights without a strobe channel (or with isStrobeEnabled off, or in a rig of another strobe
+ *    mode) are unaffected by either behaviour.
  */
-import { beforeEach, describe, expect, it, jest } from '@jest/globals'
+import { beforeEach, describe, expect, it } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
-import { SenderManager } from '../../controllers/SenderManager'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
+import { fakeSenderManager, type FakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
-import { ConfigStrobeType, FixtureTypes, type DmxRig, type RGBIO } from '../../types'
+import { MasterOutputState } from '../../controllers/MasterOutputState'
+import {
+  ConfigStrobeType,
+  FixtureTypes,
+  type DmxLight,
+  type SingleChannelLight,
+  type DmxRig,
+  type RGBIO,
+  type RgbDmxChannels,
+} from '../../types'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 function makeBlackRgbio(): RGBIO {
   return { red: 0, green: 0, blue: 0, intensity: 0, opacity: 1, blendMode: 'replace' }
@@ -38,49 +49,32 @@ function makeBrightRgbio(overrides: Partial<RGBIO> = {}): RGBIO {
 
 interface ScenarioContext {
   publisher: DmxPublisher
-  sender: {
-    send: jest.Mock<(slotId: string, buffer: Record<number, number>) => Promise<void>>
-    getEnabledWireSenders: () => string[]
-    isIpcEnabled: () => boolean
-  }
+  sender: FakeSenderManager
   strobe: StrobeStateManager
   rig: DmxRig
   lastBuffer(): Record<number, number>
 }
 
 /**
- * Mock SenderManager surface used across this file. Advertises a single 'sacn' wire sender so
- * the publisher routes every test rig through that one slot; the assertions read the buffer
- * arg of the (slotId, buffer) call signature.
- */
-function makeMockSender(): {
-  send: jest.Mock<(slotId: string, buffer: Record<number, number>) => Promise<void>>
-  getEnabledWireSenders: () => string[]
-  isIpcEnabled: () => boolean
-} {
-  return {
-    send: jest.fn<(slotId: string, buffer: Record<number, number>) => Promise<void>>(() =>
-      Promise.resolve(),
-    ),
-    getEnabledWireSenders: () => ['sacn'],
-    isIpcEnabled: () => false,
-  }
-}
-
-/**
- * Builds a publisher under test with a single front light. `withStrobeChannel` controls whether
- * the light has a hardware strobe channel; `isStrobeEnabled` toggles the layout-level flag.
+ * Builds a publisher under test with a single front light, on the rig the lights editor saves in
+ * `strobeType` mode. `withStrobeChannel` controls whether the light has a hardware strobe channel,
+ * and `isStrobeEnabled` is its "Use as strobe".
  */
 function setupScenario(options: {
   withStrobeChannel: boolean
   isStrobeEnabled: boolean
+  strobeType?: ConfigStrobeType
 }): ScenarioContext {
-  const sender = makeMockSender()
+  const strobeType = options.strobeType ?? ConfigStrobeType.AllCapable
+  const sender = fakeSenderManager()
   const lightStateManager = new LightStateManager()
   const strobe = new StrobeStateManager()
-  const publisher = new DmxPublisher(sender as unknown as SenderManager, lightStateManager, strobe)
+  const publisher = new DmxPublisher(sender, lightStateManager, strobe, {
+    outputPacing: new OutputPacing(),
+    faultHold: new OutputFaultHold(),
+  })
 
-  const channels: Record<string, number> = {
+  const channels: RgbDmxChannels = {
     masterDimmer: 1,
     red: 2,
     green: 3,
@@ -90,6 +84,20 @@ function setupScenario(options: {
     channels.strobeChannel = 5
   }
 
+  const light: DmxLight = {
+    id: 'light-1',
+    fixtureId: 'tpl-1',
+    position: 1,
+    name: 'L1',
+    label: 'L1',
+    fixture: FixtureTypes.RGB,
+    isStrobeEnabled: options.isStrobeEnabled,
+    group: 'front',
+    universe: 1,
+    mount: 'floor',
+    channels,
+    strobeValues: { slow: 30, medium: 90, fast: 180, fastest: 240 },
+  }
   const rig: DmxRig = {
     id: 'rig-strobe',
     name: 'Strobe Test',
@@ -97,25 +105,12 @@ function setupScenario(options: {
     config: {
       numLights: 1,
       lightLayout: { id: 'two-rows', label: 'Two Rows (one in front of the other)' },
-      strobeType: ConfigStrobeType.AllCapable,
-      frontLights: [
-        {
-          id: 'light-1',
-          fixtureId: 'tpl-1',
-          position: 1,
-          name: 'L1',
-          label: 'L1',
-          fixture: FixtureTypes.RGB,
-          isStrobeEnabled: options.isStrobeEnabled,
-          group: 'front',
-          universe: 1,
-          mount: 'floor',
-          channels: channels as unknown as DmxRig['config']['frontLights'][number]['channels'],
-          strobeValues: { slow: 30, medium: 90, fast: 180, fastest: 240 },
-        },
-      ],
+      strobeType,
+      frontLights: [light],
       backLights: [],
-      strobeLights: [],
+      // Strobe Enabled Lights lists every "Use as strobe" light again as a strobe light.
+      strobeLights:
+        strobeType === ConfigStrobeType.AllCapable && options.isStrobeEnabled ? [light] : [],
     },
   }
   publisher.updateActiveRigs([rig])
@@ -151,22 +146,32 @@ describe('DmxPublisher strobe-channel runtime', () => {
   })
 
   it('writes the per-cue speed value to the strobe channel for the active slot', () => {
-    ctx.strobe.setActive('fast')
+    ctx.strobe.setActive('fast', 'net')
     const lights = new Map<string, RGBIO>([['light-1', makeBrightRgbio()]])
     ctx.publisher.publish(lights)
 
     expect(ctx.lastBuffer()[5]).toBe(180)
 
-    ctx.strobe.setActive('slow')
+    ctx.strobe.setActive('slow', 'net')
     ctx.publisher.publish(lights)
     expect(ctx.lastBuffer()[5]).toBe(30)
+  })
+
+  it('writes the strobe channel when the slot changes with no light change', async () => {
+    ctx.strobe.setActive('fast', 'net')
+    ctx.publisher.publish(new Map<string, RGBIO>([['light-1', makeBrightRgbio()]]))
+
+    ctx.strobe.setActive(null, 'net')
+    await Promise.resolve()
+
+    expect(ctx.lastBuffer()[5]).toBe(0)
   })
 
   it('holds the peak blended color through the cue envelope (fade + primary showing through)', () => {
     // Models the real post-blend stream the publisher sees: stock strobe cues flash opacity,
     // which the blender folds into rgb/intensity. So a strobe-channel light sees: peak white
     // burst -> dimming as opacity fades -> the underlying primary cue when opacity hits 0.
-    ctx.strobe.setActive('medium')
+    ctx.strobe.setActive('medium', 'net')
     const peak = makeBrightRgbio() // {255,64,0,i255} — opacity 1 moment
     const fading: RGBIO = {
       red: 128,
@@ -203,7 +208,7 @@ describe('DmxPublisher strobe-channel runtime', () => {
   })
 
   it('promotes to a brighter peak if a later frame exceeds the stored peak', () => {
-    ctx.strobe.setActive('slow')
+    ctx.strobe.setActive('slow', 'net')
     const dim: RGBIO = {
       red: 80,
       green: 0,
@@ -227,11 +232,11 @@ describe('DmxPublisher strobe-channel runtime', () => {
   })
 
   it('clears the peak when the strobe cue ends and lets RGB flow unchanged', () => {
-    ctx.strobe.setActive('medium')
+    ctx.strobe.setActive('medium', 'net')
     ctx.publisher.publish(new Map([['light-1', makeBrightRgbio()]])) // peak = {255,64,0,255}
     ctx.publisher.publish(new Map([['light-1', makeBlackRgbio()]])) // holds peak
 
-    ctx.strobe.setActive(null)
+    ctx.strobe.setActive(null, 'net')
     ctx.publisher.publish(new Map([['light-1', makeBlackRgbio()]]))
     const buf = ctx.lastBuffer()
     expect(buf[2]).toBe(0)
@@ -240,7 +245,7 @@ describe('DmxPublisher strobe-channel runtime', () => {
   })
 
   it('writes the cue frame as-is when the very first strobe frame is dark (pre-peak)', () => {
-    ctx.strobe.setActive('fast')
+    ctx.strobe.setActive('fast', 'net')
     ctx.publisher.publish(new Map<string, RGBIO>([['light-1', makeBlackRgbio()]]))
     const buf = ctx.lastBuffer()
     expect(buf[1]).toBe(0)
@@ -249,42 +254,60 @@ describe('DmxPublisher strobe-channel runtime', () => {
   })
 
   it('falls back to default strobe values when the light has none configured', () => {
-    const sender = makeMockSender()
+    const sender = fakeSenderManager()
     const strobe = new StrobeStateManager()
-    const publisher = new DmxPublisher(
-      sender as unknown as SenderManager,
-      new LightStateManager(),
-      strobe,
-    )
+    const publisher = new DmxPublisher(sender, new LightStateManager(), strobe, {
+      outputPacing: new OutputPacing(),
+      faultHold: new OutputFaultHold(),
+    })
+    const withoutValues = ({ strobeValues: _, ...light }: DmxLight): DmxLight => light
     publisher.updateActiveRigs([
       {
         ...ctx.rig,
         config: {
           ...ctx.rig.config,
-          frontLights: [{ ...ctx.rig.config.frontLights[0]!, strobeValues: undefined }],
+          frontLights: ctx.rig.config.frontLights.map(withoutValues),
+          strobeLights: ctx.rig.config.strobeLights.map(withoutValues),
         },
       },
     ])
 
-    strobe.setActive('fastest')
+    strobe.setActive('fastest', 'net')
     publisher.publish(new Map<string, RGBIO>([['light-1', makeBrightRgbio()]]))
     const [, buf] = sender.send.mock.calls[0]!
     expect((buf as Record<number, number>)[5]).toBe(255) // DEFAULT_STROBE_CHANNEL_VALUES.fastest
   })
 })
 
+describe.each([ConfigStrobeType.Dedicated, ConfigStrobeType.None])(
+  'a "Use as strobe" light with a strobe channel on a %s rig',
+  (strobeType) => {
+    it('keeps its strobe channel at 0 and follows the cue colour', () => {
+      const ctx = setupScenario({ withStrobeChannel: true, isStrobeEnabled: true, strobeType })
+      ctx.strobe.setActive('fast', 'net')
+
+      ctx.publisher.publish(new Map<string, RGBIO>([['light-1', makeBrightRgbio()]]))
+      expect(ctx.lastBuffer()[5]).toBe(0)
+      ctx.publisher.publish(new Map<string, RGBIO>([['light-1', makeBlackRgbio()]]))
+      const buf = ctx.lastBuffer()
+      expect(buf[5]).toBe(0)
+      expect(buf[2]).toBe(0)
+      expect(buf[1]).toBe(0)
+    })
+  },
+)
+
 describe('DmxPublisher dedicated STROBE fixtures', () => {
   it('does not engage the RGB+S latch path for dedicated STROBE fixtures', () => {
     // A dedicated STROBE fixture is a separate device class — it has its own strobe channel by
     // design and is not part of the new "RGB light with optional strobe channel" feature. The
     // publisher should leave it alone: no per-cue speed-value write, no RGB latch.
-    const sender = makeMockSender()
+    const sender = fakeSenderManager()
     const strobe = new StrobeStateManager()
-    const publisher = new DmxPublisher(
-      sender as unknown as SenderManager,
-      new LightStateManager(),
-      strobe,
-    )
+    const publisher = new DmxPublisher(sender, new LightStateManager(), strobe, {
+      outputPacing: new OutputPacing(),
+      faultHold: new OutputFaultHold(),
+    })
 
     const strobeRig: DmxRig = {
       id: 'rig-pure-strobe',
@@ -311,7 +334,7 @@ describe('DmxPublisher dedicated STROBE fixtures', () => {
             channels: {
               masterDimmer: 10,
               strobeChannel: 11,
-            } as unknown as DmxRig['config']['strobeLights'][number]['channels'],
+            },
             // Crucially: NO strobeValues on a dedicated STROBE fixture. Asserts the publisher
             // gates on fixture type rather than just on `hasStrobeChannel`.
           },
@@ -319,7 +342,7 @@ describe('DmxPublisher dedicated STROBE fixtures', () => {
       },
     }
     publisher.updateActiveRigs([strobeRig])
-    strobe.setActive('fast')
+    strobe.setActive('fast', 'net')
 
     publisher.publish(new Map<string, RGBIO>([['pure-strobe-1', makeBrightRgbio()]]))
     // Calls are (slotId, buffer); buffer is at index [1].
@@ -335,10 +358,82 @@ describe('DmxPublisher dedicated STROBE fixtures', () => {
   })
 })
 
+describe('DmxPublisher single channel lights in a dedicated strobe row', () => {
+  function setupSingle(): {
+    master: MasterOutputState
+    strobe: StrobeStateManager
+    publish(state: RGBIO): Record<number, number>
+  } {
+    const sender = fakeSenderManager()
+    const strobe = new StrobeStateManager()
+    const master = new MasterOutputState()
+    const publisher = new DmxPublisher(sender, new LightStateManager(), strobe, {
+      outputPacing: new OutputPacing(),
+      faultHold: new OutputFaultHold(),
+      masterOutput: master,
+    })
+    const light: SingleChannelLight = {
+      id: 'single-1',
+      fixtureId: 'tpl-single',
+      position: 1,
+      name: 'D1',
+      label: 'D1',
+      fixture: FixtureTypes.SINGLE,
+      isStrobeEnabled: true,
+      group: 'strobe',
+      universe: 1,
+      mount: 'floor',
+      channels: { masterDimmer: 10 },
+    }
+    publisher.updateActiveRigs([
+      {
+        id: 'rig-single',
+        name: 'Single',
+        active: true,
+        config: {
+          numLights: 0,
+          lightLayout: { id: 'two-rows', label: 'Two Rows (one in front of the other)' },
+          strobeType: ConfigStrobeType.Dedicated,
+          frontLights: [],
+          backLights: [],
+          strobeLights: [light],
+        },
+      },
+    ])
+    return {
+      master,
+      strobe,
+      publish(state) {
+        publisher.publish(new Map<string, RGBIO>([['single-1', state]]))
+        return sender.send.mock.calls[sender.send.mock.calls.length - 1]![1] as Record<
+          number,
+          number
+        >
+      },
+    }
+  }
+
+  it('chops its one channel with the cue', () => {
+    const ctx = setupSingle()
+    ctx.strobe.setActive('fast', 'net')
+
+    expect(ctx.publish(makeBrightRgbio())).toEqual({ 10: 255 })
+    expect(ctx.publish(makeBlackRgbio())).toEqual({ 10: 0 })
+  })
+
+  it('goes dark under Strobes Disabled', () => {
+    const ctx = setupSingle()
+    ctx.strobe.setActive('fast', 'net')
+    ctx.master.setStrobeOutputEnabled(false)
+
+    expect(ctx.publish(makeBrightRgbio())[10]).toBe(0)
+  })
+})
+
 describe('DmxPublisher strobe-channel guards', () => {
   it('lights without a strobe channel keep flashing RGB (no latch override applied)', () => {
     const ctx = setupScenario({ withStrobeChannel: false, isStrobeEnabled: true })
-    ctx.strobe.setActive('medium')
+    ctx.strobe.setActive('medium', 'net')
 
     ctx.publisher.publish(new Map<string, RGBIO>([['light-1', makeBrightRgbio()]]))
     ctx.publisher.publish(new Map<string, RGBIO>([['light-1', makeBlackRgbio()]]))
@@ -352,7 +447,7 @@ describe('DmxPublisher strobe-channel guards', () => {
 
   it('lights with strobeChannel but isStrobeEnabled false do not engage the strobe-channel path', () => {
     const ctx = setupScenario({ withStrobeChannel: true, isStrobeEnabled: false })
-    ctx.strobe.setActive('fast')
+    ctx.strobe.setActive('fast', 'net')
 
     ctx.publisher.publish(new Map<string, RGBIO>([['light-1', makeBrightRgbio()]]))
     ctx.publisher.publish(new Map<string, RGBIO>([['light-1', makeBlackRgbio()]]))

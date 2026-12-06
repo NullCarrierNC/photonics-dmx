@@ -19,9 +19,10 @@ const LUMA_B = 0.114
 const GRAIN_PERIOD_MS = 33
 
 /**
- * How faint an afterglow is once its {@link VenueEffectSpec.trailMs} has elapsed. Trails carry a
- * duration rather than the game's trail-length coefficient, which is a per-frame factor and maps to
- * wildly different durations across a narrow range of values.
+ * How faint an afterglow is once its {@link VenueEffectSpec.trailMs} has elapsed, as a share of the
+ * light the fixture showed (colour times dimmer). Trails carry a duration rather than the game's
+ * trail-length coefficient, which is a per-frame factor and maps to wildly different durations
+ * across a narrow range of values.
  */
 const TRAIL_FLOOR = 0.1
 
@@ -33,7 +34,13 @@ const TRAIL_FLOOR = 0.1
 const MIN_VISIBLE_FLASH = 32
 
 /** How deep the flicker standing in for scan lines swings. */
-const SCANLINE_FLICKER = 0.06
+const SCANLINE_FLICKER = 0.075
+
+/**
+ * How often that flicker re-rolls. Slower than film grain, because a swing gone in a frame reads as
+ * nothing on a real fixture.
+ */
+const SCANLINE_PERIOD_MS = 41.25
 
 export interface VenueColor {
   r: number
@@ -58,12 +65,14 @@ export interface VenueEffectSpec {
   contrast?: number
   /** Quantisation step count. */
   posterize?: number
-  /** How long an afterglow takes to fade to {@link TRAIL_FLOOR} of the colour that cast it. */
+  /** How long an afterglow takes to fade to {@link TRAIL_FLOOR} of the light that cast it. */
   trailMs?: number
   /** Rate at which a held colour is re-sampled. */
   choppyHz?: number
   /** Peak fraction a light's level swings by between grain samples. */
   grainAmount?: number
+  /** Interval the grain swing is re-rolled on. Defaults to {@link GRAIN_PERIOD_MS}. */
+  grainPeriodMs?: number
   /** Spreads colour from bright fixtures onto the fixtures either side of them. */
   bloom?: VenueBloomSpec
 }
@@ -204,7 +213,7 @@ export const VENUE_EFFECT_SPECS: Readonly<Record<PostProcessing, VenueEffectSpec
   Unknown: {},
   Mirror: {},
   Bloom: { bloom: { threshold: 0.25, selfGain: 0.5, spill: 0.35 } },
-  Scanlines: { grainAmount: SCANLINE_FLICKER },
+  Scanlines: { grainAmount: SCANLINE_FLICKER, grainPeriodMs: SCANLINE_PERIOD_MS },
   Bright: { brightness: 1.15 },
   Contrast: { contrast: 1.35 },
   Posterize: { posterize: 4 },
@@ -226,16 +235,22 @@ export const VENUE_EFFECT_SPECS: Readonly<Record<PostProcessing, VenueEffectSpec
   Contrast_Red: { matrix: channelGain(1.25, 0.8, 0.8), contrast: 1.3 },
   Contrast_Green: { matrix: channelGain(0.8, 1.25, 0.8), contrast: 1.3 },
   Contrast_Blue: { matrix: channelGain(0.8, 0.8, 1.25), contrast: 1.3 },
-  Scanlines_BlackAndWhite: { matrix: greyscale(), grainAmount: SCANLINE_FLICKER },
+  Scanlines_BlackAndWhite: {
+    matrix: greyscale(),
+    grainAmount: SCANLINE_FLICKER,
+    grainPeriodMs: SCANLINE_PERIOD_MS,
+  },
   Scanlines_Blue: {
     matrix: lumaTint(0, 0.7, 2.0),
     contrast: 1.2,
     grainAmount: SCANLINE_FLICKER,
+    grainPeriodMs: SCANLINE_PERIOD_MS,
   },
   Scanlines_Security: {
     matrix: lumaTint(0, 1.0, 0.65),
     contrast: 1.2,
     grainAmount: SCANLINE_FLICKER,
+    grainPeriodMs: SCANLINE_PERIOD_MS,
   },
   Grainy_Film: { exposure: -0.75, grainAmount: 0.05 },
   Grainy_ChromaticAbberation: { matrix: desaturate(0.35), grainAmount: 0.05 },
@@ -335,17 +350,26 @@ export function isVenueEffectActive(state: PostProcessing): boolean {
   )
 }
 
-/**
- * The bloom settings for a state, or `null` when it does not spread light. Callers use the null
- * case to stay on the cheaper per-light path.
- */
-export function venueBloomSpec(state: PostProcessing): VenueBloomSpec | null {
-  return (VENUE_EFFECT_SPECS[state] ?? VENUE_EFFECT_SPECS.Default).bloom ?? null
-}
-
 /** True for a value the transform recognises. */
 export function isPostProcessingState(value: unknown): value is PostProcessing {
   return typeof value === 'string' && (POST_PROCESSING_VALUES as readonly string[]).includes(value)
+}
+
+/**
+ * A light the cue holds at intensity 0 that comes out at intensity 0 keeps the cue's colour, so
+ * the colour channels of a dark light carry what the cue wrote.
+ */
+function keepUnlitColour(
+  out: VenueColor,
+  r: number,
+  g: number,
+  b: number,
+  intensity: number,
+): void {
+  if (out.intensity !== 0 || clampByte(intensity) !== 0) return
+  out.r = clampByte(r)
+  out.g = clampByte(g)
+  out.b = clampByte(b)
 }
 
 function hashLightId(lightId: string): number {
@@ -368,6 +392,7 @@ function hash01(idHash: number, bucket: number): number {
 
 interface PerLightVenueState {
   idHash: number
+  /** Trailed light per colour channel (colour times dimmer over 255), and the trailed dimmer. */
   trailR: number
   trailG: number
   trailB: number
@@ -453,6 +478,7 @@ export class VenuePostProcessor {
     nowMs: number,
     out: VenueColor,
     strobeFlash = false,
+    liftWithIntensity = false,
   ): void {
     const { matrix, lut } = this._compiled
 
@@ -472,9 +498,12 @@ export class VenuePostProcessor {
     let ti = clampByte(intensity)
 
     if (matrix) {
-      const mr = matrix[0] * r + matrix[1] * g + matrix[2] * b + matrix[3]
-      const mg = matrix[4] * r + matrix[5] * g + matrix[6] * b + matrix[7]
-      const mb = matrix[8] * r + matrix[9] * g + matrix[10] * b + matrix[11]
+      // With `liftWithIntensity` the light a state lays over black scales with the light's
+      // intensity, as a dimmer would scale it.
+      const lift = liftWithIntensity ? clampByte(intensity) / 255 : 1
+      const mr = matrix[0] * r + matrix[1] * g + matrix[2] * b + matrix[3] * lift
+      const mg = matrix[4] * r + matrix[5] * g + matrix[6] * b + matrix[7] * lift
+      const mb = matrix[8] * r + matrix[9] * g + matrix[10] * b + matrix[11] * lift
       tr = clampByte(mr)
       tg = clampByte(mg)
       tb = clampByte(mb)
@@ -494,7 +523,7 @@ export class VenuePostProcessor {
       ti = lut[ti]
     }
 
-    const { trailMs, choppyHz, grainAmount } = this._spec
+    const { trailMs, choppyHz, grainAmount, grainPeriodMs } = this._spec
     const hasTemporalStage =
       trailMs !== undefined || choppyHz !== undefined || grainAmount !== undefined
     if (strobeFlash || !hasTemporalStage) {
@@ -502,13 +531,14 @@ export class VenuePostProcessor {
       out.g = tg
       out.b = tb
       out.intensity = ti
+      keepUnlitColour(out, r, g, b, intensity)
       return
     }
 
     const light = this._stateFor(lightId)
 
     if (grainAmount !== undefined) {
-      const bucket = Math.floor(nowMs / GRAIN_PERIOD_MS)
+      const bucket = Math.floor(nowMs / (grainPeriodMs ?? GRAIN_PERIOD_MS))
       const swing = 1 + grainAmount * (hash01(light.idHash, bucket) * 2 - 1)
       tr = clampByte(tr * swing)
       tg = clampByte(tg * swing)
@@ -516,25 +546,33 @@ export class VenuePostProcessor {
     }
 
     if (trailMs !== undefined && trailMs > 0) {
+      // A fixture shows colour times its dimmer, so the trail decays that light once, then the
+      // trailed dimmer is kept and the colour makes up the rest. A light with no address carrying
+      // its intensity shows its colour alone, so its colour carries the trail. A dimmer that rounds
+      // to 0 shows nothing, so the colour stays as the stages above left it.
+      const shown = (liftWithIntensity ? 255 : ti) / 255
       if (light.trailAtMs < 0) {
-        light.trailR = tr
-        light.trailG = tg
-        light.trailB = tb
+        light.trailR = tr * shown
+        light.trailG = tg * shown
+        light.trailB = tb * shown
         light.trailI = ti
       } else {
         const decay = TRAIL_FLOOR ** ((nowMs - light.trailAtMs) / trailMs)
-        light.trailR = Math.max(tr, light.trailR * decay)
-        light.trailG = Math.max(tg, light.trailG * decay)
-        light.trailB = Math.max(tb, light.trailB * decay)
+        light.trailR = Math.max(tr * shown, light.trailR * decay)
+        light.trailG = Math.max(tg * shown, light.trailG * decay)
+        light.trailB = Math.max(tb * shown, light.trailB * decay)
         // A cue switches a fixture off through the master dimmer, so a trail that held colour
         // alone would decay behind a closed shutter and never be seen.
         light.trailI = Math.max(ti, light.trailI * decay)
       }
       light.trailAtMs = nowMs
-      tr = clampByte(light.trailR)
-      tg = clampByte(light.trailG)
-      tb = clampByte(light.trailB)
       ti = clampByte(light.trailI)
+      const splitLevel = liftWithIntensity ? 255 : ti
+      if (splitLevel > 0) {
+        tr = clampByte((light.trailR * 255) / splitLevel)
+        tg = clampByte((light.trailG * 255) / splitLevel)
+        tb = clampByte((light.trailB * 255) / splitLevel)
+      }
     }
 
     if (choppyHz !== undefined && choppyHz > 0) {
@@ -556,5 +594,6 @@ export class VenuePostProcessor {
     out.g = tg
     out.b = tb
     out.intensity = ti
+    keepUnlitColour(out, r, g, b, intensity)
   }
 }

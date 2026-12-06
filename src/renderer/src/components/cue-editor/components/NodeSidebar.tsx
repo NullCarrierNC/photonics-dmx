@@ -17,6 +17,7 @@ import type {
   YargEffectDefinition,
   AudioEffectDefinition,
   NotesNode,
+  VariableScope,
 } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import type { EditorMode, NotesVariant } from '../lib/types'
 import type { EditorNode, EventOption } from '../lib/types'
@@ -31,6 +32,8 @@ import LogicNodeEditor from './node-editors/LogicNodeEditor'
 import ActionNodeEditor from './node-editors/ActionNodeEditor'
 import NotesNodeEditor from './node-editors/NotesNodeEditor'
 import { showNodeIdsAtom } from '../../../atoms'
+import type { EffectRaiserOption } from '../lib/effectRaiserOptions'
+import type { ReservedLayerUse } from '../../../../../photonics-dmx/controllers/sequencer/reservedLayers'
 
 type Props = {
   activeMode: NodeCueMode
@@ -41,17 +44,18 @@ type Props = {
   availableVariables: {
     name: string
     type: string
-    scope: 'cue' | 'cue-group'
+    scope: VariableScope
     validValues?: string[]
   }[]
   availableEvents?: string[]
   availableEffects?: { id: string; name: string; definition?: EffectDefinition }[]
+  /** The effect raisers of the cue being edited. */
+  availableRaisers?: readonly EffectRaiserOption[]
+  lightArrayGroups?: (variable: { name: string; scope?: string }) => readonly string[] | null
+  /** The band of kept layers the cue being edited draws on by design. */
+  ownedLayer?: ReservedLayerUse
   currentEffect?: YargEffectDefinition | AudioEffectDefinition | null
-  onSyncVariableValidValues?: (
-    varName: string,
-    scope: 'cue' | 'cue-group',
-    validValues: string[],
-  ) => void
+  onSyncVariableValidValues?: (varName: string, scope: VariableScope, validValues: string[]) => void
   addEventNode: (
     option: EventOption<NetEventNode['eventType'] | AudioEventNode['eventType']>,
   ) => void
@@ -79,7 +83,7 @@ type Props = {
   updateNodeId?: (newId: string) => void
 }
 
-/** Keyed by nodeId so draft state resets when selection changes without using an effect. */
+/** Mounted per node by the sidebar's key, so its draft starts from the node's id. */
 const NodeIdInput: React.FC<{
   nodeId: string
   onCommit?: (newId: string) => void
@@ -102,7 +106,7 @@ const NodeIdInput: React.FC<{
           commit()
         }
       }}
-      className="w-full px-2 py-1.5 text-sm font-mono rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
+      className="w-full px-2 py-1.5 text-sm font-mono rounded-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
       spellCheck={false}
     />
   )
@@ -117,6 +121,9 @@ const NodeSidebar: React.FC<Props> = ({
   availableVariables,
   availableEvents = [],
   availableEffects = [],
+  availableRaisers = [],
+  lightArrayGroups,
+  ownedLayer,
   currentEffect,
   onSyncVariableValidValues,
   addEventNode,
@@ -156,7 +163,9 @@ const NodeSidebar: React.FC<Props> = ({
         </div>
       ) : (
         <div className="p-3 flex-1 overflow-y-auto space-y-4">
-          <div>
+          {/* Keyed by node, so each node gets its own editor and a draft typed into one node's
+              editor commits to that node as the editor unmounts. */}
+          <div key={selectedNode.id}>
             <h3 className="font-semibold text-sm mb-2">Selected Node</h3>
             {showNodeIds && (
               <div className="mb-3">
@@ -164,11 +173,7 @@ const NodeSidebar: React.FC<Props> = ({
                   Node ID
                 </label>
                 {updateNodeId ? (
-                  <NodeIdInput
-                    key={selectedNode.id}
-                    nodeId={selectedNode.id}
-                    onCommit={updateNodeId}
-                  />
+                  <NodeIdInput nodeId={selectedNode.id} onCommit={updateNodeId} />
                 ) : (
                   <span className="block text-sm font-mono text-gray-700 dark:text-gray-300 break-all">
                     {selectedNode.id}
@@ -182,6 +187,8 @@ const NodeSidebar: React.FC<Props> = ({
                 activeMode={activeMode}
                 availableEffects={availableEffects}
                 availableVariables={availableVariables}
+                lightArrayGroups={lightArrayGroups}
+                ownedLayer={ownedLayer}
                 updateNode={(updates) => updateSelectedNode<EffectRaiserNode>(updates)}
               />
             )}
@@ -215,6 +222,7 @@ const NodeSidebar: React.FC<Props> = ({
                 node={selectedNode.data.payload as LogicNode}
                 activeMode={activeMode}
                 availableVariables={availableVariables}
+                availableRaisers={availableRaisers}
                 updateNode={(updates) => updateSelectedNode<LogicNode>(updates)}
                 onSyncVariableValidValues={onSyncVariableValidValues}
               />
@@ -227,6 +235,7 @@ const NodeSidebar: React.FC<Props> = ({
                 editorMode={editorMode}
                 selectedActionHasEventParent={selectedActionHasEventParent}
                 availableVariables={availableVariables}
+                ownedLayer={ownedLayer}
                 updateNode={(updates) => updateSelectedNode<ActionNode>(updates)}
               />
             )}

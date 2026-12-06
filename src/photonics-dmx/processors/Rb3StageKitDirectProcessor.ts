@@ -8,32 +8,54 @@
  * Game state, menu animation timing, and renderer-bound `cueHandled` event emission stay
  * on this coordinator. The per-rig render machinery lives in `Rb3StageKitRigProcessor`.
  */
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { EventEmitter } from 'events'
 import { StageKitConfig, DEFAULT_STAGEKIT_CONFIG } from '../listeners/RB3/StageKitTypes'
-import { CueData, defaultCueData, positionsToMask } from '../cues/types/cueTypes'
+import { CueData } from '../cues/types/cueTypes'
 import { Rb3MenuCueDispatch } from '../cueHandlers/Rb3MenuCueHandler'
 import { Rb3StageKitRigProcessor } from './Rb3StageKitRigProcessor'
 import { ChainFanout } from '../controllers/ChainFanout'
-import { RB3_MAIN_HUB_SCREEN, RB3_SONG_SELECT_SCREEN } from '../listeners/RB3/rb3eTypes'
-import type { StageKitData } from '../listeners/RB3/rb3eTypes'
+import { isRb3MenuScreen, RB3_MAIN_HUB_SCREEN, Rb3RightChannel } from '../listeners/RB3/rb3eTypes'
+import type { Rb3GameStateEvent, StageKitData } from '../listeners/RB3/rb3eTypes'
 import { Rb3MenuFramePump } from './rb3MenuAnimation'
+import { isActiveGameplayPacket } from './rb3GameplayEvidence'
+import { StrobeWatchdog } from './strobeWatchdog'
+import { StrobeStopHold } from '../controllers/strobeStopHold'
+import { StrobeRefusal, stopHoldUntil } from '../controllers/strobeStopPolicy'
+import type { StrobeSpeedSlot } from '../cues/types/cueTypes'
+import type { RGBIO } from '../types'
 import { createLogger } from '../../shared/logger'
 import { monotonicNowMs } from '../../shared/time'
+import {
+  buildInGameClearCueData,
+  buildMenusCueData,
+  buildStageKitCueData,
+  LedBankAccumulator,
+} from './rb3StageKitCueData'
 const log = createLogger('Rb3StageKitDirectProcessor')
+
+export interface Rb3StageKitDirectProcessorOptions {
+  stageKitConfig?: Partial<StageKitConfig>
+  /** Menu-look dispatch, which plays the RB3 menu cue while in menus. */
+  cueHandler?: Rb3MenuCueDispatch | null
+  /** RB3E has sent nothing for the strobe watchdog's window during a song. */
+  onQuiet?: () => void
+}
 
 export class Rb3StageKitDirectProcessor extends EventEmitter {
   private config: StageKitConfig
-  /** Per-rig render processors keyed by rigId. Order doesn't matter — strobes/colours
-   *  run independently per rig. Built at construction; managed by `refreshRigs`. */
+  private cueHandler: Rb3MenuCueDispatch | null
+  /** Per-rig render processors keyed by rigId. Order doesn't matter: strobes/colours
+   *  run independently per rig. Built once at construction, since a rig change restarts
+   *  the controllers. */
   private rigs: Map<string, Rb3StageKitRigProcessor> = new Map()
 
   // Bound event handler for proper cleanup
   private boundHandleStageKitEvent: ((event: StageKitData) => void) | null = null
-  private boundHandleGameStateEvent: ((event: any) => void) | null = null
+  private boundHandleGameStateEvent: ((event: Rb3GameStateEvent) => void) | null = null
   private boundHandleScreenNameEvent:
     | ((event: { screenName: string; timestamp: number }) => void)
     | null = null
+  private readonly boundPacketSeen = (): void => this.strobeWatchdog.packetSeen()
 
   // Game state tracking
   private _currentGameState: 'Menus' | 'InGame' | 'None' = 'None'
@@ -41,11 +63,26 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
   // Track if we're currently in a song (using direct control)
   private _inSong: boolean = false
 
+  // Cuts a strobe the console stopped talking about.
+  private readonly strobeWatchdog: StrobeWatchdog
+
+  // The strobe the rigs run, so a repeated packet is not a second start.
+  private _currentStrobeType: StrobeSpeedSlot | null = null
+  // The strobe Strobes Disabled kept off, which any stop of the strobe also lets go.
+  private readonly refusal = new StrobeRefusal<StrobeSpeedSlot>()
+  // When the running strobe began, which every rig takes its flash phase from.
+  private _strobeStartedAt = 0
+  // Holds a strobe off until the strobe's first flash has been shown.
+  private readonly strobeStopHold = new StrobeStopHold()
+  // Last screen RB3E reported, so a repeat of it is not a screen change.
+  private lastScreenName: string | null = null
+  private readonly unsubscribeStrobeGate: () => void
+
   // Accumulated StageKit LED bank masks (bit i = position i lit). The incoming StageKit events are
   // per-bank, so we accumulate here and emit a full `ledBanks` snapshot each frame, the same shape the
   // cue-mode processor emits. This keeps the preview a single render path (no per-packet direct mode).
   // Reset on menu/clear/off.
-  private ledBankMasks = { red: 0, green: 0, blue: 0, yellow: 0 }
+  private readonly ledBanks = new LedBankAccumulator()
 
   // Menu-look pump: no immediate first frame (the first paint lands one interval after Menus),
   // start() restarts the interval, frames gated on the Menus game state.
@@ -63,57 +100,45 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
    */
   constructor(
     private chainFanout: ChainFanout,
-    stageKitConfig: Partial<StageKitConfig> = {},
-    private cueHandler?: Rb3MenuCueDispatch | null,
+    options: Rb3StageKitDirectProcessorOptions = {},
   ) {
     super()
-    this.config = { ...DEFAULT_STAGEKIT_CONFIG, ...stageKitConfig }
-    this.rebuildRigProcessorsFromChains()
+    this.cueHandler = options.cueHandler ?? null
+    this.config = { ...DEFAULT_STAGEKIT_CONFIG, ...options.stageKitConfig }
+    this.strobeWatchdog = new StrobeWatchdog(
+      this.config.strobeWatchdogMs ?? 0,
+      () => {
+        log.warn('StageKitDirectProcessor: strobe outlived its packets, cutting it.')
+        this.clearStrobeEffects()
+      },
+      options.onQuiet,
+    )
+    this.unsubscribeStrobeGate = chainFanout.strobeState.onOutputDisabled(() =>
+      this.refuseRunningStrobe(),
+    )
+    this.buildRigProcessors()
   }
 
   /**
-   * Synchronise `this.rigs` with the current chain list. Constructs a new rig processor
-   * for chains that joined; disposes processors for chains that left. Chains whose light
-   * count is below StageKit's 4-light minimum are skipped with a warning so a misconfigured
-   * rig can't break RB3 on its siblings.
-   *
-   * Public via `refreshRigs()` so future `refreshActiveRigs` integration can call it.
+   * Constructs one rig processor per chain. Chains whose light count is below StageKit's 4-light
+   * minimum are skipped with a warning so a misconfigured rig can't break RB3 on its siblings.
    */
-  private rebuildRigProcessorsFromChains(): void {
-    const chains = this.chainFanout.getChains()
-    const currentRigIds = new Set(chains.map((c) => c.rigId))
-
-    // Dispose rigs that left the active set.
-    for (const [rigId, rig] of this.rigs) {
-      if (!currentRigIds.has(rigId)) {
-        void rig.dispose().catch((err) => log.error(`Rig ${rigId}: error disposing:`, err))
-        this.rigs.delete(rigId)
-      }
-    }
-
-    // Add rigs that joined.
-    for (const chain of chains) {
-      if (this.rigs.has(chain.rigId)) continue
+  private buildRigProcessors(): void {
+    for (const chain of this.chainFanout.getChains()) {
       try {
         const rig = new Rb3StageKitRigProcessor(
           chain.rigId,
           chain.dmxLightManager,
           chain.sequencer,
           this.config,
+          () => this.chainFanout.inputsHeld(),
         )
         this.rigs.set(rig.rigId, rig)
       } catch (err) {
-        // Most likely the chain has <4 lights — skip it but keep the others working.
+        // Most likely the chain has <4 lights. Skip it but keep the others working.
         log.warn(`Skipping StageKit rig ${chain.rigId}: ${(err as Error).message}`)
       }
     }
-  }
-
-  /** Public entry point for re-syncing the rig processors with the chain list — used by
-   *  the listener controller after `refreshActiveRigs` so rig add/remove takes effect
-   *  without restarting controllers. Idempotent. */
-  public refreshRigs(): void {
-    this.rebuildRigProcessorsFromChains()
   }
 
   /**
@@ -128,13 +153,16 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
       'stagekit:data',
       this.boundHandleStageKitEvent as (event: StageKitData) => void,
     )
-    networkListener.on('rb3e:gameState', this.boundHandleGameStateEvent as (event: unknown) => void)
+    networkListener.on('rb3e:gameState', this.boundHandleGameStateEvent)
 
     this.boundHandleScreenNameEvent = this.handleScreenNameEvent.bind(this)
     networkListener.on(
       'rb3e:screenName',
       this.boundHandleScreenNameEvent as (event: { screenName: string; timestamp: number }) => void,
     )
+
+    networkListener.on('rb3e:packet', this.boundPacketSeen)
+    this.strobeWatchdog.start()
 
     log.info(
       'StageKitDirectProcessor: Registered listeners for stagekit:data, rb3e:gameState, and rb3e:screenName',
@@ -158,69 +186,25 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
       networkListener.off('rb3e:screenName', this.boundHandleScreenNameEvent)
       this.boundHandleScreenNameEvent = null
     }
+    networkListener.off('rb3e:packet', this.boundPacketSeen)
+    this.strobeWatchdog.stop()
+
     log.info(
       'StageKitDirectProcessor stopped listening for stagekit:data, rb3e:gameState, and rb3e:screenName',
     )
   }
 
   /**
-   * Cue payload for RB3 menu-style screens (code-based Default cue, not node editor).
+   * A menu frame, clearing the accumulated LED snapshot first because a menu has no StageKit LEDs
+   * lit and the frame should carry empty banks.
    */
-  private buildMenusCueData(
+  private menusCueData(
     realCueData: CueData | null,
     platform: string,
     rb3ScreenNameOverride?: string,
   ): CueData {
-    // A menu has no StageKit LEDs lit, so the accumulated snapshot resets and defaultCueData's empty
-    // ledBanks is emitted.
-    this.resetLedBanks()
-    return {
-      ...defaultCueData,
-      datagramVersion: realCueData?.datagramVersion || 1,
-      platform: realCueData?.platform || 'RB3E',
-      currentScene: 'Menu',
-      pauseState: realCueData?.pauseState || 'Unpaused',
-      venueSize: 'NoVenue',
-      beatsPerMinute: realCueData?.beatsPerMinute || 0,
-      songSection: realCueData?.songSection || 'Unknown',
-      guitarNotes: realCueData?.guitarNotes || [],
-      bassNotes: realCueData?.bassNotes || [],
-      drumNotes: realCueData?.drumNotes || [],
-      keysNotes: realCueData?.keysNotes || [],
-      vocalNote: realCueData?.vocalNote || 0,
-      harmony0Note: realCueData?.harmony0Note || 0,
-      harmony1Note: realCueData?.harmony1Note || 0,
-      harmony2Note: realCueData?.harmony2Note || 0,
-      lightingCue: 'Default',
-      postProcessing: realCueData?.postProcessing || 'Default',
-      fogState: realCueData?.fogState || false,
-      strobeState: realCueData?.strobeState || 'Strobe_Off',
-      performer: realCueData?.performer || 0,
-      trackMode: realCueData?.trackMode || 'tracked',
-      beat: realCueData?.beat || 'Unknown',
-      keyframe: realCueData?.keyframe || 'Unknown',
-      bonusEffect: realCueData?.bonusEffect || false,
-      ledColor: '',
-      ledPositions: [],
-      rb3Platform: platform,
-      rb3BuildTag: realCueData?.rb3BuildTag || '',
-      rb3SongName: realCueData?.rb3SongName || '',
-      rb3SongArtist: realCueData?.rb3SongArtist || '',
-      rb3SongShortName: realCueData?.rb3SongShortName || '',
-      rb3VenueName: realCueData?.rb3VenueName || '',
-      rb3ScreenName: rb3ScreenNameOverride ?? realCueData?.rb3ScreenName ?? '',
-      rb3BandInfo: realCueData?.rb3BandInfo || { members: [] },
-      rb3ModData: realCueData?.rb3ModData || { identifyValue: '', string: '' },
-      totalScore: realCueData?.totalScore || 0,
-      memberScores: realCueData?.memberScores || [],
-      stars: realCueData?.stars || 0,
-      sustainDurationMs: realCueData?.sustainDurationMs || 0,
-      measureOrBeat: realCueData?.measureOrBeat || 0,
-      cueHistory: [],
-      executionCount: 1,
-      cueStartTime: monotonicNowMs(),
-      timeSinceLastCue: 0,
-    }
+    this.ledBanks.reset()
+    return buildMenusCueData(realCueData, platform, rb3ScreenNameOverride)
   }
 
   private isDefaultMenuCueRunning(): boolean {
@@ -233,8 +217,8 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
   private applyDefaultMenuCueForScreenName(screenName: string): void {
     this._currentGameState = 'Menus'
     this._inSong = false
-    this.emit('cueHandled', this.buildMenusCueData(null, 'RB3E', screenName))
-    void this.turnOffAllRigs().catch((error) => {
+    this.emit('cueHandled', this.menusCueData(null, 'RB3E', screenName))
+    this.turnOffAllRigs().catch((error) => {
       log.error(
         'StageKitDirectProcessor: Error clearing lights during screen-based Default menu cue:',
         error,
@@ -244,30 +228,37 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
   }
 
   /**
-   * RB3E screen names that map to the main menu: drive the same Default menu cue as Menus game state.
-   * song_select_screen is skipped when that cue is already active to avoid restarting the menu loop.
+   * A screen change releases a running strobe. RB3E screen names that map to the main menu also
+   * drive the same Default menu cue as Menus game state. Either screen is skipped while that cue is
+   * already active, so the menu loop is not restarted.
    */
   private handleScreenNameEvent(event: { screenName: string; timestamp: number }): void {
+    if (this.chainFanout.inputsHeld()) return
     const { screenName } = event
-    if (screenName !== RB3_MAIN_HUB_SCREEN && screenName !== RB3_SONG_SELECT_SCREEN) {
+    const changed = screenName !== this.lastScreenName
+    this.lastScreenName = screenName
+    if (changed && this._currentStrobeType !== null) {
+      this.clearStrobeEffects()
+    } else if (changed) {
+      this.refusal.clear()
+    }
+    if (!isRb3MenuScreen(screenName)) {
       return
     }
 
-    if (screenName === RB3_SONG_SELECT_SCREEN && this.isDefaultMenuCueRunning()) {
-      log.info(
-        'StageKitDirectProcessor: song_select_screen skipped — Default menu cue already running',
-      )
+    if (this.isDefaultMenuCueRunning()) {
+      log.info(`StageKitDirectProcessor: ${screenName} skipped, Default menu cue already running`)
       return
     }
 
     try {
       if (screenName === RB3_MAIN_HUB_SCREEN) {
         log.info(
-          'StageKitDirectProcessor: Main hub screen — applying code-based Default menu cue (rb3e:screenName)',
+          'StageKitDirectProcessor: Main hub screen, applying code-based Default menu cue (rb3e:screenName)',
         )
       } else {
         log.info(
-          'StageKitDirectProcessor: Song select screen — applying code-based Default menu cue (rb3e:screenName)',
+          'StageKitDirectProcessor: Song select screen, applying code-based Default menu cue (rb3e:screenName)',
         )
       }
       this.applyDefaultMenuCueForScreenName(screenName)
@@ -276,13 +267,25 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     }
   }
 
-  /**
-   * Handle StageKit events
-   */
+  /** Handle StageKit events, dropped while the fanout holds input dispatch */
   private handleStageKitEvent(event: StageKitData): void {
+    if (this.chainFanout.inputsHeld()) return
     const { positions, color, strobeEffect } = event
 
-    if (!this._inSong) {
+    if (event.rightChannel === Rb3RightChannel.DisableAll) {
+      this.handleDisableAll(event)
+      return
+    }
+
+    // A lost or late InGame state must not leave the song under the menu look.
+    if (this._currentGameState === 'Menus' && isActiveGameplayPacket(event)) {
+      log.info('StageKitDirectProcessor: Gameplay packet in Menus, leaving the menu look')
+      this.exitMenuLook()
+      this._currentGameState = 'InGame'
+    }
+
+    // Menu-time teardown traffic is no evidence of a song.
+    if (!this._inSong && this._currentGameState !== 'Menus') {
       log.info(
         'StageKitDirectProcessor: Received StageKit event while not in song, marking as in song',
       )
@@ -290,14 +293,20 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     }
 
     if (strobeEffect === 'off') {
-      this.clearStrobeEffectsAtPositions(positions)
+      this.strobeWatchdog.setStrobeRunning(false)
+      this.stopStrobeAfterFirstFlash()
     } else if (strobeEffect) {
-      this.applyStrobeEffect(strobeEffect)
+      // A strobe back on before its stop landed carries on as it was.
+      this.strobeStopHold.cancel()
+      // A repeated packet names the strobe already running, so only a change of type starts one.
+      if (strobeEffect !== this._currentStrobeType) {
+        this.startStrobe(strobeEffect)
+      }
+      this.strobeWatchdog.setStrobeRunning(this._currentStrobeType !== null)
     } else if (color !== 'off') {
-      void this.applyLightData(positions, color)
-    } else {
-      void this.clearLightsAtPositions(positions)
+      this.applyLightData(positions, color)
     }
+    // Fog, 0x00 and unrecognised commands carry no colour bank and leave the LEDs as they are.
 
     this.emit('stagekit:processed', {
       positions,
@@ -308,15 +317,9 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     this.emitCueDataForStageKit(event)
   }
 
-  /**
-   * Handle game state events
-   */
-  private handleGameStateEvent(event: {
-    gameState: 'Menus' | 'InGame'
-    platform: string
-    timestamp: number
-    cueData: CueData | null
-  }): void {
+  /** Handle game state events, dropped while the fanout holds input dispatch */
+  private handleGameStateEvent(event: Rb3GameStateEvent): void {
+    if (this.chainFanout.inputsHeld()) return
     try {
       log.info('StageKitDirectProcessor: Received game state event:', event)
       const { gameState, cueData: realCueData } = event
@@ -343,57 +346,11 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
       this._currentGameState = gameState
 
       // Clearing the lights resets the accumulated snapshot, so defaultCueData's empty ledBanks is emitted.
-      this.resetLedBanks()
+      this.ledBanks.reset()
       const clearCueData: CueData =
         gameState === 'InGame'
-          ? {
-              ...defaultCueData,
-              datagramVersion: realCueData?.datagramVersion || 1,
-              platform: realCueData?.platform || 'RB3E',
-              currentScene: 'Gameplay',
-              pauseState: realCueData?.pauseState || 'Unpaused',
-              venueSize: realCueData?.venueSize || 'Large',
-              beatsPerMinute: realCueData?.beatsPerMinute || 0,
-              songSection: realCueData?.songSection || 'Unknown',
-              guitarNotes: realCueData?.guitarNotes || [],
-              bassNotes: realCueData?.bassNotes || [],
-              drumNotes: realCueData?.drumNotes || [],
-              keysNotes: realCueData?.keysNotes || [],
-              vocalNote: realCueData?.vocalNote || 0,
-              harmony0Note: realCueData?.harmony0Note || 0,
-              harmony1Note: realCueData?.harmony1Note || 0,
-              harmony2Note: realCueData?.harmony2Note || 0,
-              lightingCue: 'StageKitDirect',
-              postProcessing: realCueData?.postProcessing || 'Default',
-              fogState: realCueData?.fogState || false,
-              strobeState: realCueData?.strobeState || 'Strobe_Off',
-              performer: realCueData?.performer || 0,
-              trackMode: realCueData?.trackMode || 'tracked',
-              beat: realCueData?.beat || 'Unknown',
-              keyframe: realCueData?.keyframe || 'Unknown',
-              bonusEffect: realCueData?.bonusEffect || false,
-              ledColor: '',
-              ledPositions: [],
-              rb3Platform: event.platform,
-              rb3BuildTag: realCueData?.rb3BuildTag || '',
-              rb3SongName: realCueData?.rb3SongName || '',
-              rb3SongArtist: realCueData?.rb3SongArtist || '',
-              rb3SongShortName: realCueData?.rb3SongShortName || '',
-              rb3VenueName: realCueData?.rb3VenueName || '',
-              rb3ScreenName: realCueData?.rb3ScreenName || '',
-              rb3BandInfo: realCueData?.rb3BandInfo || { members: [] },
-              rb3ModData: realCueData?.rb3ModData || { identifyValue: '', string: '' },
-              totalScore: realCueData?.totalScore || 0,
-              memberScores: realCueData?.memberScores || [],
-              stars: realCueData?.stars || 0,
-              sustainDurationMs: realCueData?.sustainDurationMs || 0,
-              measureOrBeat: realCueData?.measureOrBeat || 0,
-              cueHistory: [],
-              executionCount: 1,
-              cueStartTime: monotonicNowMs(),
-              timeSinceLastCue: 0,
-            }
-          : this.buildMenusCueData(realCueData, event.platform)
+          ? buildInGameClearCueData(realCueData, event.platform)
+          : this.menusCueData(realCueData, event.platform)
 
       this.emit('cueHandled', clearCueData)
 
@@ -403,21 +360,13 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
         )
 
         this._inSong = true
-        this.clearMenuAnimationTimer()
-
-        void this.turnOffAllRigs().catch((error) => {
+        this.turnOffAllRigs().catch((error) => {
           log.error(
             'StageKitDirectProcessor: Error clearing lights during InGame transition:',
             error,
           )
         })
-
-        void this.blackoutAllRigs().catch((error) => {
-          log.error(
-            'StageKitDirectProcessor: Error calling sequencer blackout during InGame transition:',
-            error,
-          )
-        })
+        this.exitMenuLook()
       } else if (gameState === 'Menus') {
         log.info(
           'StageKitDirectProcessor: Transitioning to Menus - triggering cue handler and clearing LED positions',
@@ -425,7 +374,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
 
         this._inSong = false
 
-        void this.turnOffAllRigs().catch((error) => {
+        this.turnOffAllRigs().catch((error) => {
           log.error(
             'StageKitDirectProcessor: Error clearing lights during Menus transition:',
             error,
@@ -447,41 +396,107 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
 
   // ── Per-rig fanout wrappers ──────────────────────────────────────────────────────────
   // Each wrapper iterates every active rig processor so the coordinator's event handlers
-  // stay rig-agnostic. Errors on one rig don't block the others (Promise.allSettled).
+  // stay rig-agnostic. Errors on one rig don't block the others.
 
-  private async applyLightData(positions: number[], color: string): Promise<void> {
-    await Promise.allSettled(
-      Array.from(this.rigs.values()).map((r) => r.applyLightData(positions, color)),
-    )
-  }
-
-  private applyStrobeEffect(strobeType: 'slow' | 'medium' | 'fast' | 'fastest'): void {
+  private applyLightData(positions: number[], color: string): void {
     for (const rig of this.rigs.values()) {
       try {
-        rig.applyStrobeEffect(strobeType)
+        rig.applyLightData(positions, color)
+      } catch (error) {
+        log.error(`Rig ${rig.rigId}: applyLightData failed:`, error)
+      }
+    }
+  }
+
+  private applyStrobeEffect(strobeType: StrobeSpeedSlot): void {
+    for (const rig of this.rigs.values()) {
+      try {
+        rig.applyStrobeEffect(strobeType, this._strobeStartedAt)
       } catch (error) {
         log.error(`Rig ${rig.rigId}: applyStrobeEffect failed:`, error)
       }
     }
   }
 
-  private clearStrobeEffectsAtPositions(positions: number[]): void {
+  /** Starts the strobe the console names, unless Strobes Disabled keeps it off. */
+  private startStrobe(strobeType: StrobeSpeedSlot): void {
+    if (!this.refusal.allows(strobeType, this.chainFanout.strobeState.isOutputEnabled())) return
+    this.setStrobeType(strobeType)
+    this.applyStrobeEffect(strobeType)
+  }
+
+  /** Stops the running strobe as a Strobe Off does, and keeps the console's strobe off. */
+  private refuseRunningStrobe(): void {
+    const running = this._currentStrobeType
+    if (running === null) return
+    this.clearStrobeEffects()
+    this.refusal.refuse(running)
+  }
+
+  /**
+   * Record the strobe the rigs run and put it on the shared strobe slot, which drives the hardware
+   * strobe channels the way a cue-mode strobe does. Every stop passes through here with null, which
+   * leaves the watchdog nothing to cut.
+   */
+  private setStrobeType(strobeType: StrobeSpeedSlot | null): void {
+    this.strobeStopHold.cancel()
+    this._currentStrobeType = strobeType
+    if (strobeType === null) {
+      this.strobeWatchdog.setStrobeRunning(false)
+      this.refusal.clear()
+    }
+    if (strobeType) this._strobeStartedAt = monotonicNowMs()
+    this.chainFanout.strobeState.setActive(strobeType, 'net')
+  }
+
+  /** Stops the strobe as a strobe off asks, once the flash each rig shows has been shown. */
+  private stopStrobeAfterFirstFlash(): void {
+    if (this._currentStrobeType === null) {
+      this.clearStrobeEffects()
+      return
+    }
+    for (const rig of this.rigs.values()) rig.holdFirstFlash()
+    this.strobeStopHold.stopAfterFlash(
+      () => this.holdUntil(),
+      () => this.latestFlash(),
+      () => this.clearStrobeEffects(),
+    )
+  }
+
+  /** When the last rig to finish showing its flash, or its first flash, has shown it. */
+  private holdUntil(): number {
+    let until = this._strobeStartedAt
+    for (const rig of this.rigs.values()) {
+      const litAt = rig.litSince()
+      const flash = litAt === null ? null : { litAt, fadeInMs: 0, litUntil: rig.litUntil() }
+      until = Math.max(until, stopHoldUntil(this._strobeStartedAt, flash, rig.firstFlashMs()))
+    }
+    return until
+  }
+
+  /** When the latest flash any rig shows now turned white, or null while none is white. */
+  private latestFlash(): number | null {
+    let latest: number | null = null
+    for (const rig of this.rigs.values()) {
+      const litSince = rig.litSince()
+      if (litSince !== null && (latest === null || litSince > latest)) latest = litSince
+    }
+    return latest
+  }
+
+  private clearStrobeEffects(): void {
+    this.setStrobeType(null)
     for (const rig of this.rigs.values()) {
       try {
-        rig.clearStrobeEffectsAtPositions(positions)
+        rig.clearStrobeEffects()
       } catch (error) {
-        log.error(`Rig ${rig.rigId}: clearStrobeEffectsAtPositions failed:`, error)
+        log.error(`Rig ${rig.rigId}: clearStrobeEffects failed:`, error)
       }
     }
   }
 
-  private async clearLightsAtPositions(positions: number[]): Promise<void> {
-    await Promise.allSettled(
-      Array.from(this.rigs.values()).map((r) => r.clearLightsAtPositions(positions)),
-    )
-  }
-
   private async turnOffAllRigs(): Promise<void> {
+    this.setStrobeType(null)
     await Promise.allSettled(Array.from(this.rigs.values()).map((r) => r.turnOffAllLights()))
   }
 
@@ -490,22 +505,10 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
   }
 
   /**
-   * Update configuration
-   */
-  public updateConfig(newConfig: Partial<StageKitConfig>): void {
-    this.config = { ...this.config, ...newConfig }
-    log.info('StageKitDirectProcessor: config updated:', this.config)
-  }
-
-  /**
    * Get current configuration
    */
   public getConfig(): StageKitConfig {
     return { ...this.config }
-  }
-
-  public getCurrentBrightness(): 'low' | 'medium' | 'high' {
-    return 'medium'
   }
 
   // ── Aggregated diagnostics (existing public surface) ─────────────────────────────────
@@ -539,12 +542,12 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
 
   /**
    * Get colour blending information for a specific colour. The blend itself is
-   * rig-independent — any rig will produce the same result for the same colour set —
+   * rig-independent (any rig will produce the same result for the same colour set),
    * so the coordinator picks any rig to compute it and returns one value.
    */
   public getColorBlendingInfo(color: string): {
     color: string
-    blendedColor: any
+    blendedColor: RGBIO | null
     description: string
   } {
     const rig = this.rigs.values().next().value as Rb3StageKitRigProcessor | undefined
@@ -563,93 +566,41 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     await this.turnOffAllRigs()
   }
 
-  /**
-   * Create and emit CueData for network debugging
-   * @param event The StageKit event data
-   */
-  private resetLedBanks(): void {
-    this.ledBankMasks = { red: 0, green: 0, blue: 0, yellow: 0 }
+  private emitCueDataForStageKit(event: StageKitData): void {
+    if (
+      event.color === 'red' ||
+      event.color === 'green' ||
+      event.color === 'blue' ||
+      event.color === 'yellow'
+    ) {
+      this.ledBanks.update(event.color, event.positions)
+    }
+    this.emit('cueHandled', buildStageKitCueData(event, this.ledBanks))
   }
 
-  /** Fold one per-bank StageKit event into the accumulated snapshot (matches the old preview logic:
-   *  a colour sets that bank to its positions, empty positions clear it, and `off` clears everything). */
-  private updateLedBanks(color: string, positions: number[]): void {
-    if (color === 'off') {
-      this.resetLedBanks()
+  private handleDisableAll(event: StageKitData): void {
+    this.strobeWatchdog.setStrobeRunning(false)
+    this.stopStrobeAfterFirstFlash()
+    this.ledBanks.reset()
+    this.emit('stagekit:processed', {
+      positions: event.positions,
+      color: event.color,
+      strobeEffect: event.strobeEffect,
+      timestamp: Date.now(),
+    })
+    this.emit('cueHandled', buildStageKitCueData(event, this.ledBanks))
+    // RB3E repeats DisableAll as end-of-song teardown traffic even after the player has already
+    // backed out to Menus, where the menu pump owns the rig until its next frame repaints it.
+    if (this.isDefaultMenuCueRunning()) return
+    // A strobe still showing its first flash keeps its lights until its stop lands, and the colour
+    // banks go dark at once around it.
+    if (this._currentStrobeType !== null) {
+      for (const rig of this.rigs.values()) rig.clearColorBanks()
       return
     }
-    if (color === 'red' || color === 'green' || color === 'blue' || color === 'yellow') {
-      this.ledBankMasks[color] = positionsToMask(positions)
-    }
-  }
-
-  private emitCueDataForStageKit(event: StageKitData): void {
-    const { positions, color, strobeEffect, fog } = event
-    this.updateLedBanks(color, positions)
-
-    const cueData: CueData = {
-      ...defaultCueData,
-      datagramVersion: 1,
-      platform: 'RB3E',
-      currentScene: 'Gameplay',
-      pauseState: 'Unpaused',
-      venueSize: 'Large',
-      beatsPerMinute: 120,
-      songSection: 'Verse',
-      guitarNotes: [],
-      bassNotes: [],
-      drumNotes: [],
-      keysNotes: [],
-      vocalNote: 0,
-      harmony0Note: 0,
-      harmony1Note: 0,
-      harmony2Note: 0,
-      lightingCue: 'StageKitDirect',
-      postProcessing: 'Default',
-      // Carry the StageKit fog state through for downstream/debug consumers. There is no DMX fog
-      // output yet (a future fixture/channel concept), so nothing renders it today.
-      fogState: fog ?? false,
-      strobeState:
-        strobeEffect === 'off'
-          ? 'Strobe_Off'
-          : strobeEffect === 'slow'
-            ? 'Strobe_Slow'
-            : strobeEffect === 'medium'
-              ? 'Strobe_Medium'
-              : strobeEffect === 'fast'
-                ? 'Strobe_Fast'
-                : strobeEffect === 'fastest'
-                  ? 'Strobe_Fastest'
-                  : 'Strobe_Off',
-      performer: 0,
-      trackMode: 'tracked',
-      beat: 'Strong',
-      keyframe: 'Off',
-      bonusEffect: false,
-      ledColor: color === 'off' ? '' : color,
-      ledPositions: positions,
-      ledBanks: { ...this.ledBankMasks },
-      rb3Platform: 'RB3E',
-      rb3BuildTag: '',
-      rb3SongName: '',
-      rb3SongArtist: '',
-      rb3SongShortName: '',
-      rb3VenueName: '',
-      rb3ScreenName: '',
-      rb3BandInfo: { members: [] },
-      rb3ModData: { identifyValue: '', string: '' },
-      totalScore: 0,
-      memberScores: [],
-      stars: 0,
-      sustainDurationMs: 0,
-      measureOrBeat: 0,
-      cueHistory: [],
-      executionCount: 1,
-      cueStartTime: monotonicNowMs(),
-      timeSinceLastCue: 0,
-    }
-
-    this.emit('cueHandled', cueData)
+    this.turnOffAllRigs().catch((error) => {
+      log.error('StageKitDirectProcessor: Error handling DisableAll:', error)
+    })
   }
 
   /**
@@ -670,6 +621,18 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
   }
 
   /**
+   * Leave the menu look for gameplay: stop the pump, retire the menu's base and per-light layers,
+   * then black out every rig. Safe to repeat.
+   */
+  private exitMenuLook(): void {
+    this.clearMenuAnimationTimer()
+    this.cueHandler?.clear()
+    this.blackoutAllRigs().catch((error) => {
+      log.error('StageKitDirectProcessor: Error blacking out on leaving the menu look:', error)
+    })
+  }
+
+  /**
    * Stop the menu animation pump, clearing any RB3E menu-layer effects
    */
   private clearMenuAnimationTimer(): void {
@@ -681,14 +644,15 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
    * Clean up resources
    */
   public destroy(): void {
-    void this.turnOffAllRigs().catch((error) => {
+    this.unsubscribeStrobeGate()
+    this.strobeStopHold.cancel()
+    this.turnOffAllRigs().catch((error) => {
       log.error('StageKitDirectProcessor: Error clearing lights during destroy:', error)
     })
     this.clearMenuAnimationTimer()
+    this.strobeWatchdog.stop()
     for (const rig of this.rigs.values()) {
-      void rig.dispose().catch((error) => {
-        log.error(`Rig ${rig.rigId}: error disposing during destroy:`, error)
-      })
+      rig.dispose()
     }
     this.rigs.clear()
     this.removeAllListeners()

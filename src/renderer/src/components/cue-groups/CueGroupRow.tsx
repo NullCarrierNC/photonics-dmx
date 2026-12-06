@@ -10,6 +10,8 @@ export interface CueGroupRowError {
 }
 
 export interface CueGroupRowProps {
+  /** The domain listing the row, so rows of two domains on one page keep their own ids. */
+  domainKey: string
   /** Stable id for ARIA wiring (`headerButtonId`/`panelId` are derived from it). */
   groupId: string
   /** Used as the heading text and the accessible name source for the row. */
@@ -43,6 +45,7 @@ export interface CueGroupRowProps {
  */
 export function CueGroupRow(props: CueGroupRowProps): React.ReactElement {
   const {
+    domainKey,
     groupId,
     name,
     description,
@@ -60,9 +63,9 @@ export function CueGroupRow(props: CueGroupRowProps): React.ReactElement {
     children,
   } = props
 
-  const headerButtonId = `cue-group-${groupId}-header-button`
-  const titleId = `cue-group-${groupId}-title`
-  const panelId = `cue-group-${groupId}-panel`
+  const headerButtonId = `${domainKey}-cue-group-${groupId}-header-button`
+  const titleId = `${domainKey}-cue-group-${groupId}-title`
+  const panelId = `${domainKey}-cue-group-${groupId}-panel`
 
   return (
     <div
@@ -80,7 +83,7 @@ export function CueGroupRow(props: CueGroupRowProps): React.ReactElement {
           onClick={onToggleExpanded}
           onKeyDown={onExpandButtonKeyDown}
           onFocus={onExpandButtonFocus}
-          className="flex items-center flex-1 text-left bg-transparent hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors rounded p-1 -m-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+          className="flex items-center flex-1 text-left bg-transparent hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors rounded-sm p-1 -m-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500">
           <span className="mr-3 text-gray-600 dark:text-gray-400" aria-hidden>
             {isExpanded ? (
               <FaChevronDown className="w-4 h-4" />

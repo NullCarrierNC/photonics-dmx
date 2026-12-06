@@ -2,15 +2,19 @@ import { CueStyle } from '../../interfaces/INetCue'
 import { ILightingController } from '../../../controllers/sequencer/interfaces'
 import type { VariableValue } from './executionTypes'
 import type { GraphExecutionPolicy } from './GraphExecutionPolicy'
-import { cueGraphPolicy } from './GraphExecutionPolicy'
+import { cueGraphPolicy, secondaryCueGraphPolicy } from './GraphExecutionPolicy'
 import type { NetLightingNodeCueDefinition } from '../../types/nodeCueTypes'
 import { BaseNodeCue } from './BaseNodeCue'
+import { dropGroupStore } from '../../registries/cueRegistrySupport'
+import { runsOverLook } from '../../types/cueTypeCatalog'
 
 /**
  * A lighting node cue: the colour and intensity look for one CueType.
  *
- * Cues in the same group share a variable store per sequencer, so one cue can hand state to another
- * (Stomp recording its on/off state for Silhouettes_Spotlight, for instance).
+ * Cues in the same group share a variable store per sequencer, so one cue can hand state to
+ * another. Every lighting and motion cue on a sequencer also shares a cross-group store, kept by
+ * {@link BaseNodeCue}, for a handoff between cues from different groups (Stomp recording its on/off
+ * state for Silhouettes_Spotlight, for instance).
  */
 export class LightingNodeCue extends BaseNodeCue {
   /**
@@ -40,8 +44,13 @@ export class LightingNodeCue extends BaseNodeCue {
     return store
   }
 
+  /**
+   * Only a primary look clears the sequencer on its first submission. A secondary draws over it.
+   */
   protected policyFor(cueId: string): GraphExecutionPolicy {
-    return cueGraphPolicy(this.groupId, cueId)
+    return this.style === CueStyle.Primary
+      ? cueGraphPolicy(this.groupId, cueId)
+      : secondaryCueGraphPolicy(this.groupId, cueId)
   }
 
   protected sessionStoreFor(sequencer: ILightingController): Map<string, VariableValue> {
@@ -60,12 +69,17 @@ export class LightingNodeCue extends BaseNodeCue {
     LightingNodeCue.groupLevelVarStores.delete(sequencer)
   }
 
+  releaseGroup(): void {
+    dropGroupStore(LightingNodeCue.groupLevelVarStores, this.groupId)
+  }
+
   get cueId(): string {
     return (this.definition as NetLightingNodeCueDefinition).cueType
   }
 
+  /** A strobe or star power cue runs over the look whatever style its file names. */
   get style(): CueStyle {
-    const s = (this.definition as NetLightingNodeCueDefinition).style
-    return s === 'secondary' ? CueStyle.Secondary : CueStyle.Primary
+    const { cueType, style } = this.definition as NetLightingNodeCueDefinition
+    return style === 'secondary' || runsOverLook(cueType) ? CueStyle.Secondary : CueStyle.Primary
   }
 }

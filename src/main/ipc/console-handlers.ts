@@ -1,117 +1,106 @@
-import { IpcMain } from 'electron'
+import { createLogger } from '../../shared/logger'
+import { handleInvoke, handlePersistingInvoke } from './handleInvoke'
+import { refusesSender } from './senderOrigin'
+import { IpcMain, type WebContents } from 'electron'
 import { ControllerManager } from '../controllers/ControllerManager'
 import { LIGHT } from '../../shared/ipcChannels'
-import { ipcError } from './ipcResult'
 import { isPlainObject } from './inputValidation'
-import type { FixtureConfig } from '../../photonics-dmx/types'
+import {
+  bindConsoleModeToRenderer,
+  watchRendererPresence,
+} from '../controllers/consoleRendererBinding'
+import { parseFixtureConfigPatch } from '../../photonics-dmx/helpers/fixtureParsing'
+
+const log = createLogger('console-handlers')
 
 /**
- * DMX Console: exclusive manual buffer mode and channel configuration updates.
+ * DMX Console: exclusive manual buffer mode and moving-head configuration updates.
  */
 export function setupConsoleHandlers(ipcMain: IpcMain, controllerManager: ControllerManager): void {
-  ipcMain.handle(LIGHT.CONSOLE_ENABLE, async (_, data: unknown) => {
+  // The page each console session is bound to, so re-enabling from the same page does not stack
+  // another set of listeners on it. Cleared when that binding releases, so a page that reloads and
+  // opens the console again is followed again.
+  let boundSender: WebContents | null = null
+
+  handleInvoke(ipcMain, LIGHT.CONSOLE_ENABLE, log, async (event, data: unknown) => {
     if (!isPlainObject(data) || typeof data.rigId !== 'string' || data.rigId.trim() === '') {
       return { success: false as const, error: 'Invalid console enable payload' }
     }
-    try {
-      return await controllerManager.enableConsoleMode(data.rigId)
-    } catch (error) {
-      return ipcError(error)
+    const sender = event.sender
+    const presence = watchRendererPresence(sender)
+    const result = await controllerManager.enableConsoleMode(data.rigId).finally(presence.stop)
+    if (result.success && presence.hasGone()) {
+      // Nothing is left to release a console opened for a page that went while the entry waited.
+      await controllerManager.disableConsoleMode()
+      return { success: false as const, error: 'The page that opened the console has gone' }
     }
+    if (result.success && boundSender !== sender) {
+      boundSender = sender
+      bindConsoleModeToRenderer(sender, () => {
+        if (boundSender === sender) {
+          boundSender = null
+        }
+        return controllerManager.disableConsoleMode()
+      })
+    }
+    return result
   })
 
-  ipcMain.handle(LIGHT.CONSOLE_DISABLE, async () => {
-    try {
-      return await controllerManager.disableConsoleMode()
-    } catch (error) {
-      return ipcError(error)
-    }
+  handleInvoke(ipcMain, LIGHT.CONSOLE_DISABLE, log, async () => {
+    return await controllerManager.disableConsoleMode()
   })
 
-  ipcMain.on(LIGHT.CONSOLE_SEND_DMX, (_, data: unknown) => {
-    if (!isPlainObject(data)) {
+  handleInvoke(ipcMain, LIGHT.GET_CONSOLE_ACTIVE, log, () => {
+    return controllerManager.getConsoleModeController().consoleState()
+  })
+
+  ipcMain.on(LIGHT.CONSOLE_SEND_DMX, (event, data: unknown) => {
+    if (refusesSender(event, LIGHT.CONSOLE_SEND_DMX, log)) {
+      return
+    }
+    if (!isPlainObject(data) || typeof data.rigId !== 'string' || !isPlainObject(data.buffer)) {
       return
     }
     const buffer: Record<number, number> = {}
-    for (const [k, v] of Object.entries(data)) {
+    for (const [k, v] of Object.entries(data.buffer)) {
       const ch = Number(k)
       if (Number.isFinite(ch) && typeof v === 'number' && Number.isFinite(v)) {
         buffer[ch] = v
       }
     }
-    controllerManager.getConsoleModeController().sendConsoleDmx(buffer)
+    controllerManager.getConsoleModeController().sendConsoleDmx(data.rigId, buffer)
   })
 
-  ipcMain.handle(LIGHT.CONSOLE_UPDATE_CHANNEL, async (_, data: unknown) => {
-    if (
-      !isPlainObject(data) ||
-      typeof data.rigId !== 'string' ||
-      typeof data.lightId !== 'string' ||
-      typeof data.fixtureId !== 'string' ||
-      typeof data.channelName !== 'string' ||
-      typeof data.channelNumber !== 'number'
-    ) {
-      return { success: false as const, error: 'Invalid console channel update payload' }
-    }
-    try {
-      return await controllerManager.getConsoleModeController().updateConsoleChannel({
-        rigId: data.rigId,
-        lightId: data.lightId,
-        fixtureId: data.fixtureId,
-        channelName: data.channelName,
-        channelNumber: data.channelNumber,
-      })
-    } catch (error) {
-      return ipcError(error)
-    }
-  })
-
-  ipcMain.handle(LIGHT.CONSOLE_SET_HOME, async (_, data: unknown) => {
-    if (
-      !isPlainObject(data) ||
-      typeof data.rigId !== 'string' ||
-      typeof data.lightId !== 'string' ||
-      typeof data.fixtureId !== 'string' ||
-      typeof data.panHome !== 'number' ||
-      typeof data.tiltHome !== 'number'
-    ) {
-      return { success: false as const, error: 'Invalid console set home payload' }
-    }
-    try {
-      return await controllerManager.getConsoleModeController().setConsoleHome({
-        rigId: data.rigId,
-        lightId: data.lightId,
-        fixtureId: data.fixtureId,
-        panHome: data.panHome,
-        tiltHome: data.tiltHome,
-      })
-    } catch (error) {
-      return ipcError(error)
-    }
-  })
-
-  ipcMain.handle(LIGHT.CONSOLE_SET_FIXTURE_CONFIG, async (_, data: unknown) => {
-    if (
-      !isPlainObject(data) ||
-      typeof data.rigId !== 'string' ||
-      typeof data.lightId !== 'string' ||
-      typeof data.fixtureId !== 'string' ||
-      !isPlainObject(data.config)
-    ) {
-      return { success: false as const, error: 'Invalid console set fixture config payload' }
-    }
-    try {
-      // setConsoleFixtureConfig restarts controllers internally; the CONTROLLERS_RESTARTED broadcast
-      // is fired centrally by restartControllers().
+  handlePersistingInvoke(
+    ipcMain,
+    LIGHT.CONSOLE_SET_FIXTURE_CONFIG,
+    log,
+    async (_, data: unknown) => {
+      if (
+        !isPlainObject(data) ||
+        typeof data.rigId !== 'string' ||
+        typeof data.lightId !== 'string' ||
+        typeof data.fixtureId !== 'string' ||
+        !isPlainObject(data.config)
+      ) {
+        return { success: false as const, error: 'Invalid console set fixture config payload' }
+      }
+      const faults: string[] = []
+      const config = parseFixtureConfigPatch(data.config, 'payload', (message) =>
+        faults.push(message),
+      )
+      if (faults.length > 0) {
+        return { success: false as const, error: faults.join(', ') }
+      }
+      // setConsoleFixtureConfig restarts controllers internally, and restartControllers() fires the
+      // CONTROLLERS_RESTARTED broadcast.
       const result = await controllerManager.getConsoleModeController().setConsoleFixtureConfig({
         rigId: data.rigId,
         lightId: data.lightId,
         fixtureId: data.fixtureId,
-        config: data.config as Partial<FixtureConfig>,
+        config,
       })
       return result
-    } catch (error) {
-      return ipcError(error)
-    }
-  })
+    },
+  )
 }

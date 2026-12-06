@@ -1,75 +1,48 @@
-import React, { useState, useEffect } from 'react'
-import { getAudioConfig, saveAudioConfig } from '../ipcApi'
-import { createLogger } from '../../../shared/logger'
-const log = createLogger('AudioSmoothingSettings')
+import React, { useId } from 'react'
+import { useAudioConfigFields } from '../hooks/useAudioConfigFields'
+import { useCommitOnRelease } from '../hooks/useCommitOnRelease'
+import { DraftNumberField } from './controls/DraftField'
+import { SaveErrorAlert } from './controls/SaveErrorAlert'
 
 const AudioSmoothingSettings: React.FC = () => {
-  const [enabled, setEnabled] = useState(true)
-  const [alpha, setAlpha] = useState(0.7)
-  const [isSaving, setIsSaving] = useState(false)
+  const audio = useAudioConfigFields({ smoothing: { enabled: true, alpha: 0.7 } })
+  const { enabled, alpha } = audio.values.smoothing
+  const isSaving = audio.isSaving
+  const labelId = useId()
 
-  useEffect(() => {
-    const loadSettings = async () => {
-      try {
-        const config = await getAudioConfig()
-        if (config?.smoothing) {
-          setEnabled(config.smoothing.enabled !== undefined ? config.smoothing.enabled : true)
-          setAlpha(config.smoothing.alpha || 0.7)
-        }
-      } catch (error) {
-        log.error('Failed to load smoothing settings:', error)
-      }
-    }
-
-    loadSettings()
-  }, [])
-
-  const handleToggle = async () => {
-    const newEnabled = !enabled
-    setEnabled(newEnabled)
-    setIsSaving(true)
-
-    try {
-      await saveAudioConfig({ smoothing: { enabled: newEnabled, alpha } })
-    } catch (error) {
-      log.error('Failed to save smoothing enabled state:', error)
-      setEnabled(!newEnabled) // Revert on error
-    } finally {
-      setIsSaving(false)
-    }
+  const handleToggle = (): void => {
+    void audio.save({ smoothing: { ...audio.values.smoothing, enabled: !enabled } })
   }
 
-  const handleAlphaChange = async (newAlpha: number) => {
-    setAlpha(newAlpha)
+  const handleAlphaChange = (newAlpha: number): void => {
+    audio.set({ smoothing: { ...audio.values.smoothing, alpha: newAlpha } })
   }
 
-  const handleAlphaSave = async () => {
-    setIsSaving(true)
-
-    try {
-      await saveAudioConfig({ smoothing: { enabled, alpha } })
-    } catch (error) {
-      log.error('Failed to save smoothing alpha:', error)
-    } finally {
-      setIsSaving(false)
-    }
+  const handleAlphaSave = (): void => {
+    void audio.commit()
   }
+  const alphaRelease = useCommitOnRelease(handleAlphaSave)
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Enable Smoothing</p>
+          <p id={labelId} className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            Enable Smoothing
+          </p>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
             Reduces flickering by smoothing rapid frequency changes
           </p>
         </div>
         <button
+          role="switch"
+          aria-checked={enabled}
+          aria-labelledby={labelId}
           onClick={handleToggle}
           disabled={isSaving}
           className={`w-12 h-6 rounded-full ${
             enabled ? 'bg-green-500' : 'bg-gray-400'
-          } relative focus:outline-none ${
+          } relative focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 ${
             isSaving ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
           }`}>
           <div
@@ -98,33 +71,35 @@ const AudioSmoothingSettings: React.FC = () => {
               max="0.95"
               step="0.05"
               value={alpha}
-              onChange={(e) => handleAlphaChange(parseFloat(e.target.value))}
-              onMouseUp={handleAlphaSave}
-              onTouchEnd={handleAlphaSave}
+              onChange={(e) => {
+                handleAlphaChange(parseFloat(e.target.value))
+                alphaRelease.changed()
+              }}
+              {...alphaRelease.props}
               className="flex-1 h-2 bg-gray-200 dark:bg-gray-700 rounded-lg appearance-none cursor-pointer slider"
               style={{
                 background: `linear-gradient(to right, #3b82f6 0%, #3b82f6 ${((alpha - 0.1) / (0.95 - 0.1)) * 100}%, #e5e7eb ${((alpha - 0.1) / (0.95 - 0.1)) * 100}%, #e5e7eb 100%)`,
               }}
             />
 
-            <input
-              type="number"
-              min="0.1"
-              max="0.95"
-              step="0.05"
+            <DraftNumberField
+              min={0.1}
+              max={0.95}
+              step={0.05}
+              decimals={2}
               value={alpha}
-              onChange={(e) => {
-                const value = parseFloat(e.target.value) || 0.1
-                handleAlphaChange(Math.max(0.1, Math.min(0.95, value)))
-              }}
-              onBlur={handleAlphaSave}
-              className="w-16 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700 dark:text-white text-center"
+              onCommit={(value) =>
+                void audio.save({ smoothing: { ...audio.values.smoothing, alpha: value } })
+              }
+              aria-label="Smoothing factor value"
+              className="w-16 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-sm dark:bg-gray-700 dark:text-white text-center"
             />
           </div>
         </div>
       )}
 
       {isSaving && <p className="text-xs text-gray-500 dark:text-gray-400">Saving...</p>}
+      <SaveErrorAlert message={audio.saveError} />
     </div>
   )
 }

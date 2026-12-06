@@ -9,7 +9,7 @@ import {
   type LogicNode,
 } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import type { EditorNode } from '../lib/types'
-import { isValidEditorEdge } from '../lib/edgeValidation'
+import { closesLoopWithoutWait, isValidEditorEdge } from '../lib/edgeValidation'
 
 export type UseEdgeManagementParams = {
   nodes: EditorNode[]
@@ -22,7 +22,7 @@ export type UseEdgeManagementParams = {
 
 export function useEdgeManagement({
   nodes,
-  edges: _edges,
+  edges,
   setNodes,
   setEdges,
   setIsDirty,
@@ -34,9 +34,10 @@ export function useEdgeManagement({
       const sourceNode = nodes.find((node) => node.id === sourceId)
       const targetNode = nodes.find((node) => node.id === targetId)
       if (!sourceNode || !targetNode) return false
-      return isValidEditorEdge(sourceNode.data.kind, targetNode.data.kind, editorMode)
+      if (!isValidEditorEdge(sourceNode.data.kind, targetNode.data.kind, editorMode)) return false
+      return editorMode === 'cue' || !closesLoopWithoutWait(sourceId, targetId, nodes, edges)
     },
-    [nodes, editorMode],
+    [nodes, edges, editorMode],
   )
 
   const onConnect = useCallback(
@@ -55,13 +56,7 @@ export function useEdgeManagement({
             const inheritedWaitForCondition =
               sourceEvent.eventType === 'cue-started' || sourceEvent.eventType === 'cue-called'
                 ? 'none'
-                : (sourceEvent.eventType as
-                    | 'none'
-                    | 'delay'
-                    | 'beat'
-                    | 'measure'
-                    | 'half-beat'
-                    | 'keyframe')
+                : (sourceEvent.eventType as 'none' | 'delay' | 'beat' | 'measure' | 'keyframe')
             targetAction.timing = {
               ...createDefaultActionTiming(),
               ...(targetAction.timing ?? {}),

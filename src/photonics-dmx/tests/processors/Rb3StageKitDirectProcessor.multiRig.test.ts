@@ -9,18 +9,22 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import { DmxLightManager } from '../../controllers/DmxLightManager'
 import { ILightingController } from '../../controllers/sequencer/interfaces'
 import { Rb3StageKitDirectProcessor } from '../../processors/Rb3StageKitDirectProcessor'
+import type { Rb3StageKitRigProcessor } from '../../processors/Rb3StageKitRigProcessor'
 import { ChainFanout } from '../../controllers/ChainFanout'
 import type { RigChain } from '../../controllers/RigChain'
-import { createMockDmxLight, createMockLightingConfig } from '../helpers/testFixtures'
+import { rgbLight, createMockLightingConfig } from '../helpers/testFixtures'
+import { ConfigStrobeType } from '../../types'
+import { fakeLightingController } from '../helpers/fakeLightingController'
+import { resetLogConfiguration, setLogSink, type LogEntry } from '../../../shared/logger'
 
 function makeFourLightConfig() {
   return createMockLightingConfig({
     numLights: 4,
     frontLights: [
-      createMockDmxLight({ id: 'a-f0', position: 0, fixtureId: 'a-f0' }),
-      createMockDmxLight({ id: 'a-f1', position: 1, fixtureId: 'a-f1' }),
-      createMockDmxLight({ id: 'a-f2', position: 2, fixtureId: 'a-f2' }),
-      createMockDmxLight({ id: 'a-f3', position: 3, fixtureId: 'a-f3' }),
+      rgbLight({ id: 'a-f0', position: 0, fixtureId: 'a-f0' }),
+      rgbLight({ id: 'a-f1', position: 1, fixtureId: 'a-f1' }),
+      rgbLight({ id: 'a-f2', position: 2, fixtureId: 'a-f2' }),
+      rgbLight({ id: 'a-f3', position: 3, fixtureId: 'a-f3' }),
     ],
     backLights: [],
     strobeLights: [],
@@ -31,7 +35,7 @@ function makeEightLightConfig(prefix = 'b') {
   return createMockLightingConfig({
     numLights: 8,
     frontLights: Array.from({ length: 8 }, (_, i) =>
-      createMockDmxLight({ id: `${prefix}-f${i}`, position: i, fixtureId: `${prefix}-f${i}` }),
+      rgbLight({ id: `${prefix}-f${i}`, position: i, fixtureId: `${prefix}-f${i}` }),
     ),
     backLights: [],
     strobeLights: [],
@@ -46,42 +50,10 @@ function makeSequencerStub(): {
   const setState = jest.fn()
   const blackout = jest.fn<() => Promise<void>>().mockResolvedValue(undefined)
   return {
-    ctrl: {
-      addEffect: jest.fn(),
-      setEffect: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
-      addEffectWithCallback: jest.fn(),
-      setEffectWithCallback: jest.fn(),
-      addEffectUnblockedNameWithCallback: jest.fn(),
-      setEffectUnblockedNameWithCallback: jest.fn(),
-      removeEffectCallback: jest.fn(),
-      removeEffect: jest.fn(),
-      removeAllEffects: jest.fn(),
-      removeEffectByLayer: jest.fn(),
-      addEffectUnblockedName: jest.fn(),
-      setEffectUnblockedName: jest.fn(),
-      getActiveEffectsForLight: jest.fn(),
-      isLayerFreeForLight: jest.fn(),
+    ctrl: fakeLightingController({
       setState,
-      onBeat: jest.fn(),
-      onMeasure: jest.fn(),
-      onKeyframe: jest.fn(),
-      onDrumNote: jest.fn(),
-      onGuitarNote: jest.fn(),
-      onBassNote: jest.fn(),
-      onKeysNote: jest.fn(),
       blackout,
-      cancelBlackout: jest.fn(),
-      enableDebug: jest.fn(),
-      debugLightLayers: jest.fn(),
-      schedulePanTiltClear: jest.fn(),
-      cancelPanTiltClear: jest.fn(),
-      addMotionPattern: jest.fn(),
-      removeMotionPattern: jest.fn(),
-      getMotionPattern: jest.fn(),
-      updateMotionPatternConfig: jest.fn(),
-      replaceEffect: jest.fn(),
-      shutdown: jest.fn(),
-    } as unknown as ILightingController,
+    }),
     setState,
     blackout,
   }
@@ -133,15 +105,13 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
     jest.restoreAllMocks()
   })
 
-  async function flushBlendingTimers(): Promise<void> {
-    // The blending pipeline schedules `setTimeout(applyAccumulatedColors, 5ms)` per light;
-    // the callback awaits applyColorToLight → sequencer.setState. Drain timers + a healthy
-    // number of microtasks so every per-rig per-light chain completes.
+  function flushBlendingTimers(): void {
+    // The blending pipeline schedules `setTimeout(applyAccumulatedColors, 5ms)` per light, and
+    // the callback runs straight through to sequencer.setState.
     jest.advanceTimersByTime(10)
-    for (let i = 0; i < 16; i++) await Promise.resolve()
   }
 
-  it('symmetric two-rig: gameplay event drives setState on every chain sequencer', async () => {
+  it('symmetric two-rig: gameplay event drives setState on every chain sequencer', () => {
     const a = makeChain('a', true, makeFourLightConfig())
     const b = makeChain(
       'b',
@@ -149,10 +119,10 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
       createMockLightingConfig({
         numLights: 4,
         frontLights: [
-          createMockDmxLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0' }),
-          createMockDmxLight({ id: 'b-f1', position: 1, fixtureId: 'b-f1' }),
-          createMockDmxLight({ id: 'b-f2', position: 2, fixtureId: 'b-f2' }),
-          createMockDmxLight({ id: 'b-f3', position: 3, fixtureId: 'b-f3' }),
+          rgbLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0' }),
+          rgbLight({ id: 'b-f1', position: 1, fixtureId: 'b-f1' }),
+          rgbLight({ id: 'b-f2', position: 2, fixtureId: 'b-f2' }),
+          rgbLight({ id: 'b-f3', position: 3, fixtureId: 'b-f3' }),
         ],
         backLights: [],
         strobeLights: [],
@@ -165,14 +135,9 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
     networkListener.emit('stagekit:data', {
       positions: [0, 1],
       color: 'red',
-      brightness: 'medium',
       timestamp: Date.now(),
     })
-    // Drain microtasks (Promise.allSettled) before the blending timer fires.
-    await Promise.resolve()
-    await Promise.resolve()
-    await flushBlendingTimers()
-    await Promise.resolve()
+    flushBlendingTimers()
 
     // Each rig's sequencer.setState gets called against its own light references.
     expect(a.setState).toHaveBeenCalled()
@@ -188,7 +153,38 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
     expect(bLightIds.every((id) => id.startsWith('b-'))).toBe(true)
   })
 
-  it('asymmetric two-rig (4 + 8 lights): each chain runs its own StageKit mode', async () => {
+  it('reports a rig that throws in applyLightData and still renders its siblings', () => {
+    const a = makeChain('a', true, makeFourLightConfig())
+    const b = makeChain('b', false, makeEightLightConfig())
+    fanout.setChains([a.chain, b.chain])
+    processor = new Rb3StageKitDirectProcessor(fanout)
+    processor.startListening(networkListener)
+
+    const rigs = (processor as unknown as { rigs: Map<string, Rb3StageKitRigProcessor> }).rigs
+    const failing = jest.fn(() => {
+      throw new Error('rig down')
+    })
+    rigs.get('a')!.applyLightData = failing
+
+    const entries: LogEntry[] = []
+    setLogSink((entry) => entries.push(entry))
+    try {
+      networkListener.emit('stagekit:data', {
+        positions: [0, 1],
+        color: 'red',
+        timestamp: Date.now(),
+      })
+    } finally {
+      resetLogConfiguration()
+    }
+    flushBlendingTimers()
+
+    expect(failing).toHaveBeenCalled()
+    expect(entries.some((e) => e.message.includes('Rig a: applyLightData failed'))).toBe(true)
+    expect(b.setState).toHaveBeenCalled()
+  })
+
+  it('asymmetric two-rig (4 + 8 lights): each chain runs its own StageKit mode', () => {
     const small = makeChain('small', true, makeFourLightConfig())
     const large = makeChain('large', false, makeEightLightConfig('b'))
     fanout.setChains([small.chain, large.chain])
@@ -198,13 +194,9 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
     networkListener.emit('stagekit:data', {
       positions: [0, 1, 2, 3, 4, 5, 6, 7],
       color: 'blue',
-      brightness: 'medium',
       timestamp: Date.now(),
     })
-    await Promise.resolve()
-    await Promise.resolve()
-    await flushBlendingTimers()
-    await Promise.resolve()
+    flushBlendingTimers()
 
     expect(small.setState).toHaveBeenCalled()
     expect(large.setState).toHaveBeenCalled()
@@ -221,15 +213,15 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
     expect(largeLightIds.size).toBeLessThanOrEqual(8)
   })
 
-  it('rig with fewer than 4 lights is skipped without breaking siblings', async () => {
+  it('rig with fewer than 4 lights is skipped without breaking siblings', () => {
     const tiny = makeChain(
       'tiny',
       true,
       createMockLightingConfig({
         numLights: 2,
         frontLights: [
-          createMockDmxLight({ id: 'tiny-f0', position: 0, fixtureId: 'tiny-f0' }),
-          createMockDmxLight({ id: 'tiny-f1', position: 1, fixtureId: 'tiny-f1' }),
+          rgbLight({ id: 'tiny-f0', position: 0, fixtureId: 'tiny-f0' }),
+          rgbLight({ id: 'tiny-f1', position: 1, fixtureId: 'tiny-f1' }),
         ],
         backLights: [],
         strobeLights: [],
@@ -243,13 +235,9 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
     networkListener.emit('stagekit:data', {
       positions: [0, 1],
       color: 'red',
-      brightness: 'medium',
       timestamp: Date.now(),
     })
-    await Promise.resolve()
-    await Promise.resolve()
-    await flushBlendingTimers()
-    await Promise.resolve()
+    flushBlendingTimers()
 
     // tiny rig was skipped — never gets a setState call.
     expect(tiny.setState).not.toHaveBeenCalled()
@@ -261,29 +249,31 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
     // Two rigs with strobe-flagged lights. After a medium strobe event, each rig's setState
     // alternates with its own interval; effect names start with `stagekit-strobe-{rigId}-`.
     const aConfig = createMockLightingConfig({
+      strobeType: ConfigStrobeType.AllCapable,
       numLights: 4,
       frontLights: [
-        createMockDmxLight({ id: 'a-f0', position: 0, fixtureId: 'a-f0', isStrobeEnabled: true }),
-        createMockDmxLight({ id: 'a-f1', position: 1, fixtureId: 'a-f1' }),
-        createMockDmxLight({ id: 'a-f2', position: 2, fixtureId: 'a-f2' }),
-        createMockDmxLight({ id: 'a-f3', position: 3, fixtureId: 'a-f3' }),
+        rgbLight({ id: 'a-f0', position: 0, fixtureId: 'a-f0', isStrobeEnabled: true }),
+        rgbLight({ id: 'a-f1', position: 1, fixtureId: 'a-f1' }),
+        rgbLight({ id: 'a-f2', position: 2, fixtureId: 'a-f2' }),
+        rgbLight({ id: 'a-f3', position: 3, fixtureId: 'a-f3' }),
       ],
       backLights: [],
       strobeLights: [
-        createMockDmxLight({ id: 'a-f0', position: 0, fixtureId: 'a-f0', isStrobeEnabled: true }),
+        rgbLight({ id: 'a-f0', position: 0, fixtureId: 'a-f0', isStrobeEnabled: true }),
       ],
     })
     const bConfig = createMockLightingConfig({
+      strobeType: ConfigStrobeType.AllCapable,
       numLights: 4,
       frontLights: [
-        createMockDmxLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0', isStrobeEnabled: true }),
-        createMockDmxLight({ id: 'b-f1', position: 1, fixtureId: 'b-f1' }),
-        createMockDmxLight({ id: 'b-f2', position: 2, fixtureId: 'b-f2' }),
-        createMockDmxLight({ id: 'b-f3', position: 3, fixtureId: 'b-f3' }),
+        rgbLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0', isStrobeEnabled: true }),
+        rgbLight({ id: 'b-f1', position: 1, fixtureId: 'b-f1' }),
+        rgbLight({ id: 'b-f2', position: 2, fixtureId: 'b-f2' }),
+        rgbLight({ id: 'b-f3', position: 3, fixtureId: 'b-f3' }),
       ],
       backLights: [],
       strobeLights: [
-        createMockDmxLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0', isStrobeEnabled: true }),
+        rgbLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0', isStrobeEnabled: true }),
       ],
     })
     const a = makeChain('a', true, aConfig)
@@ -295,12 +285,11 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
     networkListener.emit('stagekit:data', {
       positions: [0],
       color: 'off',
-      brightness: 'medium',
       strobeEffect: 'medium',
       timestamp: Date.now(),
     })
-    // First strobe tick is at +100ms (medium interval).
-    jest.advanceTimersByTime(100)
+    // One medium half into the strobe, whose first flash comes on the moment it starts.
+    jest.advanceTimersByTime(80)
     await Promise.resolve()
 
     // Both rigs fired setState in this tick (white on their respective strobe light).
@@ -309,13 +298,13 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
     expect(aIds).toContain('a-f0')
     expect(bIds).toContain('b-f0')
 
-    // Effect names include the rig id — two rigs running medium strobes don't collide.
+    // Effect names include the rig id, so two rigs running medium strobes don't collide.
     const status = processor.getStatus()
     const aHits = status.activeStrobeEffects.filter((s) =>
-      s.startsWith('stagekit-strobe-a-medium-'),
+      s.startsWith('stagekit-strobe-a-medium:'),
     )
     const bHits = status.activeStrobeEffects.filter((s) =>
-      s.startsWith('stagekit-strobe-b-medium-'),
+      s.startsWith('stagekit-strobe-b-medium:'),
     )
     expect(aHits).toHaveLength(1)
     expect(bHits).toHaveLength(1)
@@ -326,25 +315,26 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
     // The strobe should run on A only — B's sequencer never receives strobe-derived
     // setState calls (its `applyStrobeEffect` is a no-op).
     const aConfig = createMockLightingConfig({
+      strobeType: ConfigStrobeType.AllCapable,
       numLights: 4,
       frontLights: [
-        createMockDmxLight({ id: 'a-f0', position: 0, fixtureId: 'a-f0', isStrobeEnabled: true }),
-        createMockDmxLight({ id: 'a-f1', position: 1, fixtureId: 'a-f1' }),
-        createMockDmxLight({ id: 'a-f2', position: 2, fixtureId: 'a-f2' }),
-        createMockDmxLight({ id: 'a-f3', position: 3, fixtureId: 'a-f3' }),
+        rgbLight({ id: 'a-f0', position: 0, fixtureId: 'a-f0', isStrobeEnabled: true }),
+        rgbLight({ id: 'a-f1', position: 1, fixtureId: 'a-f1' }),
+        rgbLight({ id: 'a-f2', position: 2, fixtureId: 'a-f2' }),
+        rgbLight({ id: 'a-f3', position: 3, fixtureId: 'a-f3' }),
       ],
       backLights: [],
       strobeLights: [
-        createMockDmxLight({ id: 'a-f0', position: 0, fixtureId: 'a-f0', isStrobeEnabled: true }),
+        rgbLight({ id: 'a-f0', position: 0, fixtureId: 'a-f0', isStrobeEnabled: true }),
       ],
     })
     const bConfig = createMockLightingConfig({
       numLights: 4,
       frontLights: [
-        createMockDmxLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0' }),
-        createMockDmxLight({ id: 'b-f1', position: 1, fixtureId: 'b-f1' }),
-        createMockDmxLight({ id: 'b-f2', position: 2, fixtureId: 'b-f2' }),
-        createMockDmxLight({ id: 'b-f3', position: 3, fixtureId: 'b-f3' }),
+        rgbLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0' }),
+        rgbLight({ id: 'b-f1', position: 1, fixtureId: 'b-f1' }),
+        rgbLight({ id: 'b-f2', position: 2, fixtureId: 'b-f2' }),
+        rgbLight({ id: 'b-f3', position: 3, fixtureId: 'b-f3' }),
       ],
       backLights: [],
       strobeLights: [],
@@ -358,7 +348,6 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
     networkListener.emit('stagekit:data', {
       positions: [0],
       color: 'off',
-      brightness: 'medium',
       strobeEffect: 'medium',
       timestamp: Date.now(),
     })
@@ -371,29 +360,31 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
 
   it('getStatus aggregates active lights, strobe effects, and strobed lights across rigs', async () => {
     const aConfig = createMockLightingConfig({
+      strobeType: ConfigStrobeType.AllCapable,
       numLights: 4,
       frontLights: [
-        createMockDmxLight({ id: 'a-f0', position: 0, fixtureId: 'a-f0', isStrobeEnabled: true }),
-        createMockDmxLight({ id: 'a-f1', position: 1, fixtureId: 'a-f1' }),
-        createMockDmxLight({ id: 'a-f2', position: 2, fixtureId: 'a-f2' }),
-        createMockDmxLight({ id: 'a-f3', position: 3, fixtureId: 'a-f3' }),
+        rgbLight({ id: 'a-f0', position: 0, fixtureId: 'a-f0', isStrobeEnabled: true }),
+        rgbLight({ id: 'a-f1', position: 1, fixtureId: 'a-f1' }),
+        rgbLight({ id: 'a-f2', position: 2, fixtureId: 'a-f2' }),
+        rgbLight({ id: 'a-f3', position: 3, fixtureId: 'a-f3' }),
       ],
       backLights: [],
       strobeLights: [
-        createMockDmxLight({ id: 'a-f0', position: 0, fixtureId: 'a-f0', isStrobeEnabled: true }),
+        rgbLight({ id: 'a-f0', position: 0, fixtureId: 'a-f0', isStrobeEnabled: true }),
       ],
     })
     const bConfig = createMockLightingConfig({
+      strobeType: ConfigStrobeType.AllCapable,
       numLights: 4,
       frontLights: [
-        createMockDmxLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0', isStrobeEnabled: true }),
-        createMockDmxLight({ id: 'b-f1', position: 1, fixtureId: 'b-f1' }),
-        createMockDmxLight({ id: 'b-f2', position: 2, fixtureId: 'b-f2' }),
-        createMockDmxLight({ id: 'b-f3', position: 3, fixtureId: 'b-f3' }),
+        rgbLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0', isStrobeEnabled: true }),
+        rgbLight({ id: 'b-f1', position: 1, fixtureId: 'b-f1' }),
+        rgbLight({ id: 'b-f2', position: 2, fixtureId: 'b-f2' }),
+        rgbLight({ id: 'b-f3', position: 3, fixtureId: 'b-f3' }),
       ],
       backLights: [],
       strobeLights: [
-        createMockDmxLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0', isStrobeEnabled: true }),
+        rgbLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0', isStrobeEnabled: true }),
       ],
     })
     const a = makeChain('a', true, aConfig)
@@ -405,18 +396,13 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
     networkListener.emit('stagekit:data', {
       positions: [0, 1],
       color: 'red',
-      brightness: 'medium',
       timestamp: Date.now(),
     })
-    await Promise.resolve()
-    await Promise.resolve()
-    await flushBlendingTimers()
-    await Promise.resolve()
+    flushBlendingTimers()
 
     networkListener.emit('stagekit:data', {
       positions: [0],
       color: 'off',
-      brightness: 'medium',
       strobeEffect: 'slow',
       timestamp: Date.now(),
     })
@@ -442,10 +428,10 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
       createMockLightingConfig({
         numLights: 4,
         frontLights: [
-          createMockDmxLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0' }),
-          createMockDmxLight({ id: 'b-f1', position: 1, fixtureId: 'b-f1' }),
-          createMockDmxLight({ id: 'b-f2', position: 2, fixtureId: 'b-f2' }),
-          createMockDmxLight({ id: 'b-f3', position: 3, fixtureId: 'b-f3' }),
+          rgbLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0' }),
+          rgbLight({ id: 'b-f1', position: 1, fixtureId: 'b-f1' }),
+          rgbLight({ id: 'b-f2', position: 2, fixtureId: 'b-f2' }),
+          rgbLight({ id: 'b-f3', position: 3, fixtureId: 'b-f3' }),
         ],
         backLights: [],
         strobeLights: [],
@@ -457,85 +443,8 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
     const blend = processor.getColorBlendingInfo('red')
     expect(blend.color).toBe('red')
     expect(blend.description).toBe('Single color: red')
-    expect(blend.blendedColor).toBeTruthy()
-  })
-
-  it('refreshRigs adds processors for new chains and disposes processors for removed ones', async () => {
-    const a = makeChain('a', true, makeFourLightConfig())
-    const b = makeChain(
-      'b',
-      false,
-      createMockLightingConfig({
-        numLights: 4,
-        frontLights: [
-          createMockDmxLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0' }),
-          createMockDmxLight({ id: 'b-f1', position: 1, fixtureId: 'b-f1' }),
-          createMockDmxLight({ id: 'b-f2', position: 2, fixtureId: 'b-f2' }),
-          createMockDmxLight({ id: 'b-f3', position: 3, fixtureId: 'b-f3' }),
-        ],
-        backLights: [],
-        strobeLights: [],
-      }),
-    )
-
-    // Start with rig A only.
-    fanout.setChains([a.chain])
-    processor = new Rb3StageKitDirectProcessor(fanout)
-    processor.startListening(networkListener)
-
-    // First gameplay event reaches A only.
-    networkListener.emit('stagekit:data', {
-      positions: [0, 1],
-      color: 'red',
-      brightness: 'medium',
-      timestamp: Date.now(),
-    })
-    await Promise.resolve()
-    await Promise.resolve()
-    await flushBlendingTimers()
-    await Promise.resolve()
-    expect(a.setState).toHaveBeenCalled()
-    expect(b.setState).not.toHaveBeenCalled()
-    a.setState.mockClear()
-
-    // Add rig B mid-flight: update the fanout chain list, then call refreshRigs.
-    fanout.setChains([a.chain, b.chain])
-    processor.refreshRigs()
-
-    networkListener.emit('stagekit:data', {
-      positions: [0, 1],
-      color: 'green',
-      brightness: 'medium',
-      timestamp: Date.now(),
-    })
-    // Drain the synchronous fanout Promise.allSettled before the blending timer fires.
-    for (let i = 0; i < 4; i++) await Promise.resolve()
-    await flushBlendingTimers()
-
-    // Both rigs now drive setState.
-    expect(a.setState).toHaveBeenCalled()
-    expect(b.setState).toHaveBeenCalled()
-    a.setState.mockClear()
-    b.setState.mockClear()
-
-    // Remove rig A mid-flight: fanout sees only B; refreshRigs disposes A's processor.
-    fanout.setChains([b.chain])
-    processor.refreshRigs()
-
-    networkListener.emit('stagekit:data', {
-      positions: [0, 1],
-      color: 'blue',
-      brightness: 'medium',
-      timestamp: Date.now(),
-    })
-    await Promise.resolve()
-    await Promise.resolve()
-    await flushBlendingTimers()
-    await Promise.resolve()
-
-    // Only rig B receives the new event.
-    expect(a.setState).not.toHaveBeenCalled()
-    expect(b.setState).toHaveBeenCalled()
+    // With no active rig the processor answers null, so a value means a rig blended it.
+    expect(blend.blendedColor).not.toBeNull()
   })
 
   it('game state InGame transition blacks out every chain sequencer', async () => {
@@ -546,10 +455,10 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
       createMockLightingConfig({
         numLights: 4,
         frontLights: [
-          createMockDmxLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0' }),
-          createMockDmxLight({ id: 'b-f1', position: 1, fixtureId: 'b-f1' }),
-          createMockDmxLight({ id: 'b-f2', position: 2, fixtureId: 'b-f2' }),
-          createMockDmxLight({ id: 'b-f3', position: 3, fixtureId: 'b-f3' }),
+          rgbLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0' }),
+          rgbLight({ id: 'b-f1', position: 1, fixtureId: 'b-f1' }),
+          rgbLight({ id: 'b-f2', position: 2, fixtureId: 'b-f2' }),
+          rgbLight({ id: 'b-f3', position: 3, fixtureId: 'b-f3' }),
         ],
         backLights: [],
         strobeLights: [],

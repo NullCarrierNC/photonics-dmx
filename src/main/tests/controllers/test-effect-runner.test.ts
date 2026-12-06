@@ -33,16 +33,18 @@ function makeFanout(chains: RigChain[]): ChainFanout {
     getChains: jest.fn(() => chains),
     handleCue: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
     stopActiveCue: jest.fn(),
+    releaseLookHold: jest.fn(),
     blackout: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
   } as unknown as ChainFanout
 }
 
-/** A dispatcher wired like the YARG domain: dispatch/stop delegate to the fanout mocks. */
+/** A dispatcher wired like the YARG domain: dispatch/stop/release delegate to the fanout mocks. */
 function makeDispatcher(fanout: ChainFanout, ensureHandlers: () => void): TestCueDispatcher {
   return {
     ensureHandlers,
     dispatch: (cue, data) => void fanout.handleCue(cue, data),
     stopActiveCue: () => fanout.stopActiveCue(),
+    releaseLookHold: () => fanout.releaseLookHold(),
   }
 }
 
@@ -89,6 +91,31 @@ describe('TestEffectRunner under multi-rig', () => {
     expect(fanout.blackout).toHaveBeenCalledWith(0)
   })
 
+  it('startTestEffect releases the look hold before the first frame dispatches', async () => {
+    jest.useFakeTimers()
+    try {
+      const fanout = makeFanout([makeChainStub('a')])
+      const ctx: TestEffectRunnerContext = {
+        getChainFanout: () => fanout,
+        ensureInitialized: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      }
+      const runner = new TestEffectRunner(ctx, makeDispatcher(fanout, jest.fn()))
+
+      runner.startTestEffect('Strobe_Fast')
+      expect(fanout.releaseLookHold).toHaveBeenCalledTimes(1)
+      await Promise.resolve()
+      await Promise.resolve()
+      jest.advanceTimersByTime(16 * 2)
+
+      const release = (fanout.releaseLookHold as jest.Mock).mock.invocationCallOrder[0]
+      const firstDispatch = (fanout.handleCue as jest.Mock).mock.invocationCallOrder[0]
+      expect(firstDispatch).toBeGreaterThan(release)
+      await runner.stopTestEffect()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('re-dispatches the cue continuously on the interval (held strobe keeps flashing)', async () => {
     jest.useFakeTimers()
     try {
@@ -112,6 +139,32 @@ describe('TestEffectRunner under multi-rig', () => {
       jest.advanceTimersByTime(16 * 5)
       expect((fanout.handleCue as jest.Mock).mock.calls.length).toBeGreaterThanOrEqual(3)
       await runner.stopTestEffect()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('stops ticking on cancel without touching the rig', async () => {
+    jest.useFakeTimers()
+    try {
+      const chains = [makeChainStub('a')]
+      const fanout = makeFanout(chains)
+      const ctx: TestEffectRunnerContext = {
+        getChainFanout: () => fanout,
+        ensureInitialized: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      }
+      const runner = new TestEffectRunner(ctx, makeDispatcher(fanout, jest.fn()))
+      runner.startTestEffect('Chorus')
+      await Promise.resolve()
+      await Promise.resolve()
+
+      runner.cancel()
+      ;(fanout.handleCue as jest.Mock).mockClear()
+      jest.advanceTimersByTime(16 * 5)
+
+      expect(fanout.handleCue).not.toHaveBeenCalled()
+      expect(fanout.blackout).not.toHaveBeenCalled()
+      expect(jest.getTimerCount()).toBe(0)
     } finally {
       jest.useRealTimers()
     }
@@ -146,6 +199,7 @@ describe('TestEffectRunner RB3 LED state', () => {
       ensureHandlers,
       dispatch: (cue, data) => void fanout.handleCue(cue, data),
       stopActiveCue: () => fanout.stopActiveCue(),
+      releaseLookHold: () => fanout.releaseLookHold(),
       songEvent,
     }
     const ctx: TestEffectRunnerContext = {
@@ -223,6 +277,167 @@ describe('TestEffectRunner RB3 LED state', () => {
       }
       expect(frame.ledBanks.red).toBe(0)
       await runner.stopTestEffect()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+})
+
+describe('TestEffectRunner star power', () => {
+  const lastFrame = (fanout: ChainFanout) =>
+    (fanout.handleCue as jest.Mock).mock.calls.at(-1)![1] as {
+      playerStarPower: Array<{ amount: number; isActive: boolean }>
+      starPowerActiveCount: number
+    }
+
+  it("carries the players' star power on every frame until a stop", async () => {
+    jest.useFakeTimers()
+    try {
+      const chains = [makeChainStub('a')]
+      const fanout = makeFanout(chains)
+      const ctx: TestEffectRunnerContext = {
+        getChainFanout: () => fanout,
+        ensureInitialized: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      }
+      const runner = new TestEffectRunner(ctx, makeDispatcher(fanout, jest.fn()))
+      runner.startTestEffect('StarPower')
+      await Promise.resolve()
+      await Promise.resolve()
+
+      runner.setStarPower({ player: 3, active: true })
+      jest.advanceTimersByTime(16 * 3)
+      expect(lastFrame(fanout).playerStarPower.map((player) => player.isActive)).toEqual([
+        false,
+        false,
+        true,
+        false,
+      ])
+      expect(lastFrame(fanout).starPowerActiveCount).toBe(1)
+
+      runner.setStarPower({ player: 1, active: true, players: 2 })
+      jest.advanceTimersByTime(16)
+      expect(lastFrame(fanout).playerStarPower.map((player) => player.isActive)).toEqual([
+        true,
+        false,
+      ])
+
+      await runner.stopTestEffect()
+      runner.startTestEffect('StarPower')
+      await Promise.resolve()
+      await Promise.resolve()
+      jest.advanceTimersByTime(16)
+      expect(lastFrame(fanout).starPowerActiveCount).toBe(0)
+      await runner.stopTestEffect()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+})
+
+describe('TestEffectRunner star power with no test cue', () => {
+  it("sends frames while a player's star power is on and one on the switch that ends it", () => {
+    jest.useFakeTimers()
+    try {
+      const fanout = makeFanout([makeChainStub('a')])
+      const ctx: TestEffectRunnerContext = {
+        getChainFanout: () => fanout,
+        ensureInitialized: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      }
+      const runner = new TestEffectRunner(ctx, makeDispatcher(fanout, jest.fn()))
+      const dispatched = (): unknown[] =>
+        (fanout.handleCue as jest.Mock).mock.calls.map(([cue]) => cue)
+
+      runner.setStarPower({ player: 1, active: true })
+      jest.advanceTimersByTime(16 * 3)
+      expect(dispatched()).toEqual(Array(4).fill('StarPower'))
+      ;(fanout.handleCue as jest.Mock).mockClear()
+      runner.setStarPower({ player: 1, active: false })
+      jest.advanceTimersByTime(16 * 3)
+      expect(dispatched()).toEqual(['StarPower'])
+      expect(jest.getTimerCount()).toBe(0)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('stops the overlay when the count of players changes, so its next run splits the rig anew', () => {
+    jest.useFakeTimers()
+    try {
+      const fanout = makeFanout([makeChainStub('a')])
+      const ctx: TestEffectRunnerContext = {
+        getChainFanout: () => fanout,
+        ensureInitialized: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      }
+      const stopStarPower = jest.fn()
+      const runner = new TestEffectRunner(ctx, {
+        ...makeDispatcher(fanout, jest.fn()),
+        stopStarPower,
+      })
+
+      runner.setStarPower({ player: 1, active: true, players: 4 })
+      runner.setStarPower({ player: 1, active: false, players: 4 })
+      expect(stopStarPower).not.toHaveBeenCalled()
+
+      runner.setStarPower({ player: 1, active: true, players: 1 })
+      expect(stopStarPower).toHaveBeenCalledTimes(1)
+      runner.setStarPower({ player: 1, active: false, players: 1 })
+      expect(stopStarPower).toHaveBeenCalledTimes(1)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+})
+
+describe('TestEffectRunner starts', () => {
+  function pendingInit(): { ctx: TestEffectRunnerContext; resolve: () => void } {
+    let resolve: () => void = () => {}
+    const ready = new Promise<void>((r) => {
+      resolve = r
+    })
+    return {
+      ctx: { getChainFanout: () => fanout, ensureInitialized: () => ready },
+      resolve: () => resolve(),
+    }
+  }
+  let fanout: ChainFanout
+
+  it('leaves nothing dispatching after stop when two starts wait on one init', async () => {
+    jest.useFakeTimers()
+    try {
+      fanout = makeFanout([makeChainStub('a')])
+      const { ctx, resolve } = pendingInit()
+      const runner = new TestEffectRunner(ctx, makeDispatcher(fanout, jest.fn()))
+
+      runner.startTestEffect('Chorus')
+      runner.startTestEffect('Chorus')
+      resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+      await runner.stopTestEffect()
+      ;(fanout.handleCue as jest.Mock).mockClear()
+
+      jest.advanceTimersByTime(1000)
+      expect(fanout.handleCue).not.toHaveBeenCalled()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('does not start ticking for an effect id that names no cue', async () => {
+    jest.useFakeTimers()
+    try {
+      fanout = makeFanout([makeChainStub('a')])
+      const { ctx, resolve } = pendingInit()
+      const runner = new TestEffectRunner(ctx, makeDispatcher(fanout, jest.fn()))
+
+      runner.startTestEffect('not-a-cue')
+      resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+
+      jest.advanceTimersByTime(1000)
+      expect(fanout.handleCue).not.toHaveBeenCalled()
+      expect(jest.getTimerCount()).toBe(0)
     } finally {
       jest.useRealTimers()
     }

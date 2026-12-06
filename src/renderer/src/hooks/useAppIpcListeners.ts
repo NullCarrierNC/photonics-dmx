@@ -3,11 +3,27 @@ import { addIpcListener, removeIpcListener } from '../utils/ipcHelpers'
 
 import type { LightingPreferences } from '../atoms'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
-import { getAppVersion, getCorruptRecoveryEvents, getPrefs, getValidationErrors } from '../ipcApi'
-import type { CueStateUpdatePayload, NodeCueRuntimeErrorPayload } from '../../../shared/ipcTypes'
+import {
+  getAppVersion,
+  getAudioConfig,
+  getAudioEnabled,
+  getCorruptRecoveryEvents,
+  getPrefs,
+  getValidationErrors,
+} from '../ipcApi'
+import type {
+  CueFileLoadReport,
+  CueStateUpdatePayload,
+  NodeCueRuntimeErrorPayload,
+} from '../../../shared/ipcTypes'
+import type { AudioErrorPayload, Rb3ErrorPayload } from '../../../shared/ipc/eventTypes'
 import type { AudioConfig } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
-import { OPEN_DMX_DEFAULT_REFRESH_RATE_HZ } from '../../../shared/dmxOutputRefresh'
+import {
+  ENTTEC_PRO_DEFAULT_REFRESH_RATE_HZ,
+  OPEN_DMX_DEFAULT_REFRESH_RATE_HZ,
+} from '../../../shared/dmxOutputRefresh'
 import { createLogger } from '../../../shared/logger'
+import type { ConfigRecoveryFile } from '../utils/configRecoveryMessages'
 const log = createLogger('useAppIpcListeners')
 
 export interface UseAppIpcListenersParams {
@@ -24,17 +40,14 @@ export interface UseAppIpcListenersParams {
     severity?: 'error' | 'warning'
     datagramVersion?: number
   }) => void
-  handleRb3Error: (payload: { type: string; message: string; autoDisabled?: boolean }) => void
+  handleRb3Error: (payload: Rb3ErrorPayload) => void
+  handleAudioError: (payload: AudioErrorPayload) => void
   handleNodeCueRuntimeError: (payload: NodeCueRuntimeErrorPayload) => void
   handleSenderNetworkError: (data: { sender: string; error: string; autoDisabled: boolean }) => void
   handleCueStateUpdate: (cueState: CueStateUpdatePayload) => void
   handleSenderStartFailure: (data: { sender: string; error: string }) => void
-  handleCueValidationErrors: (
-    errors: Array<{ source: 'node-cue' | 'effect'; errors: string[] }>,
-  ) => void
-  handleConfigCorruptRecovered: (payload: {
-    files: { fileName: string; message?: string }[]
-  }) => void
+  handleCueValidationErrors: (errors: CueFileLoadReport[]) => void
+  handleConfigCorruptRecovered: (payload: { files: ConfigRecoveryFile[] }) => void
   handleAudioEnable: (config: AudioConfig) => void | Promise<void>
   handleAudioDisable: (payload: undefined) => void
   handleAudioConfigUpdate: (config: AudioConfig | undefined) => void
@@ -77,7 +90,7 @@ async function loadAndApplyPrefs(
     updatedPrefs.dmxOutputConfig = { ...defaultDmxOutputConfig, ...prefs.dmxOutputConfig }
   }
 
-  const defaultEnttecProConfig = { port: '' }
+  const defaultEnttecProConfig = { port: '', dmxSpeed: ENTTEC_PRO_DEFAULT_REFRESH_RATE_HZ }
   if (!prefs.enttecProConfig) {
     log.info('No saved Enttec Pro config, using defaults:', defaultEnttecProConfig)
     updatedPrefs.enttecProConfig = defaultEnttecProConfig
@@ -123,10 +136,25 @@ async function loadAndApplyPrefs(
   }
 }
 
+/** Collects the settings file recoveries main has queued and hands them to the toast handler. */
+async function collectConfigRecoveries(
+  p: UseAppIpcListenersParams,
+  isCancelled: () => boolean,
+): Promise<void> {
+  try {
+    const { files } = await getCorruptRecoveryEvents()
+    if (!isCancelled() && files.length > 0) {
+      p.handleConfigCorruptRecovered({ files })
+    }
+  } catch (error) {
+    log.error('Failed to fetch config corrupt recovery events:', error)
+  }
+}
+
 /**
  * Sets up IPC listeners for the main app window. Subscriptions register once; handlers always see
  * the latest props via a ref. Initial fetches (version, prefs, validation, corrupt recovery) run
- * on mount only — not on unrelated state changes (e.g. layout config edits).
+ * on mount only, not on unrelated state changes (e.g. layout config edits).
  */
 export function useAppIpcListeners(params: UseAppIpcListenersParams): void {
   const latest = useLatestRef(params)
@@ -167,14 +195,20 @@ export function useAppIpcListeners(params: UseAppIpcListenersParams): void {
 
     void (async () => {
       try {
-        const { files } = await getCorruptRecoveryEvents()
-        if (!isCancelled() && files.length > 0) {
-          latest.current.handleConfigCorruptRecovered({ files })
+        // Main announces a start once, so a window opened while audio runs starts capture here.
+        if (!(await getAudioEnabled()) || isCancelled()) {
+          return
+        }
+        const config = await getAudioConfig()
+        if (config && !isCancelled()) {
+          await latest.current.handleAudioEnable(config)
         }
       } catch (error) {
-        log.error('Failed to fetch config corrupt recovery events:', error)
+        log.error('Failed to pick up running audio:', error)
       }
     })()
+
+    void collectConfigRecoveries(latest.current, isCancelled)
 
     return () => {
       cancelled = true
@@ -186,8 +220,8 @@ export function useAppIpcListeners(params: UseAppIpcListenersParams): void {
     const onSenderError = (msg: string) => p().handleSenderError(msg)
     const onYargError = (payload: { type: string; message: string; autoDisabled?: boolean }) =>
       p().handleYargError(payload)
-    const onRb3Error = (payload: { type: string; message: string; autoDisabled?: boolean }) =>
-      p().handleRb3Error(payload)
+    const onRb3Error = (payload: Rb3ErrorPayload) => p().handleRb3Error(payload)
+    const onAudioError = (payload: AudioErrorPayload) => p().handleAudioError(payload)
     const onNodeCueRuntimeError = (payload: NodeCueRuntimeErrorPayload) =>
       p().handleNodeCueRuntimeError(payload)
     const onSenderNetworkError = (data: { sender: string; error: string; autoDisabled: boolean }) =>
@@ -195,15 +229,18 @@ export function useAppIpcListeners(params: UseAppIpcListenersParams): void {
     const onCueStateUpdate = (state: CueStateUpdatePayload) => p().handleCueStateUpdate(state)
     const onSenderStartFailed = (data: { sender: string; error: string }) =>
       p().handleSenderStartFailure(data)
-    const onAudioEnable = (config: AudioConfig) => p().handleAudioEnable(config)
+    const onAudioEnable = (config: AudioConfig): void => {
+      void p().handleAudioEnable(config)
+    }
     const onAudioDisable = () => p().handleAudioDisable(undefined)
     const onAudioConfigUpdate = (c: AudioConfig | undefined) => p().handleAudioConfigUpdate(c)
-    const onConfigCorrupt = (ev: { files: { fileName: string; message?: string }[] }) =>
-      p().handleConfigCorruptRecovered(ev)
-
+    const onConfigRecoveryQueued = (): void => {
+      void collectConfigRecoveries(p(), () => false)
+    }
     addIpcListener(RENDERER_RECEIVE.SENDER_ERROR, onSenderError)
     addIpcListener(RENDERER_RECEIVE.YARG_ERROR, onYargError)
     addIpcListener(RENDERER_RECEIVE.RB3_ERROR, onRb3Error)
+    addIpcListener(RENDERER_RECEIVE.AUDIO_ERROR, onAudioError)
     addIpcListener(RENDERER_RECEIVE.NODE_CUE_RUNTIME_ERROR, onNodeCueRuntimeError)
     addIpcListener(RENDERER_RECEIVE.SENDER_NETWORK_ERROR, onSenderNetworkError)
     addIpcListener(RENDERER_RECEIVE.CUE_STATE_UPDATE, onCueStateUpdate)
@@ -211,12 +248,13 @@ export function useAppIpcListeners(params: UseAppIpcListenersParams): void {
     addIpcListener(RENDERER_RECEIVE.AUDIO_ENABLE, onAudioEnable)
     addIpcListener(RENDERER_RECEIVE.AUDIO_DISABLE, onAudioDisable)
     addIpcListener(RENDERER_RECEIVE.AUDIO_CONFIG_UPDATE, onAudioConfigUpdate)
-    addIpcListener(RENDERER_RECEIVE.CONFIG_CORRUPT_RECOVERED, onConfigCorrupt)
+    addIpcListener(RENDERER_RECEIVE.CONFIG_RECOVERY_QUEUED, onConfigRecoveryQueued)
 
     return () => {
       removeIpcListener(RENDERER_RECEIVE.SENDER_ERROR, onSenderError)
       removeIpcListener(RENDERER_RECEIVE.YARG_ERROR, onYargError)
       removeIpcListener(RENDERER_RECEIVE.RB3_ERROR, onRb3Error)
+      removeIpcListener(RENDERER_RECEIVE.AUDIO_ERROR, onAudioError)
       removeIpcListener(RENDERER_RECEIVE.NODE_CUE_RUNTIME_ERROR, onNodeCueRuntimeError)
       removeIpcListener(RENDERER_RECEIVE.SENDER_NETWORK_ERROR, onSenderNetworkError)
       removeIpcListener(RENDERER_RECEIVE.CUE_STATE_UPDATE, onCueStateUpdate)
@@ -224,7 +262,7 @@ export function useAppIpcListeners(params: UseAppIpcListenersParams): void {
       removeIpcListener(RENDERER_RECEIVE.AUDIO_ENABLE, onAudioEnable)
       removeIpcListener(RENDERER_RECEIVE.AUDIO_DISABLE, onAudioDisable)
       removeIpcListener(RENDERER_RECEIVE.AUDIO_CONFIG_UPDATE, onAudioConfigUpdate)
-      removeIpcListener(RENDERER_RECEIVE.CONFIG_CORRUPT_RECOVERED, onConfigCorrupt)
+      removeIpcListener(RENDERER_RECEIVE.CONFIG_RECOVERY_QUEUED, onConfigRecoveryQueued)
     }
   }, [latest])
 }

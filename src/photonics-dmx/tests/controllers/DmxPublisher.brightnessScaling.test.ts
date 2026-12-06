@@ -3,9 +3,10 @@
  * and only the wire, since the preview re-applies it from the IPC buffer and would otherwise double
  * it. Also which channels scale, the mixer path, rounding, and the unscaled case.
  */
-import { describe, expect, it, jest } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
-import { SenderManager } from '../../controllers/SenderManager'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
+import { fakeSenderManager, type FakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import type { DmxValuesPayload } from '../../../shared/ipcTypes'
@@ -13,60 +14,49 @@ import {
   ConfigStrobeType,
   FixtureTypes,
   type BrightnessScaling,
+  type DmxLight,
   type DmxRig,
   type ExtraChannel,
   type RGBIO,
+  type RgbDmxChannels,
+  type RgbMovingHeadDmxChannels,
 } from '../../types'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 function rgbio(overrides: Partial<RGBIO> = {}): RGBIO {
   return { red: 0, green: 0, blue: 0, intensity: 0, opacity: 1, blendMode: 'replace', ...overrides }
 }
 
-interface MockSender {
-  send: jest.Mock<(slotId: string, buffer: Record<number, number>) => Promise<void>>
-  sendIpc: jest.Mock<(payload: DmxValuesPayload) => void>
-  getEnabledWireSenders: () => string[]
-  isIpcEnabled: () => boolean
+function makeMockSender(ipc = true): FakeSenderManager {
+  return fakeSenderManager({ isIpcEnabled: () => ipc })
 }
 
-function makeMockSender(ipc = true): MockSender {
-  return {
-    send: jest.fn<(slotId: string, buffer: Record<number, number>) => Promise<void>>(() =>
-      Promise.resolve(),
-    ),
-    sendIpc: jest.fn<(payload: DmxValuesPayload) => void>(),
-    getEnabledWireSenders: () => ['sacn'],
-    isIpcEnabled: () => ipc,
-  }
-}
-
-interface LightSpec {
+type LightSpec = {
   id: string
-  fixture?: FixtureTypes
-  channels: Record<string, number>
   extraChannels?: ExtraChannel[]
   brightnessScaling?: BrightnessScaling
   strobeValues?: { slow: number; medium: number; fast: number; fastest: number }
   isStrobeEnabled?: boolean
-}
+} & (
+  | { fixture?: FixtureTypes.RGB; channels: RgbDmxChannels }
+  | { fixture: FixtureTypes.RGBMH; channels: RgbMovingHeadDmxChannels }
+)
 
 function makeRig(lights: LightSpec[]): DmxRig {
-  const front = lights.map((l) => ({
-    id: l.id,
-    fixtureId: `tpl-${l.id}`,
-    position: 1,
-    name: l.id,
-    label: l.id,
-    fixture: l.fixture ?? FixtureTypes.RGB,
-    isStrobeEnabled: l.isStrobeEnabled ?? false,
-    group: 'front',
-    universe: 1,
-    mount: 'floor' as const,
-    channels: l.channels as unknown as DmxRig['config']['frontLights'][number]['channels'],
-    ...(l.extraChannels ? { extraChannels: l.extraChannels } : {}),
-    ...(l.brightnessScaling ? { brightnessScaling: l.brightnessScaling } : {}),
-    ...(l.strobeValues ? { strobeValues: l.strobeValues } : {}),
-  }))
+  const front = lights.map(
+    (l): DmxLight => ({
+      fixture: FixtureTypes.RGB,
+      fixtureId: `tpl-${l.id}`,
+      position: 1,
+      name: l.id,
+      label: l.id,
+      isStrobeEnabled: false,
+      group: 'front',
+      universe: 1,
+      mount: 'floor',
+      ...l,
+    }),
+  )
   return {
     id: 'rig-1',
     name: 'Rig',
@@ -75,7 +65,7 @@ function makeRig(lights: LightSpec[]): DmxRig {
       numLights: front.length,
       lightLayout: { id: 'two-rows', label: 'Two Rows (one in front of the other)' },
       strobeType: ConfigStrobeType.AllCapable,
-      frontLights: front as unknown as DmxRig['config']['frontLights'],
+      frontLights: front,
       backLights: [],
       strobeLights: [],
     },
@@ -87,15 +77,16 @@ function setup(
   strobeManager?: StrobeStateManager,
 ): {
   publisher: DmxPublisher
-  sender: MockSender
+  sender: FakeSenderManager
   wire(): Record<number, number>
   ipc(): Record<number, number>
 } {
   const sender = makeMockSender()
   const publisher = new DmxPublisher(
-    sender as unknown as SenderManager,
+    sender,
     new LightStateManager(),
     strobeManager ?? new StrobeStateManager(),
+    { outputPacing: new OutputPacing(), faultHold: new OutputFaultHold() },
   )
   publisher.updateActiveRigs([makeRig(lights)])
   return {
@@ -172,7 +163,7 @@ describe('DmxPublisher brightness scaling', () => {
 
   it('leaves the hardware strobe-speed channel unscaled', () => {
     const strobeManager = new StrobeStateManager()
-    strobeManager.setActive('fast')
+    strobeManager.setActive('fast', 'net')
     const { publisher, wire } = setup(
       [
         {
@@ -283,7 +274,7 @@ describe('DmxPublisher brightness scaling', () => {
       { id: 'l1', channels: RGB_CHANNELS, brightnessScaling: { red: 50, green: 50, blue: 50 } },
     ])
 
-    publisher.setManualBuffer({ 1: 255, 2: 255, 3: 255, 4: 255 })
+    publisher.setManualBuffer({ 1: 255, 2: 255, 3: 255, 4: 255 }, { outputs: undefined })
 
     const buffer = sender.send.mock.calls[sender.send.mock.calls.length - 1]![1]
     expect(buffer).toEqual({ 1: 255, 2: 255, 3: 255, 4: 255 })

@@ -30,26 +30,32 @@ export interface ProcessorManagerConfig {
   stageKitConfig?: Partial<StageKitConfig>
   debug?: boolean
   /** Cue-mode dispatch surface. Defaults to an RB3 chain runtime over the fanout so cue mode
-   *  drives the RB3 handler slot; the coordinator passes its own runtime and the laser branch
-   *  wraps it with its tee. */
+   *  drives the RB3 handler slot. The coordinator passes its own runtime. */
   cueRuntime?: CueRuntime
-  /** RB3 primary-cue dwell range (seconds) from the rb3Motion prefs; passed through to the cue
-   *  processor so it can drive the LED-1-gated primary-cue switch (which also re-rolls motion). */
+  /** RB3 lighting switch timer range (seconds) from the rb3 lighting prefs; passed through to the
+   *  cue processor so it can drive the LED-1-gated primary-group rotation. */
+  getRb3LightingSwitchRangeSec?: () => { min: number; max: number }
+  /** RB3 motion switch timer range (seconds) from the rb3Motion prefs; passed through to the cue
+   *  processor so it can drive the LED-1-gated motion re-roll. */
   getRb3MotionCueDurationRangeSec?: () => { min: number; max: number }
   /** Enabled RB3 primary-cue groups to rotate among (game mode). */
   getRb3PrimaryGroupPool?: () => string[]
+  /** Picks the RB3 primary group from the pool by the RB3 lighting group weights. */
+  pickRb3PrimaryGroup?: (pool: string[]) => string | undefined
   getRb3RotationEnabled?: () => boolean
   /** Renderer push: the active RB3 primary-cue group changed. */
   onRb3PrimaryCueChange?: (groupId: string | null) => void
   /** Renderer push: the RB3 primary-cue countdown schedule changed. */
   onRb3GameModeScheduleChange?: (info: Rb3GameModeSchedulePayload) => void
+  /** RB3E has sent nothing for the strobe watchdog's window. */
+  onQuiet?: () => void
 }
 
 /**
  * Default configuration
  */
 export const DEFAULT_PROCESSOR_CONFIG: ProcessorManagerConfig = {
-  mode: 'direct',
+  mode: 'cue',
   stageKitConfig: {},
   debug: false,
 }
@@ -111,20 +117,6 @@ export class ProcessorManager extends EventEmitter {
   }
 
   /**
-   * Update StageKit configuration
-   */
-  public updateStageKitConfig(stageKitConfig: Partial<StageKitConfig>): void {
-    this.config.stageKitConfig = { ...this.config.stageKitConfig, ...stageKitConfig }
-
-    // Update StageKit processor if it exists
-    if (this.stageKitDirectProcessor) {
-      this.stageKitDirectProcessor.updateConfig(stageKitConfig)
-    }
-
-    log.info('ProcessorManager: StageKit config updated:', this.config.stageKitConfig)
-  }
-
-  /**
    * Get current configuration
    */
   public getConfig(): ProcessorManagerConfig {
@@ -139,9 +131,6 @@ export class ProcessorManager extends EventEmitter {
       log.warn('ProcessorManager: No network listener set, cannot start processors')
       return
     }
-
-    // Set up event listeners for processors
-    this.setupProcessorEventListeners()
 
     if (this.config.mode === 'cue') {
       this.startCueMode()
@@ -158,11 +147,15 @@ export class ProcessorManager extends EventEmitter {
 
     if (!this.stageKitDirectProcessor) {
       log.info('ProcessorManager: Creating new StageKitDirectProcessor...')
-      this.stageKitDirectProcessor = new Rb3StageKitDirectProcessor(
-        this.chainFanout,
-        this.config.stageKitConfig,
-        this.cueHandler, // Pass cue handler for menu state handling
-      )
+      this.stageKitDirectProcessor = new Rb3StageKitDirectProcessor(this.chainFanout, {
+        stageKitConfig: this.config.stageKitConfig,
+        cueHandler: this.cueHandler,
+        onQuiet: this.config.onQuiet,
+      })
+      // One subscription for the processor's life, however often a listener is attached.
+      this.stageKitDirectProcessor.on('cueHandled', (cueData: CueData) => {
+        this.emitCueData(cueData)
+      })
       log.info('ProcessorManager: StageKitDirectProcessor created successfully')
     } else {
       log.info('ProcessorManager: Using existing StageKitDirectProcessor')
@@ -171,11 +164,6 @@ export class ProcessorManager extends EventEmitter {
         this.stageKitDirectProcessor.setCueHandler(this.cueHandler)
       }
     }
-
-    // Listen for cue data events from the processor
-    this.stageKitDirectProcessor.on('cueHandled', (cueData: CueData) => {
-      this.emitCueData(cueData)
-    })
 
     log.info('ProcessorManager: Starting StageKitDirectProcessor listening...')
     this.stageKitDirectProcessor.startListening(this.networkListener!)
@@ -195,11 +183,14 @@ export class ProcessorManager extends EventEmitter {
         this.config.cueRuntime ?? new ChainCueRuntime(this.chainFanout, 'rb3'),
         {
           menuDispatch: this.chainFanout,
+          getLightingSwitchDurationRangeSec: this.config.getRb3LightingSwitchRangeSec,
           getMotionSwitchDurationRangeSec: this.config.getRb3MotionCueDurationRangeSec,
           getPrimaryGroupPool: this.config.getRb3PrimaryGroupPool,
           getRotationEnabled: this.config.getRb3RotationEnabled,
+          pickPrimaryGroup: this.config.pickRb3PrimaryGroup,
           onPrimaryCueChange: this.config.onRb3PrimaryCueChange,
           onGameModeScheduleChange: this.config.onRb3GameModeScheduleChange,
+          onQuiet: this.config.onQuiet,
         },
       )
     }
@@ -256,18 +247,6 @@ export class ProcessorManager extends EventEmitter {
       stageKitProcessorActive:
         this.config.mode === 'cue' ? !!this.stageKitCueProcessor : !!this.stageKitDirectProcessor,
       networkListenerActive: !!this.networkListener,
-    }
-  }
-
-  /**
-   * Set up event listeners for processors
-   */
-  private setupProcessorEventListeners(): void {
-    // Set up event listeners for StageKit direct processor
-    if (this.stageKitDirectProcessor) {
-      this.stageKitDirectProcessor.on('cueHandled', (cueData: CueData) => {
-        this.emitCueData(cueData)
-      })
     }
   }
 

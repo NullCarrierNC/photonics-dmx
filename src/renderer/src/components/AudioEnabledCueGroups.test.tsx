@@ -1,21 +1,26 @@
 /** @jest-environment jsdom */
 import { describe, expect, it, jest, beforeEach } from '@jest/globals'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
+import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
 import AudioEnabledCueGroups from './AudioEnabledCueGroups'
 
-jest.mock('../ipcApi', () => {
-  const actual = jest.requireActual<typeof import('../ipcApi')>('../ipcApi')
-  return {
-    ...actual,
-    getAudioCueGroups: jest.fn(),
-    getEnabledAudioCueGroups: jest.fn(),
-    getDisabledAudioCues: jest.fn(),
-    setEnabledAudioCueGroups: jest.fn(),
-    setDisabledAudioCues: jest.fn(),
-    getAvailableAudioCues: jest.fn(),
-  }
-})
+jest.mock(
+  '../utils/ipcHelpers',
+  () =>
+    jest.requireActual<typeof import('@renderer/tests/helpers/ipcListenerStub')>(
+      '@renderer/tests/helpers/ipcListenerStub',
+    ).ipcListenerStub,
+)
+
+jest.mock(
+  '../ipcApi',
+  () =>
+    jest.requireActual<typeof import('@renderer/tests/helpers/ipcApiMock')>(
+      '@renderer/tests/helpers/ipcApiMock',
+    ).ipcApiMock,
+)
 
 const getAudioCueGroups = jest.mocked(ipcApi.getAudioCueGroups)
 const getEnabledAudioCueGroups = jest.mocked(ipcApi.getEnabledAudioCueGroups)
@@ -26,8 +31,8 @@ const getAvailableAudioCues = jest.mocked(ipcApi.getAvailableAudioCues)
 
 function seedHappyPath(): void {
   getAudioCueGroups.mockResolvedValue([
-    { id: 'g1', name: 'Group 1', description: 'desc1' },
-    { id: 'g2', name: 'Group 2', description: 'desc2' },
+    { id: 'g1', name: 'Group 1', description: 'desc1', hasGameModeCue: true },
+    { id: 'g2', name: 'Group 2', description: 'desc2', hasGameModeCue: true },
   ])
   getEnabledAudioCueGroups.mockResolvedValue(['g1'])
   getDisabledAudioCues.mockResolvedValue({})
@@ -38,7 +43,7 @@ function seedHappyPath(): void {
 
 describe('AudioEnabledCueGroups', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    resetIpcApiMock()
   })
 
   it('surfaces a per-row error when lazy-loading cues fails, and Retry re-runs the fetch', async () => {
@@ -47,8 +52,8 @@ describe('AudioEnabledCueGroups', () => {
       .mockRejectedValueOnce(new Error('boom'))
       .mockResolvedValueOnce([{ id: 'c1', description: 'cue 1' }])
 
-    render(<AudioEnabledCueGroups />)
-    expect(screen.getByRole('heading', { name: /Audio Lighting Cue Groups/i })).toBeTruthy()
+    renderWithProviders(<AudioEnabledCueGroups />)
+    expect(screen.getByRole('heading', { name: /Audio Lighting Cue Groups/i })).toBeInTheDocument()
     await screen.findByRole('button', { name: /Group 1/ })
 
     fireEvent.click(screen.getByRole('button', { name: /Group 1/ }))
@@ -59,15 +64,15 @@ describe('AudioEnabledCueGroups', () => {
     fireEvent.click(screen.getByRole('button', { name: /retry/i }))
 
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
-    expect(screen.getByText(/cue 1/)).toBeTruthy()
+    expect(screen.getByText(/cue 1/)).toBeInTheDocument()
   })
 
   it('surfaces an inline persistence error when the enabled-cue-group save fails', async () => {
     seedHappyPath()
     setEnabledAudioCueGroups.mockResolvedValueOnce({ success: false, error: 'save failed' })
 
-    render(<AudioEnabledCueGroups />)
-    expect(screen.getByRole('heading', { name: /Audio Lighting Cue Groups/i })).toBeTruthy()
+    renderWithProviders(<AudioEnabledCueGroups />)
+    expect(screen.getByRole('heading', { name: /Audio Lighting Cue Groups/i })).toBeInTheDocument()
     await screen.findByRole('button', { name: /Group 1/ })
 
     const enableCheckboxes = screen.getAllByRole('checkbox', { name: /Enable Group/ })
@@ -77,7 +82,7 @@ describe('AudioEnabledCueGroups', () => {
     expect(alert.textContent).toContain('save failed')
   })
 
-  it('does not let a stale persistence success overwrite a newer error from a fast follow-up toggle', async () => {
+  it('saves a fast follow-up toggle after the one before it and shows its failure', async () => {
     seedHappyPath()
     // First toggle: setEnabled hangs until we resolve it.
     let firstResolve!: (v: { success: true }) => void
@@ -89,8 +94,8 @@ describe('AudioEnabledCueGroups', () => {
       // Second toggle: setEnabled resolves immediately with failure.
       .mockResolvedValueOnce({ success: false, error: 'fast failure' })
 
-    render(<AudioEnabledCueGroups />)
-    expect(screen.getByRole('heading', { name: /Audio Lighting Cue Groups/i })).toBeTruthy()
+    renderWithProviders(<AudioEnabledCueGroups />)
+    expect(screen.getByRole('heading', { name: /Audio Lighting Cue Groups/i })).toBeInTheDocument()
     await screen.findByRole('button', { name: /Group 1/ })
 
     const enableCheckboxes = screen.getAllByRole('checkbox', { name: /Enable Group/ })
@@ -99,15 +104,29 @@ describe('AudioEnabledCueGroups', () => {
     fireEvent.click(group2Checkbox)
     fireEvent.click(group2Checkbox)
 
-    await waitFor(() => expect(setEnabledAudioCueGroups).toHaveBeenCalledTimes(2))
-
-    const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain('fast failure')
+    await waitFor(() => expect(setEnabledAudioCueGroups).toHaveBeenCalledTimes(1))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(setEnabledAudioCueGroups).toHaveBeenCalledTimes(1)
 
     firstResolve({ success: true })
 
-    // Stale success must not clear the newer error banner.
-    await new Promise((r) => setTimeout(r, 0))
-    expect(screen.getByRole('alert').textContent).toContain('fast failure')
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('fast failure')
+    expect(setEnabledAudioCueGroups).toHaveBeenCalledTimes(2)
+  })
+
+  it('gives a group with only strobes no share of the Game Mode picks', async () => {
+    seedHappyPath()
+    getAudioCueGroups.mockResolvedValue([
+      { id: 'g1', name: 'Group 1', description: '', hasGameModeCue: true },
+      { id: 'g2', name: 'Group 2', description: '', hasGameModeCue: true },
+      { id: 'g3', name: 'Strobes', description: '', hasGameModeCue: false },
+    ])
+    getEnabledAudioCueGroups.mockResolvedValue(['g1', 'g2', 'g3'])
+
+    renderWithProviders(<AudioEnabledCueGroups />)
+
+    expect(await screen.findByText('never picked')).toBeInTheDocument()
+    expect(screen.getAllByText('about 50% of picks')).toHaveLength(2)
   })
 })

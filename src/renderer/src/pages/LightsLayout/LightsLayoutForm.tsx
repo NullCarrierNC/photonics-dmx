@@ -56,7 +56,7 @@ const LightsLayoutForm: React.FC<LightsLayoutFormProps> = ({
               setAssignedToBack('None')
             }
           }}
-          className="p-2 border border-gray-300 dark:border-gray-700 rounded w-full text-black dark:text-white dark:bg-gray-700">
+          className="p-2 border border-gray-300 dark:border-gray-700 rounded-sm w-full text-black dark:text-white dark:bg-gray-700">
           {!selectedCount && <option value="">Select</option>}
           {LIGHT_COUNT_OPTIONS.map((cnt) => (
             <option key={cnt} value={cnt}>
@@ -79,7 +79,7 @@ const LightsLayoutForm: React.FC<LightsLayoutFormProps> = ({
               setAssignedToBack(allPrimaryLightsCountBack || 'None')
             }
           }}
-          className="p-2 border border-gray-300 dark:border-gray-700 rounded w-full text-black dark:text-white dark:bg-gray-700">
+          className="p-2 border border-gray-300 dark:border-gray-700 rounded-sm w-full text-black dark:text-white dark:bg-gray-700">
           {availableLayouts.map((layout) => (
             <option key={layout.id} value={layout.id}>
               {layout.label}
@@ -101,7 +101,7 @@ const LightsLayoutForm: React.FC<LightsLayoutFormProps> = ({
               const val = e.target.value
               setAssignedToBack(val === 'None' ? 'None' : Number(val))
             }}
-            className="p-2 border border-gray-300 dark:border-gray-700 rounded w-full text-black dark:text-white dark:bg-gray-700">
+            className="p-2 border border-gray-300 dark:border-gray-700 rounded-sm w-full text-black dark:text-white dark:bg-gray-700">
             {assignedToBackOptions.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
@@ -124,7 +124,7 @@ const LightsLayoutForm: React.FC<LightsLayoutFormProps> = ({
               setDedicatedStrobeCount(0)
             }
           }}
-          className="p-2 border border-gray-300 dark:border-gray-700 rounded w-full text-black dark:text-white dark:bg-gray-700">
+          className="p-2 border border-gray-300 dark:border-gray-700 rounded-sm w-full text-black dark:text-white dark:bg-gray-700">
           <option value={ConfigStrobeType.None}>None</option>
           <option value={ConfigStrobeType.Dedicated}>Dedicated Strobe Lights</option>
           <option value={ConfigStrobeType.AllCapable}>Strobe Enabled Lights</option>
@@ -137,7 +137,7 @@ const LightsLayoutForm: React.FC<LightsLayoutFormProps> = ({
           <select
             value={dedicatedStrobeCount}
             onChange={(e) => setDedicatedStrobeCount(Number(e.target.value))}
-            className="p-2 border border-gray-300 dark:border-gray-700 rounded w-full text-black dark:text-white dark:bg-gray-700">
+            className="p-2 border border-gray-300 dark:border-gray-700 rounded-sm w-full text-black dark:text-white dark:bg-gray-700">
             {[1, 2, 3, 4].map((num) => (
               <option key={num} value={num}>
                 {num}

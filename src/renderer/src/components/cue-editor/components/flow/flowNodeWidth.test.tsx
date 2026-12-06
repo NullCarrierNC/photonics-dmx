@@ -48,13 +48,13 @@ describe('flow node width', () => {
     )
     expect(node).toBeDefined()
     // Wrapping, not clipping: the whole formula stays readable.
-    expect(node!.className).toContain('break-words')
+    expect(node!.className).toContain('wrap-break-word')
     expect(node!.className).not.toContain('truncate')
     expect(node!.textContent).toContain(LONG_EXPRESSION)
   })
 
   it('exports the cap as one shared constant so every node type stays consistent', () => {
     expect(NODE_WIDTH_STYLES).toContain('max-w-[')
-    expect(NODE_WIDTH_STYLES).toContain('break-words')
+    expect(NODE_WIDTH_STYLES).toContain('wrap-break-word')
   })
 })

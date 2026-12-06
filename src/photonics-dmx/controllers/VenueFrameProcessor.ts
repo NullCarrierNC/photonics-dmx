@@ -1,6 +1,7 @@
 import type { PostProcessing } from '../cues/types/cueTypes'
-import type { RGBIO, LightingConfiguration } from '../types'
+import type { DmxLight, RGBIO, LightingConfiguration } from '../types'
 import { DmxLightManager } from './DmxLightManager'
+import { foldsIntensityIntoColour, intensityChannels } from './masterOutputChannels'
 import { VenuePostProcessor, type VenueColor } from '../helpers/venuePostProcessing'
 import {
   applyVenueBleed,
@@ -40,8 +41,9 @@ interface VenueBleedRig {
  * Groups a rig's rows into neighbour runs. The front and back lists are already ordered by
  * `position`, which is what puts fixtures next to the ones they physically sit beside.
  *
- * The strobe group is left out. Its published colour is a peak held by the strobe latch, so
- * bleeding it would wash the rig with a steady colour rather than a flash.
+ * A light in the strobe row alone is left out. A hardware strobe there publishes a peak held by
+ * the strobe latch, so bleeding it would wash the rig with a steady colour rather than a flash. A
+ * strobe light that is also a front or back light is in its row's run like any other.
  */
 function buildVenueBleedRig(manager: DmxLightManager): VenueBleedRig {
   const lightIds: string[] = []
@@ -96,6 +98,8 @@ export class VenueFrameProcessor implements PublisherFrameProcessor {
   private _scratch: VenueColor = { r: 0, g: 0, b: 0, intensity: 0 }
   /** Per-rig neighbour runs, keyed on config object identity like mix plans in DmxPublisher. */
   private _bleedRigs = new WeakMap<LightingConfiguration, VenueBleedRig>()
+  /** Whether each fixture's lift scales with its intensity, keyed on fixture object identity. */
+  private _liftsWithIntensityCache = new WeakMap<DmxLight, boolean>()
 
   constructor(options: VenueFrameProcessorOptions = {}) {
     this._enabled = options.enabled ?? true
@@ -145,7 +149,7 @@ export class VenueFrameProcessor implements PublisherFrameProcessor {
     return {
       isActive: () => true,
       colorFor: (lightId, input, out, strobeFlash) =>
-        this._colorFor(lightId, input, bleedRig, ctx.nowMs, out, strobeFlash),
+        this._colorFor(lightId, input, bleedRig, ctx.nowMs, out, strobeFlash, manager),
     }
   }
 
@@ -155,7 +159,8 @@ export class VenueFrameProcessor implements PublisherFrameProcessor {
     bleedRig: VenueBleedRig | null,
     nowMs: number,
     out: ProcessedLightColor,
-    strobeFlash = false,
+    strobeFlash: boolean | undefined,
+    manager: DmxLightManager,
   ): void {
     // Bloom is the one spec carrying a bleed. It declares no trail, choppy or grain and it leaves a
     // flash at full, so the bled colour needs neither exemption.
@@ -179,11 +184,28 @@ export class VenueFrameProcessor implements PublisherFrameProcessor {
       nowMs,
       this._scratch,
       strobeFlash,
+      this._liftsWithIntensity(manager.getDmxLight(lightId)),
     )
     out.r = this._scratch.r
     out.g = this._scratch.g
     out.b = this._scratch.b
     out.intensity = this._scratch.intensity
+  }
+
+  /**
+   * A fixture with no address carrying its intensity (no valid master address, or its strobe
+   * channel there, and no added dimmer channel) shows its colour channels with no dimmer behind
+   * them, so its lift scales with its intensity. The channel writer scales the whole colour of
+   * one whose master address is shared, and a dimmer scales the light of the rest.
+   */
+  private _liftsWithIntensity(fixture: DmxLight | undefined): boolean {
+    if (!fixture) return false
+    let lifts = this._liftsWithIntensityCache.get(fixture)
+    if (lifts === undefined) {
+      lifts = !foldsIntensityIntoColour(fixture) && intensityChannels(fixture).length === 0
+      this._liftsWithIntensityCache.set(fixture, lifts)
+    }
+    return lifts
   }
 
   private _getBleedRig(config: LightingConfiguration, manager: DmxLightManager): VenueBleedRig {

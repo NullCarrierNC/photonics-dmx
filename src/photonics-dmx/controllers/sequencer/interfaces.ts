@@ -1,6 +1,6 @@
 import type { ResolvedMotionPatternSetting } from '../../cues/node/compiler/ActionEffectFactory'
 import { Effect, EffectTransition, RGBIO, TrackedLight } from '../../types'
-import { InstrumentNoteType, DrumNoteType } from '../../cues/types/cueTypes'
+import { InstrumentNoteType, DrumNoteType, type StarPowerEvent } from '../../cues/types/cueTypes'
 import { LightTransitionController } from './LightTransitionController'
 
 export interface FrameContext {
@@ -34,7 +34,36 @@ export interface LightEffectState {
   state: 'idle' | 'waitingFor' | 'transitioning' | 'waitingUntil'
   transitionStartTime: number
   waitEndTime: number
+  /**
+   * The light transition controller's published frame count when the current transition began
+   * holding until a beat or measure. Unset for any other hold.
+   */
+  holdSinceFrame?: number
+  /**
+   * The light transition controller's published frame count when the current transition started.
+   * Once a frame has published since, the transition's colour has been shown.
+   */
+  startFrame?: number
+  /**
+   * How many more events the current wait needs, once it has counted one. Unset before that, when
+   * the transition's own count applies.
+   */
+  eventsLeft?: number
+  /**
+   * The colour the effect's next step fades on from. Unset while a first step waits to start, as
+   * that step reads its layer when it starts.
+   */
   lastEndState?: RGBIO
+  /**
+   * The effect this one evicted while its first step waits, whose last colour the layer holds
+   * until that step starts. Removing that effect by name takes the colour off.
+   */
+  heldFrom?: string
+  /**
+   * When the effect's last step ended, as scheduled, once a timed step has finished it. What runs
+   * next on its completion starts from here.
+   */
+  endedAt?: number
   isPersistent?: boolean
   /**
    * Identifier for grouping lights that belong to the same effect-level
@@ -71,7 +100,6 @@ export interface ILayerManager {
 
   /**
    * Adds an active effect for a specific light on a layer
-   * Populates the effect's lastEndState with appropriate state information
    *
    * @param layer The layer number
    * @param lightId The light ID
@@ -95,11 +123,6 @@ export interface ILayerManager {
   resetLayerTracking(layer: number): void
 
   // State management methods
-  captureInitialStates(layer: number, lights: TrackedLight[]): Map<string, RGBIO>
-  captureFinalStates(layer: number, lights: TrackedLight[]): void
-  getLightState(layer: number, lightId: string): RGBIO | undefined
-  clearLayerStates(layer: number): void
-  clearLightLayerState(layer: number, lightId: string): void
   getLightTransitionController(): LightTransitionController
 
   // Per-light effect management
@@ -110,7 +133,6 @@ export interface ILayerManager {
   // Clear methods for immediate state reset
   clearAllActiveEffects(): void
   clearAllQueuedEffects(): void
-  clearAllLayerStates(): void
   clearAllLayerTracking(): void
 }
 
@@ -153,8 +175,6 @@ export interface ITransitionEngine {
     transition: EffectTransition,
     currentTime: number,
   ): void
-  getFinalState(lightId: string, layer: number): RGBIO | undefined
-  clearFinalStates(layer: number): void
   getLightTransitionController(): LightTransitionController
 }
 
@@ -174,8 +194,10 @@ export interface IEffectManager {
    * Used for state-target effects (e.g. non-blocking `set-position`) where the
    * latest submission must take effect now and an in-flight stale transition
    * would otherwise produce desynchronised motion.
+   *
+   * @returns True when the effect was applied, false when a gate refused it.
    */
-  replaceEffect(name: string, effect: Effect, isPersistent?: boolean): void
+  replaceEffect(name: string, effect: Effect, isPersistent?: boolean): boolean
   /**
    * `replaceEffect` for a caller that parks on a completion callback. The callback held for the
    * displaced run is fired with `cancelled = true`, so a blocking node waiting on it is released.
@@ -188,6 +210,24 @@ export interface IEffectManager {
     onComplete: (cancelled: boolean) => void,
     isPersistent?: boolean,
   ): boolean
+  /**
+   * Resubmits an effect that may still be running. A light running this name carries on where it
+   * can: with unchanged steps it runs on as it is, and partway through a first fade of the same
+   * length and easing it heads for the new colour from the colour it shows, landing on its own
+   * clock. Every other light is replaced as `replaceEffect` does, easing from its current state.
+   */
+  updateEffect(name: string, effect: Effect): void
+  /**
+   * `updateEffect` for a caller that parks on completion. The waiter held for `name` hears
+   * `cancelled = true` before `onComplete` takes its place.
+   *
+   * @returns True when the effect was applied, false when a gate refused it.
+   */
+  updateEffectWithCallback(
+    name: string,
+    effect: Effect,
+    onComplete: (cancelled: boolean) => void,
+  ): boolean
   addEffectUnblockedName(name: string, effect: Effect, isPersistent?: boolean): boolean
   setEffectUnblockedName(name: string, effect: Effect, isPersistent?: boolean): boolean
   addEffectUnblockedNameWithCallback(
@@ -195,15 +235,16 @@ export interface IEffectManager {
     effect: Effect,
     onComplete: (cancelled: boolean) => void,
     isPersistent?: boolean,
-  ): void
+  ): boolean
   setEffectUnblockedNameWithCallback(
     name: string,
     effect: Effect,
     onComplete: (cancelled: boolean) => void,
     isPersistent?: boolean,
-  ): void
+  ): boolean
   removeEffectByLayer(layer: number, shouldRemoveTransitions?: boolean): void
-  startNextEffectInQueue(layer: number, lightId: string): boolean
+  /** Starts the slot's queued effect. A queued run of the name `after` ran starts as it ended. */
+  startNextEffectInQueue(layer: number, lightId: string, after?: LightEffectState): boolean
   /**
    * Notifies the manager that a light finished its effect so that effect-level
    * persistence can determine whether to restart the effect.
@@ -242,66 +283,67 @@ export interface ISongEventHandler {
   onKeysNote(noteType: InstrumentNoteType): void
   /** Vocal note edge: true = note-on (singing started), false = note-off (singing stopped). */
   onVocalNote(active: boolean): void
-  handleEvent(
-    eventType:
-      | 'beat'
-      | 'measure'
-      | 'keyframe'
-      | 'keyframe-first'
-      | 'keyframe-next'
-      | 'keyframe-previous'
-      | 'drum-kick'
-      | 'drum-red'
-      | 'drum-yellow'
-      | 'drum-blue'
-      | 'drum-green'
-      | 'drum-yellow-cymbal'
-      | 'drum-blue-cymbal'
-      | 'drum-green-cymbal'
-      | 'guitar-open'
-      | 'guitar-green'
-      | 'guitar-red'
-      | 'guitar-yellow'
-      | 'guitar-blue'
-      | 'guitar-orange'
-      | 'bass-open'
-      | 'bass-green'
-      | 'bass-red'
-      | 'bass-yellow'
-      | 'bass-blue'
-      | 'bass-orange'
-      | 'keys-open'
-      | 'keys-green'
-      | 'keys-red'
-      | 'keys-yellow'
-      | 'keys-blue'
-      | 'keys-orange'
-      | 'vocal-note'
-      | 'vocal-note-off'
-      | 'led-1'
-      | 'led-2'
-      | 'led-3'
-      | 'led-4'
-      | 'led-5'
-      | 'led-6'
-      | 'led-7'
-      | 'led-8'
-      | 'led-1-off'
-      | 'led-2-off'
-      | 'led-3-off'
-      | 'led-4-off'
-      | 'led-5-off'
-      | 'led-6-off'
-      | 'led-7-off'
-      | 'led-8-off'
-      | 'fog-on'
-      | 'fog-off',
-  ): void
+  handleEvent(eventType: SongEventCondition): void
 }
 
-/** The condition union accepted by {@link ISongEventHandler.handleEvent} — the single source shared by
- *  every layer that forwards a song event (sequencer, ChainFanout, CueRuntime). */
-export type SongEventCondition = Parameters<ISongEventHandler['handleEvent']>[0]
+/**
+ * The song events {@link ISongEventHandler.handleEvent} takes, shared by every layer that forwards
+ * one (sequencer, ChainFanout, CueRuntime).
+ */
+export type SongEventCondition =
+  | 'beat'
+  | 'measure'
+  | 'keyframe'
+  | 'keyframe-first'
+  | 'keyframe-next'
+  | 'keyframe-previous'
+  | 'drum-kick'
+  | 'drum-red'
+  | 'drum-yellow'
+  | 'drum-blue'
+  | 'drum-green'
+  | 'drum-yellow-cymbal'
+  | 'drum-blue-cymbal'
+  | 'drum-green-cymbal'
+  | 'guitar-open'
+  | 'guitar-green'
+  | 'guitar-red'
+  | 'guitar-yellow'
+  | 'guitar-blue'
+  | 'guitar-orange'
+  | 'bass-open'
+  | 'bass-green'
+  | 'bass-red'
+  | 'bass-yellow'
+  | 'bass-blue'
+  | 'bass-orange'
+  | 'keys-open'
+  | 'keys-green'
+  | 'keys-red'
+  | 'keys-yellow'
+  | 'keys-blue'
+  | 'keys-orange'
+  | 'vocal-note'
+  | 'vocal-note-off'
+  | StarPowerEvent
+  | 'led-1'
+  | 'led-2'
+  | 'led-3'
+  | 'led-4'
+  | 'led-5'
+  | 'led-6'
+  | 'led-7'
+  | 'led-8'
+  | 'led-1-off'
+  | 'led-2-off'
+  | 'led-3-off'
+  | 'led-4-off'
+  | 'led-5-off'
+  | 'led-6-off'
+  | 'led-7-off'
+  | 'led-8-off'
+  | 'fog-on'
+  | 'fog-off'
 
 /**
  * @interface ISystemEffectsController
@@ -316,28 +358,17 @@ export interface ISystemEffectsController {
 }
 
 /**
- * @interface IDebugMonitor
- * @description Debug and monitoring functionality
- */
-export interface IDebugMonitor {
-  enableDebug(enable: boolean, refreshRateMs?: number): void
-  refreshDebugTable(): void
-  printLightLayerTable(): void
-  debugLightLayers(): void
-}
-
-/**
  * @interface ILightingController
  * @description Main interface for the lighting system
  */
 export interface ILightingController {
   addEffect(name: string, effect: Effect, isPersistent?: boolean): void
-  setEffect(name: string, effect: Effect, isPersistent?: boolean): Promise<void>
+  setEffect(name: string, effect: Effect, isPersistent?: boolean): void
   /**
    * Cancels any active or queued effect on each (layer, light) targeted by the new
    * effect and starts the new transitions immediately. See {@link IEffectManager.replaceEffect}.
    */
-  replaceEffect(name: string, effect: Effect, isPersistent?: boolean): void
+  replaceEffect(name: string, effect: Effect, isPersistent?: boolean): boolean
   /**
    * `replaceEffect` for a caller that parks on a completion callback.
    * See {@link IEffectManager.replaceEffectWithCallback}.
@@ -348,20 +379,37 @@ export interface ILightingController {
     onComplete: (cancelled: boolean) => void,
     isPersistent?: boolean,
   ): boolean
+  /** Resubmits an effect that may still be running. See {@link IEffectManager.updateEffect}. */
+  updateEffect(name: string, effect: Effect): void
+  /**
+   * `updateEffect` for a caller that parks on completion.
+   * See {@link IEffectManager.updateEffectWithCallback}.
+   */
+  updateEffectWithCallback(
+    name: string,
+    effect: Effect,
+    onComplete: (cancelled: boolean) => void,
+  ): boolean
   addEffectUnblockedName(name: string, effect: Effect, isPersistent?: boolean): boolean
   setEffectUnblockedName(name: string, effect: Effect, isPersistent?: boolean): boolean
+  /**
+   * Submits unless the name is already running. Returns true when `onComplete` will be called
+   * later, on this effect or, for a name already running, when that run ends. Returns false when
+   * the submission was refused, and then `onComplete` is never called. It is never called during
+   * the submission itself.
+   */
   addEffectUnblockedNameWithCallback(
     name: string,
     effect: Effect,
     onComplete: (cancelled: boolean) => void,
     isPersistent?: boolean,
-  ): void
+  ): boolean
   setEffectUnblockedNameWithCallback(
     name: string,
     effect: Effect,
     onComplete: (cancelled: boolean) => void,
     isPersistent?: boolean,
-  ): void
+  ): boolean
   removeEffectByLayer(layer: number, shouldRemoveTransitions?: boolean): void
   removeEffect(name: string, layer: number): void
   removeAllEffects(): void
@@ -373,6 +421,21 @@ export interface ILightingController {
   getActiveEffectsForLight(lightId: string): Map<number, LightEffectState>
   isLayerFreeForLight(layer: number, lightId: string): boolean
   setState(lights: TrackedLight[], color: RGBIO, time: number): void
+  /**
+   * Take each light's look now. The call returned holds it over the cue layers and fades it out
+   * over `fadeMs`, so a cue started in between fades in under the look it replaces.
+   */
+  captureLook(lights: TrackedLight[]): (fadeMs: number) => void
+
+  /**
+   * Milliseconds between frames. A caller that changes state on its own timer reads this to stay
+   * inside what a frame can show: two changes between frames are sampled once, so the same one
+   * wins every time and the light holds it.
+   */
+  getFrameIntervalMs(): number
+
+  /** The slowest rate a frame reaches the wire at, 0 when every frame is sent. */
+  getOutputRateHz(): number
 
   /**
    * Next frame: clear pan/tilt from layer state so fixtures use home in DmxPublisher.
@@ -409,26 +472,22 @@ export interface ILightingController {
   updateMotionPatternConfig(name: string, config: ResolvedMotionPatternSetting): void
 
   /**
-   * Add an effect with a completion callback.
-   * Callback is fired when the effect fully completes (including waitUntilTime).
+   * Called after {@link removeAllEffects} has dropped every motion pattern, so a cue handler that
+   * still reports a motion cue learns its pattern is gone. Returns the unsubscribe.
    */
-  addEffectWithCallback(
-    name: string,
-    effect: Effect,
-    onComplete: (cancelled: boolean) => void,
-    isPersistent?: boolean,
-  ): void
+  onMotionPatternsCleared(listener: () => void): () => void
 
   /**
-   * Clears all effects and starts the given effect, with a completion callback.
-   * Same as setEffect but registers a callback that fires when the effect completes.
+   * Calls `listener` with each effect a submission puts on the sequencer and the name it runs
+   * under, when it is accepted. Returns the unsubscribe.
    */
-  setEffectWithCallback(
-    name: string,
-    effect: Effect,
-    onComplete: (cancelled: boolean) => void,
-    isPersistent?: boolean,
-  ): void
+  onEffectApplied(listener: (effect: Effect, name: string) => void): () => void
+
+  /**
+   * Calls `listener` with each song event the sequencer acts on, once the effects waiting on it
+   * have started or moved on. Returns the unsubscribe.
+   */
+  onSongEvent(listener: (condition: SongEventCondition) => void): () => void
 
   /**
    * Remove a completion callback for an effect.
@@ -455,10 +514,8 @@ export interface ILightingController {
   // System effects methods
   blackout(duration: number): Promise<void>
   cancelBlackout(): void
-
-  // Debug methods
-  enableDebug(enable: boolean, refreshRateMs?: number): void
-  debugLightLayers(): void
+  /** Whether a timed blackout is still fading. */
+  isBlackoutActive(): boolean
 
   // Lifecycle methods
   shutdown(): void

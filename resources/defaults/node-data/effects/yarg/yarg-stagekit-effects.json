@@ -1,17 +1,17 @@
 {
-  "version": 1,
-  "cueVersion": 1,
+  "version": 2,
+  "cueVersion": 10,
   "mode": "yarg",
   "group": {
     "id": "yarg-stagekit-effects",
-    "name": "StageKit Effects",
-    "description": "Reusable effects for StageKit node cues"
+    "name": "Stage Kit Effects",
+    "description": "Effects made for the Stage Kit cues."
   },
   "effects": [
     {
       "id": "effect-diagonal-sweep",
       "name": "Diagonal Sweep",
-      "description": "Two CCW rotations offset by half ring for diagonal pair stepping on beat",
+      "description": "Two lights half a ring apart step counter-clockwise together on the beat.",
       "mode": "yarg",
       "variables": [
         {
@@ -179,7 +179,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -321,7 +321,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -392,7 +392,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -534,7 +534,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -1064,6 +1064,212 @@
           "x": 527.409268489248,
           "y": 43.5941048919874,
           "zoom": 0.5
+        }
+      }
+    },
+    {
+      "id": "effect-star-power-burst",
+      "name": "Star Power Burst",
+      "description": "Flashes the lights white over the look, holds, then fades the white back out.",
+      "mode": "yarg",
+      "variables": [
+        {
+          "name": "lights",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "description": "Target lights",
+          "isParameter": true
+        },
+        {
+          "name": "layer",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "description": "DMX layer",
+          "isParameter": true
+        }
+      ],
+      "nodes": {
+        "events": [],
+        "actions": [
+          {
+            "id": "sp-burst-flash",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "add"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 80
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 800
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          },
+          {
+            "id": "sp-burst-settle",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "add"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 600
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "sinInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          }
+        ],
+        "logic": [],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectListeners": [
+          {
+            "id": "sp-burst-listener",
+            "type": "effect-listener",
+            "label": "Burst Entry",
+            "outputs": []
+          }
+        ],
+        "notes": []
+      },
+      "connections": [
+        {
+          "from": "sp-burst-listener",
+          "to": "sp-burst-flash"
+        },
+        {
+          "from": "sp-burst-flash",
+          "to": "sp-burst-settle"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "sp-burst-listener": {
+            "x": 0,
+            "y": 0
+          },
+          "sp-burst-flash": {
+            "x": 0,
+            "y": 150
+          },
+          "sp-burst-settle": {
+            "x": 0,
+            "y": 300
+          }
+        },
+        "viewport": {
+          "x": 300,
+          "y": 100,
+          "zoom": 0.6
         }
       }
     }

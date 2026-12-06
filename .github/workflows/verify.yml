@@ -12,12 +12,21 @@ jobs:
   source-checks:
     name: lint, format, typecheck, and audit (windows)
     runs-on: windows-latest
+    timeout-minutes: 45
+    # Reading the run history finds the commit CI last passed on.
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history, so coverage:check can find the commit this change starts from.
+          fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.x
           cache: npm
@@ -25,26 +34,67 @@ jobs:
       - name: Verify lockfile matches package.json
         run: npm run lockfile:check
 
+      - name: Every override still narrows a dependency and has its reason
+        run: npm run overrides:check
+
       - name: Install dependencies
         run: npm ci
 
-      - name: Lint
+      - name: Lint and explicit any budget
         run: npm run lint:check
 
       - name: Format check
         run: npm run format:check
 
-      - name: Typecheck
-        run: npm run typecheck
+      - name: Typecheck and type escape budget
+        run: npm run type-escape:budget -- --typecheck
 
-      - name: Explicit any budget
-        run: npm run any:budget
+      # Typecheck is not bundling, so a rollup or terser failure is invisible until a version tag
+      # asks for an artifact. electron-vite build rather than npm run build, which typechecks again.
+      - name: Bundle
+        run: npx electron-vite build
+
+      - name: The bundle requires no dev-only package as it loads
+        run: npm run bundle-deps:check
+
+      - name: Knip budget
+        run: npm run knip:budget
 
       - name: File size budget
         run: npm run size:budget
 
+      - name: Referenced paths are tracked
+        run: npm run paths:check
+
+      # The target of a pull request, or the last commit CI passed on for the pushed branch, so a
+      # push that fails these checks is still held to them on every push after it. A tag, or a
+      # branch CI has not passed on, gives the all-zero id, which the guards read as the release
+      # before HEAD, as they read a commit this clone does not have.
+      - name: Find the commit the push checks compare with
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          REF_TYPE: ${{ github.ref_type }}
+          BRANCH: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: node tools/ci-push-base.mjs
+
+      - name: Bundled cue timelines and cueVersions
+        run: npm run cue-sim:check
+        env:
+          CUE_VERSION_BASE_REF: ${{ steps.base.outputs.sha }}
+
+      - name: Bundled cueVersions against the manifest and the last release
+        run: npm run cue-version:manifest
+
+      - name: Coverage settings do not loosen
+        run: npm run coverage:check
+        env:
+          COVERAGE_BASE_REF: ${{ steps.base.outputs.sha }}
+
       - name: Security audit
-        run: npm audit --audit-level=high
+        run: npm run audit:check
 
   test:
     name: test
@@ -55,13 +105,28 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         node-version: [22.x]
+        # One fewer worker than the runner has cores. Left to itself jest picks one on a 2-core
+        # runner and runs the whole suite in band.
+        include:
+          - os: ubuntu-latest
+            workers: 3
+          - os: macos-latest
+            workers: 2
+          - os: windows-latest
+            workers: 3
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    # Heap room for a worker to grow past jest.config.js's workerIdleMemoryLimit and be recycled.
+    env:
+      NODE_OPTIONS: --max-old-space-size=3072
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
@@ -69,13 +134,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Coverage and its thresholds are measured on ubuntu. macOS and Windows run the suite without.
+      - name: Test with coverage
+        if: matrix.os == 'ubuntu-latest'
+        run: npm run test:coverage -- --randomize --maxWorkers=${{matrix.workers}}
+
       - name: Test
-        run: npm run test:coverage
+        if: matrix.os != 'ubuntu-latest'
+        run: npm test -- --randomize --maxWorkers=${{matrix.workers}}
 
   all-checks-passed:
     name: all checks passed
     needs: [source-checks, test]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     if: always()
     steps:
       - name: Check all jobs passed

@@ -1,7 +1,9 @@
-import { DMX, ArtnetDriver, IUniverseDriver } from 'dmx-ts'
+import { ArtnetDriver } from 'dmx-ts'
+import type { Socket } from 'dgram'
 import { createLogger } from '../../shared/logger'
 import { hzToThrottleIntervalMs } from '../../shared/dmxOutputRefresh'
-import { BaseSender, SenderError } from './BaseSender'
+import { SenderError } from './BaseSender'
+import { DmxTsSender } from './DmxTsSender'
 
 const log = createLogger('ArtNetSender')
 
@@ -12,21 +14,40 @@ export interface ArtNetSenderOptions {
   universe?: number
   net?: number
   subnet?: number
-  subuni?: number
   port?: number
+  /** How long (ms) nothing new goes out before the last frame is resent. Default 1000. */
   base_refresh_interval?: number
   /** Max packets per second (Hz). 0 = no limit. */
   maxOutputRate?: number
 }
 
-export class ArtNetSender extends BaseSender {
-  private dmx: DMX = new DMX()
-  private universe?: IUniverseDriver
-  private lastSendTimeMs: number = 0
-  private minIntervalMs: number = 0
-  /** Latest frame withheld by the rate limiter, flushed by {@link flushTimer}. */
-  private pendingBuffer: Record<number, number> | null = null
-  private flushTimer: NodeJS.Timeout | null = null
+type Dmxnet = ArtnetDriver['dmxnet']
+type Interval = ReturnType<typeof setInterval>
+
+/**
+ * Builds a value, recording the intervals it starts. dmxnet starts one in its constructor and keeps
+ * no handle to it, so the sender holds it for stop to clear.
+ */
+function recordingIntervals<T>(build: () => T): { value: T; intervals: Interval[] } {
+  const realSetInterval = globalThis.setInterval
+  const intervals: Interval[] = []
+  globalThis.setInterval = new Proxy(realSetInterval, {
+    apply(target, thisArg, args) {
+      const interval: Interval = Reflect.apply(target, thisArg, args)
+      intervals.push(interval)
+      return interval
+    },
+  })
+  try {
+    return { value: build(), intervals }
+  } finally {
+    globalThis.setInterval = realSetInterval
+  }
+}
+
+export class ArtNetSender extends DmxTsSender {
+  /** The dmxnet instance under the driver, with the intervals it started. */
+  private dmxnet: { instance: Dmxnet; intervals: Interval[] } | null = null
 
   constructor(
     private host: string = '127.0.0.1',
@@ -34,137 +55,116 @@ export class ArtNetSender extends BaseSender {
       universe: 1,
       net: 0,
       subnet: 0,
-      subuni: 0,
       port: 6454,
       base_refresh_interval: 1000,
       maxOutputRate: ARTNET_DEFAULT_MAX_OUTPUT_RATE,
     },
   ) {
-    super()
+    super('ArtNet', log)
     const rate = this.options.maxOutputRate ?? ARTNET_DEFAULT_MAX_OUTPUT_RATE
     this.minIntervalMs = hzToThrottleIntervalMs(rate)
+    this.refreshIntervalMs = this.options.base_refresh_interval ?? 1000
   }
 
   public async start(): Promise<void> {
     try {
-      this.universe = await this.dmx.addUniverse(
-        'artnet-universe',
-        // dmx-ts reads the keepalive as `unchangedDataInterval` (it maps that onto dmxnet's
-        // base_refresh_interval internally); the config side carries the value under the dmxnet
-        // name, so translate here where the driver is constructed.
-        new ArtnetDriver(this.host, {
-          ...this.options,
-          unchangedDataInterval: this.options.base_refresh_interval,
-        }),
+      const { value: driver, intervals } = recordingIntervals(
+        () => new ArtnetDriver(this.host, this.options),
       )
+      this.dmxnet = { instance: driver.dmxnet, intervals }
+      this.reportDmxnetErrors(driver.dmxnet)
+      this.universe = await this.dmx.addUniverse('artnet-universe', driver)
+      // dmxnet resends on a fixed timer alongside new frames, which doubles the packet rate while
+      // the look changes, and has no setting to turn it off. send() arms the resends instead.
+      clearInterval(driver.universe?.interval)
+      if (driver.universe) {
+        driver.universe.socket.on('error', (err) => this.reportLibraryError(err, 'artnet'))
+        this.reportDeliveredDatagrams(driver.universe.socket)
+      }
     } catch (err) {
+      this.releaseDmxnet()
       const errorEvent = new SenderError(err, { senderId: 'artnet' })
       this.emitSenderError(errorEvent)
       throw err // Re-throw to allow SenderManager to handle it
     }
   }
 
-  public async stop(): Promise<void> {
-    if (!this.universe) {
-      return
-    }
-
-    log.info(`Stopping ArtNet sender on host ${this.host}...`)
-
-    // Drop any withheld frame and its flush timer BEFORE the blackout write, so the last frame on
-    // the wire is the blackout rather than a stale queued cue frame.
-    if (this.flushTimer) {
-      clearTimeout(this.flushTimer)
-      this.flushTimer = null
-    }
-    this.pendingBuffer = null
-
+  /** Stops the universe as every dmx-ts sender does, then closes what dmxnet opened. */
+  public override async stop(): Promise<void> {
     try {
-      this.lastSendTimeMs = 0
-      // Blackout all 512 channels through send(), which converts the 1-based DMX channels to the
-      // 0-based keys dmxnet expects (its prepChannel rejects channel 512).
-      const zeroPayload: Record<number, number> = {}
-      for (let channel = 1; channel <= 512; channel++) {
-        zeroPayload[channel] = 0
-      }
-      try {
-        await this.send(zeroPayload)
-        log.info('Sent zero values to all ArtNet channels')
-      } catch (err) {
-        log.error('Failed to send zero values before stopping:', err)
-      }
-
-      // Give a small delay to ensure commands are sent
-      await new Promise((resolve) => setTimeout(resolve, 100))
-
-      // Clean up all event listeners first
-      try {
-        this.removeAllSendErrorListeners()
-        if (this.dmx) {
-          this.dmx.removeAllListeners()
-        }
-        log.info('Removed all event listeners')
-      } catch (err) {
-        log.error('Error removing event listeners:', err)
-      }
-
-      // Close the DMX connection
-      try {
-        if (this.dmx) {
-          await this.dmx.close()
-          log.info('ArtNet connection closed')
-        }
-      } catch (err) {
-        log.error('Error during ArtNet close:', err)
-
-        // If close fails, we'll try forcibly clearing references
-        try {
-          this.universe = undefined
-          await new Promise((resolve) => setTimeout(resolve, 100))
-        } catch (innerErr) {
-          log.error('Error during failsafe cleanup:', innerErr)
-        }
-      }
-    } catch (outerErr) {
-      log.error('Unhandled error during ArtNetSender stop:', outerErr)
+      await super.stop()
     } finally {
-      // Final cleanup, clear all references
-      this.universe = undefined
-      log.info('ArtNetSender cleanup completed')
+      this.releaseDmxnet()
     }
   }
 
-  public async send(universeBuffer: Record<number, number>): Promise<void> {
+  /** dmxnet's own handler on its listener rethrows every socket error, so it is replaced. */
+  private reportDmxnetErrors(dmxnet: Dmxnet): void {
+    dmxnet.listener4.removeAllListeners('error')
+    for (const socket of [dmxnet.listener4, dmxnet.socket]) {
+      socket.on('error', (err) => this.reportLibraryError(err, 'artnet'))
+    }
+  }
+
+  /**
+   * dmxnet answers each datagram in a callback that throws when the send failed, which reaches the
+   * process as an uncaught exception. A datagram that went out is reported from the same callback.
+   */
+  private reportDeliveredDatagrams(socket: Socket): void {
+    socket.send = new Proxy(socket.send, {
+      apply: (target, thisArg, args: unknown[]) => {
+        const at = args.findIndex((arg) => typeof arg === 'function')
+        const callback = args[at]
+        if (typeof callback === 'function') {
+          args[at] = (err: Error | null, ...rest: unknown[]): unknown => {
+            if (!err) this.reportSendDelivered('artnet')
+            return Reflect.apply(callback, undefined, [err, ...rest])
+          }
+        }
+        return Reflect.apply(target, thisArg, args)
+      },
+    })
+  }
+
+  /** Closes dmxnet's listener and broadcast sockets and clears the interval it started. */
+  private releaseDmxnet(): void {
+    if (!this.dmxnet) {
+      return
+    }
+    const { instance, intervals } = this.dmxnet
+    this.dmxnet = null
+    for (const interval of intervals) {
+      clearInterval(interval)
+    }
+    for (const socket of [instance.listener4, instance.socket]) {
+      try {
+        socket.close()
+      } catch (err) {
+        log.warn('dmxnet socket was already closed:', err)
+      }
+    }
+  }
+
+  protected describeTarget(): string {
+    return `host ${this.host}`
+  }
+
+  /**
+   * The blackout goes through send(), which converts the 1-based DMX channels to the 0-based keys
+   * dmxnet expects (its prepChannel rejects channel 512).
+   */
+  protected async writeBlackout(buffer: Record<number, number>): Promise<void> {
+    await this.send(buffer)
+  }
+
+  public async send(universeBuffer: Record<number, number>): Promise<boolean> {
     try {
       this.verifySenderStarted()
 
-      if (this.minIntervalMs > 0) {
-        const now = performance.now()
-        const elapsed = now - this.lastSendTimeMs
-        if (elapsed < this.minIntervalMs && this.lastSendTimeMs !== 0) {
-          // Throttled: keep the latest frame and schedule a trailing-edge flush so the
-          // final frame of a burst still reaches the wire instead of being dropped. Snapshot
-          // the frame: the publisher reuses and mutates its slot buffer in place each frame, so
-          // holding it by reference would let the trailing flush send a newer frame than the one
-          // withheld. The buffer is a flat channel->value record, so a shallow copy suffices.
-          this.pendingBuffer = { ...universeBuffer }
-          if (!this.flushTimer) {
-            this.flushTimer = setTimeout(() => {
-              this.flushTimer = null
-              const buffer = this.pendingBuffer
-              this.pendingBuffer = null
-              if (buffer) {
-                void this.send(buffer)
-              }
-            }, this.minIntervalMs - elapsed)
-          }
-          return
-        }
-        this.lastSendTimeMs = now
+      const held = this.throttleSend(universeBuffer)
+      if (held) {
+        return await held
       }
-
-      // A frame that goes out now supersedes any queued trailing frame.
-      this.pendingBuffer = null
 
       // Convert from 1-based DMX indexing to 0-based ArtNet indexing
       const convertedBuffer: Record<number, number> = {}
@@ -173,24 +173,16 @@ export class ArtNetSender extends BaseSender {
         convertedBuffer[channel - 1] = universeBuffer[channel]
       }
 
+      this.scheduleRefresh(universeBuffer)
       this.universe!.update(convertedBuffer)
+      return true
     } catch (err: unknown) {
-      log.error('ArtNetSender error:', err)
-      const errObj =
-        err && typeof err === 'object' ? (err as { code?: string; syscall?: string }) : null
-      const isNetworkError =
-        errObj &&
-        (errObj.code === 'EHOSTUNREACH' ||
-          errObj.code === 'EHOSTDOWN' ||
-          errObj.code === 'ENETUNREACH' ||
-          errObj.code === 'ETIMEDOUT' ||
-          errObj.syscall === 'send')
-      const errorEvent = new SenderError(err, {
-        senderId: 'artnet',
-        shouldDisable: Boolean(isNetworkError),
-        code: errObj && 'code' in errObj ? String(errObj.code) : undefined,
-      })
-      this.emitSenderError(errorEvent)
+      // The resend stays armed, so a look that stops changing is still tried again.
+      const error = this.toSenderError(err, 'artnet')
+      // A failed send is logged by the manager, once for the whole run.
+      if (!error.failedSend) log.error('ArtNetSender error:', err)
+      this.emitSenderError(error)
+      return false
     }
   }
 
@@ -204,7 +196,11 @@ export class ArtNetSender extends BaseSender {
     return this.options.universe || 1
   }
 
-  public getConfiguredPort(): number {
+  public override getConfiguredPort(): number {
     return this.options.port ?? 6454
+  }
+
+  public override getConfiguredHost(): string {
+    return this.host
   }
 }

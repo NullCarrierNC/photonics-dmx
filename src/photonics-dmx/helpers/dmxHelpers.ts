@@ -1,13 +1,32 @@
-import {
-  BlendMode,
-  Brightness,
-  Color,
-  FixtureTypes,
-  RgbDmxChannels,
-  RGBIO,
-  RgbMovingHeadDmxChannels,
-  StrobeDmxChannels,
-} from '../types'
+import { BlendMode, Brightness, Color, RGBIO } from '../types'
+import { DEFAULT_BRIGHTNESS_LEVELS } from '../../shared/brightnessLevels'
+
+/**
+ * A universe buffer holding only addresses that exist, at values a fixture can take.
+ *
+ * Callers hand these in from outside the engine, so a channel that is not a whole number in 1-512
+ * is dropped and every value is rounded into 0-255.
+ */
+export function normaliseUniverseBuffer(buffer: Record<number, number>): Record<number, number> {
+  const normalised: Record<number, number> = {}
+  for (const [key, value] of Object.entries(buffer)) {
+    const channel = Number(key)
+    if (!Number.isInteger(channel) || channel < 1 || channel > 512) {
+      continue
+    }
+    normalised[channel] = Math.max(0, Math.min(255, Math.round(value)))
+  }
+  return normalised
+}
+
+/** A fresh universe buffer with all 512 channels at zero, for blacking a universe out. */
+export function blackoutUniverse(): Record<number, number> {
+  const buffer: Record<number, number> = {}
+  for (let channel = 1; channel <= 512; channel++) {
+    buffer[channel] = 0
+  }
+  return buffer
+}
 
 /**
  * Converts a normalised percentage (0–100) to a DMX value (0–255) within the fixture's
@@ -77,14 +96,6 @@ export function mirrorDmxForMovingHeadInvert(
  */
 export function logicalPanDir(c: { panDirectionCW: boolean; invertPan: boolean }): 1 | -1 {
   return c.panDirectionCW !== c.invertPan ? 1 : -1
-}
-
-/**
- * Logical tilt direction for stage-relative math.
- * Up-firing fixtures use motor-positive tilt as logical-positive; down-firing fixtures invert it.
- */
-export function logicalTiltDir(c: { invertTilt: boolean }): 1 | -1 {
-  return c.invertTilt ? -1 : 1
 }
 
 /**
@@ -183,19 +194,6 @@ const colorMap: { [key in Color]: { r: number; g: number; b: number } } = {
 }
 
 /**
- * Validates a string and converts it to a Color type.
- * Uses the colorMap as the single source of truth for valid colors.
- *
- * @param colorString - The color string to validate
- * @returns A valid Color type, or 'white' as fallback if invalid
- */
-export const validateColorString = (colorString: string): Color => {
-  const normalizedColor = colorString.toLowerCase() as Color
-  // Check if the normalized string exists as a key in colorMap
-  return normalizedColor in colorMap ? normalizedColor : 'white'
-}
-
-/**
  * CSS `background-color` for cue-editor node previews. Palette names like `amber` and `vermilion`
  * are not valid CSS named colours; map from the same colorMap used for DMX output.
  */
@@ -209,14 +207,7 @@ export const getColor = (
   brightness: Brightness,
   blendMode: BlendMode = 'replace',
 ): RGBIO => {
-  const defaultBrightnessMap: Record<Exclude<Brightness, 'linear'>, number> = {
-    low: 40,
-    medium: 100,
-    high: 180,
-    max: 255,
-  }
-
-  const brightnessMap = globalBrightnessConfig || defaultBrightnessMap
+  const brightnessMap = globalBrightnessConfig || DEFAULT_BRIGHTNESS_LEVELS
 
   if (color === 'black') {
     return {
@@ -264,49 +255,5 @@ export const getColor = (
 
     opacity: 1.0,
     blendMode: blendMode,
-  }
-}
-
-/**
- * Casts a channel configuration to the appropriate fixture type
- *
- * @param fixtureType - The type of fixture to cast to
- * @param channels - Channel configuration object
- * @returns A strongly-typed channel object for the specified fixture type
- */
-export const castToChannelType = (
-  fixtureType: FixtureTypes,
-  channels: { [key: string]: number },
-): RgbDmxChannels | StrobeDmxChannels | RgbMovingHeadDmxChannels => {
-  switch (fixtureType) {
-    case FixtureTypes.RGB: {
-      const out: RgbDmxChannels = {
-        red: channels.red || 0,
-        green: channels.green || 0,
-        blue: channels.blue || 0,
-        masterDimmer: channels.masterDimmer || 0,
-      }
-      if (channels.strobeChannel != null) out.strobeChannel = channels.strobeChannel
-      return out
-    }
-    case FixtureTypes.STROBE:
-      return {
-        masterDimmer: channels.masterDimmer || 0,
-        strobeChannel: channels.strobeChannel || 0,
-      } as StrobeDmxChannels
-    case FixtureTypes.RGBMH: {
-      const out: RgbMovingHeadDmxChannels = {
-        red: channels.red || 0,
-        green: channels.green || 0,
-        blue: channels.blue || 0,
-        masterDimmer: channels.masterDimmer || 0,
-        pan: channels.pan || 0,
-        tilt: channels.tilt || 0,
-      }
-      if (channels.strobeChannel != null) out.strobeChannel = channels.strobeChannel
-      return out
-    }
-    default:
-      throw new Error(`Unknown fixture type: ${fixtureType}`)
   }
 }

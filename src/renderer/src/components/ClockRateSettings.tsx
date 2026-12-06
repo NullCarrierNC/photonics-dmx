@@ -1,12 +1,22 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { getClockRate, setClockRate as saveClockRateToBackend } from '../ipcApi'
 import { createLogger } from '../../../shared/logger'
+import { persistSetting } from '../ipc/persistPrefs'
+import { DraftNumberField } from './controls/DraftField'
+import { SaveErrorAlert } from './controls/SaveErrorAlert'
+import {
+  CLOCK_RATE_MS_DEFAULT,
+  CLOCK_RATE_MS_MAX,
+  CLOCK_RATE_MS_MIN,
+  clampClockRateMs,
+} from '../../../shared/clockRate'
 const log = createLogger('ClockRateSettings')
 
 const ClockRateSettings: React.FC = () => {
   const [clockRateValue, setClockRateValue] = useState(10)
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
   useEffect(() => {
     const loadClockRate = async () => {
@@ -22,47 +32,30 @@ const ClockRateSettings: React.FC = () => {
       }
     }
 
-    loadClockRate()
+    void loadClockRate()
   }, [])
 
   const handleClockRateChange = useCallback(
     async (value: number) => {
       if (isSaving) return
 
-      const newValue = Math.max(1, Math.min(100, value)) // Clamp to 1-100
+      const newValue = clampClockRateMs(value)
+      const previous = clockRateValue
       setClockRateValue(newValue)
-
-      try {
-        setIsSaving(true)
-        const result = await saveClockRateToBackend(newValue)
-        if (result.success) {
-          setClockRateValue(newValue)
-        } else {
-          log.error('Failed to save clock rate:', result.error)
-          // Revert to previous value on failure (it will be re-fetched from backend)
-          window.location.reload() // Simple approach - could be more sophisticated
-        }
-      } catch (error) {
-        log.error('Failed to save clock rate:', error)
-        // Revert to previous value on failure
-        window.location.reload() // Simple approach - could be more sophisticated
-      } finally {
-        setIsSaving(false)
+      setSaveError(null)
+      setIsSaving(true)
+      const saved = await persistSetting(
+        () => saveClockRateToBackend(newValue),
+        'the clock rate',
+        setSaveError,
+      )
+      if (saved === null) {
+        setClockRateValue(previous)
       }
+      setIsSaving(false)
     },
-    [isSaving],
+    [isSaving, clockRateValue],
   )
-
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseInt(e.target.value) || 1
-    // Only update the local state immediately, don't save on every keystroke
-    setClockRateValue(Math.max(1, Math.min(100, value)))
-  }
-
-  const handleInputBlur = () => {
-    // Save when the user finishes editing (loses focus)
-    handleClockRateChange(clockRateValue)
-  }
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 dark:border-gray-700">
@@ -83,16 +76,17 @@ const ClockRateSettings: React.FC = () => {
             Clock Rate
           </label>
           <div className="flex items-center space-x-4">
-            <input
-              type="number"
+            <DraftNumberField
               id="clock-rate"
-              min="1"
-              max="100"
-              step="1"
+              min={CLOCK_RATE_MS_MIN}
+              max={CLOCK_RATE_MS_MAX}
+              step={1}
               value={clockRateValue}
-              onChange={handleInputChange}
-              onBlur={handleInputBlur}
-              className="w-20 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              // Committing restarts the controllers, so the same rate asked for twice is a request
+              // to restart, not a no-op.
+              commitWhenUnchanged
+              onCommit={(value) => void handleClockRateChange(value)}
+              className="w-20 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
               disabled={isLoading || isSaving}
               placeholder="10"
             />
@@ -100,11 +94,13 @@ const ClockRateSettings: React.FC = () => {
           </div>
 
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
-            Default is 10ms. Increase for better performance on slower systems. Range: 1-100ms but
-            you probably shouldn't go higher than 40ms.
+            Default is {CLOCK_RATE_MS_DEFAULT}ms. Increase for better performance on slower systems.
+            Range: {CLOCK_RATE_MS_MIN}-{CLOCK_RATE_MS_MAX}ms. A strobe faster than twice the clock
+            rate cannot be shown, so the higher settings suit slower looks.
           </p>
         </div>
       </div>
+      <SaveErrorAlert message={saveError} />
     </div>
   )
 }

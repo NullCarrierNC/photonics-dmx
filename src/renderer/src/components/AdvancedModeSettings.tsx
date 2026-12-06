@@ -1,14 +1,12 @@
 import React, { useCallback, useState } from 'react'
 import { useAtom } from 'jotai'
 import { lightingPrefsAtom } from '../atoms'
-import { savePrefs } from '../ipcApi'
-import { createLogger } from '../../../shared/logger'
-
-const log = createLogger('AdvancedModeSettings')
+import { persistPrefs } from '../ipc/persistPrefs'
 
 const AdvancedModeSettings: React.FC = () => {
   const [prefs, setPrefs] = useAtom(lightingPrefsAtom)
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
   const enabled = prefs.advancedModeEnabled ?? false
 
@@ -16,17 +14,15 @@ const AdvancedModeSettings: React.FC = () => {
     async (next: boolean) => {
       if (saving) return
       setSaving(true)
-      try {
-        await savePrefs({ advancedModeEnabled: next })
+      setSaveError(null)
+      const saved = await persistPrefs({ advancedModeEnabled: next }, 'Advanced Mode', setSaveError)
+      if (saved) {
         setPrefs((prev) => ({
           ...prev,
           advancedModeEnabled: next,
         }))
-      } catch (e) {
-        log.error('Failed to save Advanced Mode preference', e)
-      } finally {
-        setSaving(false)
       }
+      setSaving(false)
     },
     [saving, setPrefs],
   )
@@ -34,7 +30,7 @@ const AdvancedModeSettings: React.FC = () => {
   return (
     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
       <h2 className="text-xl font-semibold mb-4 border-b pb-2 text-gray-800 dark:text-gray-200 border-gray-200 dark:border-gray-600">
-        Enabled Advanced Mode
+        Advanced Mode
       </h2>
       <p id="advanced-mode-description" className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         When Advanced Mode is enabled you gain access to additional, more advanced, features and
@@ -68,7 +64,7 @@ const AdvancedModeSettings: React.FC = () => {
       <label className="flex items-center gap-3 cursor-pointer select-none">
         <input
           type="checkbox"
-          className="form-checkbox h-5 w-5 text-blue-600 rounded"
+          className="form-checkbox h-5 w-5 text-blue-600 rounded-sm"
           checked={enabled}
           disabled={saving}
           onChange={(e) => void onChange(e.target.checked)}
@@ -78,6 +74,11 @@ const AdvancedModeSettings: React.FC = () => {
           Enable Advanced Mode
         </span>
       </label>
+      {saveError && (
+        <p className="mt-3 text-sm text-red-600 dark:text-red-400" role="alert">
+          {saveError}
+        </p>
+      )}
     </div>
   )
 }

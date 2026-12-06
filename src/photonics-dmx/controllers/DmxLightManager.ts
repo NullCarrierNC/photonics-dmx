@@ -1,12 +1,7 @@
 import { randomBetween } from '../helpers/utils'
 import { backLightBearingIsFlipped } from '../helpers/stageDirections'
-import {
-  LightingConfiguration,
-  TrackedLight,
-  LocationGroup,
-  LightTarget,
-  DmxFixture,
-} from '../types'
+import { getStrobeLightsInConfig } from '../helpers/strobeChannelRigInspection'
+import { LightingConfiguration, TrackedLight, LocationGroup, LightTarget, DmxLight } from '../types'
 import { createLogger } from '../../shared/logger'
 
 const log = createLogger('DmxLightManager')
@@ -30,8 +25,10 @@ export class DmxLightManager {
   private _strobeLights: TrackedLight[] = []
   /** Ids of {@link _strobeLights} — a cheap membership test for the publish hot path. */
   private _strobeLightIds: Set<string> = new Set<string>()
+  /** Ids of {@link _strobeLights} in no front or back row. */
+  private _strobeOnlyLightIds: Set<string> = new Set<string>()
 
-  private _dmxLights: Map<string, DmxFixture> = new Map<string, DmxFixture>()
+  private _dmxLights: Map<string, DmxLight> = new Map<string, DmxLight>()
   private _lightsCache: Map<string, TrackedLight[]> = new Map<string, TrackedLight[]>()
 
   /** Name of the rig this manager resolves lights for. Empty when there is no rig to name. */
@@ -57,44 +54,45 @@ export class DmxLightManager {
     const layoutId = this.config.lightLayout?.id
 
     this._frontLights = this.config.frontLights
-      .filter((light) => light.id !== null)
       .map((light) => ({
-        id: light.id as string,
+        id: light.id,
         position: light.position,
         config: light.config,
       }))
       .sort((a, b) => a.position - b.position)
 
     this._backLights = this.config.backLights
-      .filter((light) => light.id !== null)
       .map((light) => ({
-        id: light.id as string,
+        id: light.id,
         position: light.position,
         config: light.config,
         bearingIsFlipped: backLightBearingIsFlipped(layoutId, 'back'),
       }))
       .sort((a, b) => a.position - b.position)
 
-    // isStrobeEnabled is the authoritative gate for ALL strobe output on a fixture (both the
-    // opacity-flash path that targets the 'strobe' group and the hardware strobe-channel path
-    // gated again in DmxPublisher). A light placed in the strobe group but not strobe-enabled
-    // must never receive strobe output.
-    this._strobeLights = this.config.strobeLights
-      .filter((light) => light.id !== null && light.isStrobeEnabled === true)
+    // The strobe group holds every light that strobes on strobe cues in this rig's strobe mode,
+    // from whichever row it sits in. The hardware strobe-channel chop in DmxPublisher follows the
+    // same rule.
+    this._strobeLights = getStrobeLightsInConfig(this.config)
       .map((light) => ({
-        id: light.id as string,
+        id: light.id,
         position: light.position,
         config: light.config,
       }))
       .sort((a, b) => a.position - b.position)
 
     this._strobeLightIds = new Set(this._strobeLights.map((light) => light.id))
+    const rowIds = new Set([...this._frontLights, ...this._backLights].map((light) => light.id))
+    this._strobeOnlyLightIds = new Set([...this._strobeLightIds].filter((id) => !rowIds.has(id)))
   }
 
   /**
-   * Initializes the _dmxLights map by mapping each light's ID to its corresponding DmxLight object.
+   * Refills the _dmxLights map from the configuration, keyed by light ID. An `unplaced` light has
+   * no place in the universe, so it has no fixture here and the publisher writes nothing for it.
+   * Cues still target it.
    */
   private initializeDmxLights(): void {
+    this._dmxLights.clear()
     const allDmxLights = [
       ...this.config.frontLights,
       ...this.config.backLights,
@@ -102,7 +100,7 @@ export class DmxLightManager {
     ]
 
     allDmxLights.forEach((light) => {
-      this._dmxLights.set(light.id!, light)
+      if (light.unplaced !== true) this._dmxLights.set(light.id, light)
     })
   }
 
@@ -111,7 +109,7 @@ export class DmxLightManager {
    * @param light  TrackedLight object
    * @returns Matching DmxLight object
    */
-  public getDmxLight(id: string): DmxFixture | undefined {
+  public getDmxLight(id: string): DmxLight | undefined {
     const dmxLight = this._dmxLights.get(id)
     return dmxLight
   }
@@ -120,16 +118,24 @@ export class DmxLightManager {
    * All fixtures this manager owns, keyed by light id. Used by the publisher to reach fixtures no
    * cue has addressed (so their pinned "fixed" channels still publish). Live map — do not mutate.
    */
-  public getAllDmxLights(): ReadonlyMap<string, DmxFixture> {
+  public getAllDmxLights(): ReadonlyMap<string, DmxLight> {
     return this._dmxLights
   }
 
   /**
-   * Ids of the `strobe` group, matching {@link getLightsInGroup}; empty when the rig's strobe mode
-   * is `None`. Live set — do not mutate.
+   * Ids of the `strobe` group, matching {@link getLightsInGroup}. Empty when the rig's strobe mode
+   * is `None`. A live set, never mutated.
    */
   public getStrobeLightIds(): ReadonlySet<string> {
     return this._strobeLightIds
+  }
+
+  /**
+   * Ids of the `strobe` group that sit in no front or back row, which only a strobe cue reaches.
+   * A live set, never mutated.
+   */
+  public getStrobeOnlyLightIds(): ReadonlySet<string> {
+    return this._strobeOnlyLightIds
   }
 
   /**
@@ -287,6 +293,27 @@ export class DmxLightManager {
   }
 
   /**
+   * Filters a light array a cue built, by each light's place in that array rather than its rig
+   * position: even is the 2nd, 4th and so on, odd the 1st, 3rd and so on, linear keeps the array's
+   * order and inverse-linear reverses it. Every other target splits the array in its own order, as
+   * {@link getLightsByTarget} does.
+   */
+  public getArrayLightsByTarget(lights: TrackedLight[], target: LightTarget): TrackedLight[] {
+    switch (target) {
+      case 'even':
+        return lights.filter((_, index) => index % 2 === 1)
+      case 'odd':
+        return lights.filter((_, index) => index % 2 === 0)
+      case 'linear':
+        return [...lights]
+      case 'inverse-linear':
+        return [...lights].reverse()
+      default:
+        return this.getLightsByTarget(lights, target)
+    }
+  }
+
+  /**
    * Retrieves the first half of the lights.
    * @param lights Array of TrackedLight
    * @returns Array of TrackedLight
@@ -313,54 +340,19 @@ export class DmxLightManager {
   }
 
   /**
-   * Divides the lights array into three parts and returns the specified third.
-   * - If `thirdNumber = 2` and the number of lights is odd, returns the exact middle light.
-   * - Remainder 1 goes to third-2 (middle), remainder 2 goes to third-1 and third-2.
-   *
-   * @param lights - Array of TrackedLight objects.
-   * @param thirdNumber - The third to retrieve (1, 2, or 3).
-   * @returns An array of TrackedLight objects corresponding to the specified third.
+   * Splits the lights, in order, into three runs that hold every light once. Each third takes
+   * a third of the count rounded down. One spare light joins the middle third and a second spare
+   * joins the first, so a single light is the middle third and two lights are first and middle.
    */
-  private getThird(lights: TrackedLight[], thirdNumber: number): TrackedLight[] {
-    const len = lights.length
+  private getThird(lights: TrackedLight[], thirdNumber: 1 | 2 | 3): TrackedLight[] {
+    const base = Math.floor(lights.length / 3)
+    const remainder = lights.length % 3
+    const middleStart = base + (remainder === 2 ? 1 : 0)
+    const lastStart = middleStart + base + (remainder > 0 ? 1 : 0)
 
-    if (thirdNumber < 1 || thirdNumber > 3) {
-      throw new Error('thirdNumber must be 1, 2, or 3.')
-    }
-
-    if (len === 0) return []
-
-    if (len < 3) {
-      // Handle cases with fewer than 3 lights
-      if (thirdNumber === 1) return lights.slice(0, 1)
-      if (thirdNumber === 2) return lights.slice(1, 2)
-      if (thirdNumber === 3) return lights.slice(2, 3)
-      return []
-    }
-
-    // Special handling for thirdNumber = 2 with odd number of lights
-    if (thirdNumber === 2 && len % 2 === 1) {
-      const midIndex = Math.floor(len / 2)
-      return lights.slice(midIndex, midIndex + 1)
-    }
-
-    const base = Math.floor(len / 3)
-    const remainder = len % 3
-    let start = 0
-    let end = 0
-
-    // Distribute remainders: remainder 1 goes to third-2 (middle), remainder 2 goes to third-1 and third-2
-    if (thirdNumber === 1) {
-      end = base + (remainder >= 2 ? 1 : 0)
-    } else if (thirdNumber === 2) {
-      start = base + (remainder >= 2 ? 1 : 0)
-      end = start + base + (remainder >= 1 ? 1 : 0)
-    } else if (thirdNumber === 3) {
-      start = 2 * base + (remainder >= 1 ? 1 : 0) + (remainder >= 2 ? 1 : 0)
-      end = len
-    }
-
-    return lights.slice(start, end)
+    if (thirdNumber === 1) return lights.slice(0, middleStart)
+    if (thirdNumber === 2) return lights.slice(middleStart, lastStart)
+    return lights.slice(lastStart)
   }
 
   /**
@@ -395,122 +387,58 @@ export class DmxLightManager {
   }
 
   /**
-   * Retrieves the outter half of lights. Major variant gives more lights to outter areas.
-   *
-   * Examples:
-   * - 4 lights: outter = [1,4], inner = [2,3] (50% outter, 50% inner)
-   * - 6 lights: outter = [1,2,5,6], inner = [3,4] (67% outter, 33% inner)
-   * - 8 lights: outter = [1,2,7,8], inner = [3,4,5,6] (50% outter, 50% inner)
-   *
-   * Note: Major/minor only differs when lights don't divide evenly into halves.
-   *
-   * @param lights Array of TrackedLight
-   * @returns Array of TrackedLight
+   * How many lights the outer half takes from each end of a row of `count`: a quarter of the row
+   * to the nearest light, so the two halves are as near equal as a mirrored split allows. A row
+   * of 6, 10 and so on falls between two splits, and there `larger` takes one more from each end.
    */
+  private outerPerEnd(count: number, larger: boolean): number {
+    return Math.floor((count + (larger ? 2 : 1)) / 4)
+  }
+
+  /**
+   * The outer half of a row, the same lights from each end. One or two lights are all outer.
+   *
+   * - 4 lights: 1, 4
+   * - 5 lights: 1, 5
+   * - 6 lights: 1, 2, 5, 6 when `larger`, else 1, 6
+   * - 7 lights: 1, 2, 6, 7
+   */
+  private getOuterHalf(lights: TrackedLight[], larger: boolean): TrackedLight[] {
+    const len = lights.length
+    if (len <= 2) return [...lights]
+    const perEnd = this.outerPerEnd(len, larger)
+    return [...lights.slice(0, perEnd), ...lights.slice(len - perEnd)]
+  }
+
+  /**
+   * The unbroken centre the outer half leaves, which holds the middle light of an odd row. One or
+   * two lights are all inner.
+   */
+  private getInnerHalf(lights: TrackedLight[], largerOuter: boolean): TrackedLight[] {
+    const len = lights.length
+    if (len <= 2) return [...lights]
+    const perEnd = this.outerPerEnd(len, largerOuter)
+    return lights.slice(perEnd, len - perEnd)
+  }
+
+  /** The outer half, the larger one on a row that falls between two splits. */
   private getOutterHalfMajor(lights: TrackedLight[]): TrackedLight[] {
-    const len = lights.length
-    if (len <= 2) return [...lights]
-
-    // For even numbers that divide nicely into halves
-    if (len % 4 === 0) {
-      const outterPerSide = len / 4 // 25% on each side = 50% total outter
-
-      const leftOutter = lights.slice(0, outterPerSide)
-      const rightOutter = lights.slice(len - outterPerSide)
-      return [...leftOutter, ...rightOutter]
-    } else {
-      // For odd numbers or numbers that don't divide evenly, major gives more to outter
-      const outterPerSide = Math.ceil(len / 4)
-      const middleIndex = Math.floor(len / 2)
-
-      const leftOutter = lights.slice(0, outterPerSide)
-      const rightOutter = lights.slice(len - outterPerSide)
-
-      // Include middle light in outter for major variant
-      if (len % 2 === 1) {
-        const middle = [lights[middleIndex]]
-        return [...leftOutter, ...middle, ...rightOutter]
-      }
-
-      return [...leftOutter, ...rightOutter]
-    }
+    return this.getOuterHalf(lights, true)
   }
 
-  /**
-   * Retrieves the outter half of lights. Minor variant gives fewer lights to outter areas.
-   *
-   * Examples:
-   * - 4 lights: outter = [1,4], inner = [2,3] (50% outter, 50% inner)
-   * - 6 lights: outter = [1,6], inner = [2,3,4,5] (33% outter, 67% inner)
-   * - 8 lights: outter = [1,2,7,8], inner = [3,4,5,6] (50% outter, 50% inner)
-   *
-   * Note: Major/minor only differs when lights don't divide evenly into halves.
-   *
-   * @param lights Array of TrackedLight
-   * @returns Array of TrackedLight
-   */
+  /** The outer half, the smaller one on a row that falls between two splits. */
   private getOutterHalfMinor(lights: TrackedLight[]): TrackedLight[] {
-    const len = lights.length
-    if (len <= 2) return [...lights]
-
-    // For even numbers that divide nicely into halves
-    if (len % 4 === 0) {
-      const outterPerSide = len / 4 // 25% on each side = 50% total outter
-
-      const leftOutter = lights.slice(0, outterPerSide)
-      const rightOutter = lights.slice(len - outterPerSide)
-      return [...leftOutter, ...rightOutter]
-    } else {
-      // For odd numbers or numbers that don't divide evenly, minor gives less to outter
-      const outterPerSide = Math.floor(len / 4)
-
-      const leftOutter = lights.slice(0, outterPerSide)
-      const rightOutter = lights.slice(len - outterPerSide)
-
-      return [...leftOutter, ...rightOutter]
-    }
+    return this.getOuterHalf(lights, false)
   }
 
-  /**
-   * Retrieves the inner half of lights with more lights in inner area.
-   *
-   * Examples:
-   * - 4 lights: inner = [2,3], outter = [1,4] (50% inner, 50% outter)
-   * - 6 lights: inner = [3,4], outter = [1,2,5,6] (33% inner, 67% outter)
-   * - 8 lights: inner = [3,4,5,6], outter = [1,2,7,8] (50% inner, 50% outter)
-   *
-   * @param lights Array of TrackedLight
-   * @returns Array of TrackedLight
-   */
+  /** The inner half beside the smaller outer half, so the larger inner one. */
   private getInnerHalfMajor(lights: TrackedLight[]): TrackedLight[] {
-    const len = lights.length
-    if (len <= 2) return [...lights]
-
-    const outterLights = this.getOutterHalfMinor(lights)
-    const outterIds = new Set(outterLights.map((l) => l.id))
-    return lights.filter((light) => !outterIds.has(light.id))
+    return this.getInnerHalf(lights, false)
   }
 
-  /**
-   * Retrieves the inner half of lights with fewer lights in inner area.
-   *
-   * Examples:
-   * - 4 lights: inner = [2,3], outter = [1,4] (50% inner, 50% outter)
-   * - 6 lights: inner = [2,3,4,5], outter = [1,6] (67% inner, 33% outter)
-   * - 8 lights: inner = [3,4,5,6], outter = [1,2,7,8] (50% inner, 50% outter)
-   *
-   * Note: Major/minor only differs when lights don't divide evenly into halves.
-   *
-   * @param lights Array of TrackedLight
-   * @returns Array of TrackedLight
-   */
+  /** The inner half beside the larger outer half, so the smaller inner one. */
   private getInnerHalfMinor(lights: TrackedLight[]): TrackedLight[] {
-    const len = lights.length
-    if (len <= 2) return [...lights]
-
-    const outterLights = this.getOutterHalfMajor(lights)
-    const outterIds = new Set(outterLights.map((l) => l.id))
-    return lights.filter((light) => !outterIds.has(light.id))
+    return this.getInnerHalf(lights, true)
   }
 
   /**

@@ -25,11 +25,58 @@ function migrateEasingInActions(actions: unknown[]): unknown[] {
   })
 }
 
+/**
+ * Rewrites `half-beat` event nodes and action wait-condition literals to `beat`, in place, and
+ * returns whether anything changed. A file that held `half-beat` plays differently as `beat`: an
+ * event also fires on the first beat of each bar, which `half-beat` skipped, and a wait ends on
+ * the next beat, where nothing ended a `half-beat` wait.
+ */
+export function readHalfBeatAsBeat(nodes: unknown): boolean {
+  if (!nodes || typeof nodes !== 'object') {
+    return false
+  }
+  let changed = false
+  const n = nodes as { events?: unknown[]; actions?: unknown[] }
+
+  if (Array.isArray(n.events)) {
+    for (const ev of n.events) {
+      if (!ev || typeof ev !== 'object') continue
+      const e = ev as { eventType?: string }
+      if (e.eventType === 'half-beat') {
+        e.eventType = 'beat'
+        changed = true
+      }
+    }
+  }
+
+  if (Array.isArray(n.actions)) {
+    for (const act of n.actions) {
+      if (!act || typeof act !== 'object') continue
+      const timing = (act as { timing?: unknown }).timing
+      if (!timing || typeof timing !== 'object') continue
+      const t = timing as { waitForCondition?: unknown; waitUntilCondition?: unknown }
+      for (const vs of [t.waitForCondition, t.waitUntilCondition]) {
+        if (!vs || typeof vs !== 'object') continue
+        const v = vs as { source?: string; value?: unknown }
+        if (v.source === 'literal' && v.value === 'half-beat') {
+          v.value = 'beat'
+          changed = true
+        }
+      }
+    }
+  }
+
+  return changed
+}
+
 export function migrateEasingInNodeCueFile(value: unknown): unknown {
   if (!value || typeof value !== 'object' || !Array.isArray((value as { cues?: unknown }).cues)) {
     return value
   }
-  const file = value as { cues: Array<{ nodes?: { actions?: unknown[] } }> }
+  const file = value as {
+    group?: { id?: string }
+    cues: Array<{ nodes?: { actions?: unknown[] } }>
+  }
   const migratedCues = file.cues.map((cue) => {
     const actions = cue.nodes?.actions
     if (!Array.isArray(actions)) return cue
@@ -43,6 +90,19 @@ export function migrateEasingInNodeCueFile(value: unknown): unknown {
   })
   const out = { ...file, cues: migratedCues }
   migrateLegacyBearings(out)
+
+  let halfBeatChanged = false
+  for (const cue of out.cues) {
+    if (readHalfBeatAsBeat((cue as { nodes?: unknown }).nodes)) {
+      halfBeatChanged = true
+    }
+  }
+  if (halfBeatChanged) {
+    log.warn(
+      `[cue file] '${file.group?.id ?? '(unknown)'}': 'half-beat' reads as 'beat', which also fires on the first beat of each bar and ends a wait on the next beat.`,
+    )
+  }
+
   return out
 }
 
@@ -54,7 +114,10 @@ export function migrateEasingInEffectFile(value: unknown): unknown {
   ) {
     return value
   }
-  const file = value as { effects: Array<{ nodes?: { actions?: unknown[] } }> }
+  const file = value as {
+    group?: { id?: string }
+    effects: Array<{ nodes?: { actions?: unknown[] } }>
+  }
   const migratedEffects = file.effects.map((effect) => {
     const actions = effect.nodes?.actions
     if (!Array.isArray(actions)) return effect
@@ -66,7 +129,21 @@ export function migrateEasingInEffectFile(value: unknown): unknown {
       },
     }
   })
-  return { ...file, effects: migratedEffects }
+  const out = { ...file, effects: migratedEffects }
+
+  let halfBeatChanged = false
+  for (const effect of out.effects) {
+    if (readHalfBeatAsBeat((effect as { nodes?: unknown }).nodes)) {
+      halfBeatChanged = true
+    }
+  }
+  if (halfBeatChanged) {
+    log.warn(
+      `[effect file] '${file.group?.id ?? '(unknown)'}': 'half-beat' reads as 'beat', which also fires on the first beat of each bar and ends a wait on the next beat.`,
+    )
+  }
+
+  return out
 }
 
 /**

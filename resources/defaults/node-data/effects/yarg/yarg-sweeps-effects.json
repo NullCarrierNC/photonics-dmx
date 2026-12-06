@@ -1,0 +1,1471 @@
+{
+  "version": 2,
+  "cueVersion": 8,
+  "mode": "yarg",
+  "group": {
+    "id": "yarg-sweeps-effects",
+    "name": "Sweeps Effects",
+    "description": "Comets that run along one or two rows with a kick pedal dip for contrast."
+  },
+  "effects": [
+    {
+      "id": "effect-sweep-launch",
+      "mode": "yarg",
+      "name": "Sweep Launch",
+      "description": "Sends one comet along one or two rows over a time set in beats or milliseconds, fading each light in and out.",
+      "parameters": [],
+      "variables": [
+        {
+          "name": "lights",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "description": "First row, in the order the comet travels",
+          "isParameter": true
+        },
+        {
+          "name": "lightsB",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "description": "Second row, swept alongside the first (may be empty)",
+          "isParameter": true
+        },
+        {
+          "name": "layer",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 10,
+          "description": "DMX layer",
+          "isParameter": true
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "scope": "cue",
+          "initialValue": "white",
+          "description": "Comet colour",
+          "isParameter": true
+        },
+        {
+          "name": "brightness",
+          "type": "string",
+          "scope": "cue",
+          "initialValue": "high",
+          "description": "Comet brightness",
+          "isParameter": true,
+          "validValues": ["low", "medium", "high", "max"]
+        },
+        {
+          "name": "blendMode",
+          "type": "string",
+          "scope": "cue",
+          "initialValue": "mix",
+          "description": "Blend mode",
+          "isParameter": true,
+          "validValues": ["replace", "add", "mix"]
+        },
+        {
+          "name": "beats",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 1,
+          "description": "Pass length in beats of the song (0.85 of it is used)",
+          "isParameter": true
+        },
+        {
+          "name": "sweepMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "description": "Pass length in ms, used in place of beats when above 0",
+          "isParameter": true
+        },
+        {
+          "name": "fadeIn",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 60,
+          "description": "Fade-in per light (ms)",
+          "isParameter": true
+        },
+        {
+          "name": "fadeOutBeats",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0.2,
+          "description": "Fade-out per light as a share of a beat",
+          "isParameter": true
+        },
+        {
+          "name": "minStepMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 80,
+          "description": "Shortest step of the comet (ms)",
+          "isParameter": true
+        },
+        {
+          "name": "lowColor",
+          "type": "color",
+          "scope": "cue",
+          "initialValue": "transparent",
+          "description": "Colour each light fades to after the comet",
+          "isParameter": true
+        },
+        {
+          "name": "lowBrightness",
+          "type": "string",
+          "scope": "cue",
+          "initialValue": "low",
+          "description": "Brightness each light fades to",
+          "isParameter": true,
+          "validValues": ["low", "medium", "high", "max"]
+        },
+        {
+          "name": "lowOpacity",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "description": "Opacity each light fades to, 0 hands it back to the layers below and 1 keeps lowColor",
+          "isParameter": true
+        },
+        {
+          "name": "holdMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "description": "How long each light keeps lowColor after the pass (ms), until a later effect on the layer takes it",
+          "isParameter": true
+        },
+        {
+          "name": "tempoScaled",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 1,
+          "description": "1 doubles the beats and the fade-out from 110 BPM (half time), 0 keeps them as written",
+          "isParameter": true
+        },
+        {
+          "name": "beatMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 500,
+          "isParameter": false
+        },
+        {
+          "name": "timeScale",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 1,
+          "isParameter": false
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 1,
+          "isParameter": false
+        },
+        {
+          "name": "passMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "fadeOutMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "travelMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "maxSteps",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 1,
+          "isParameter": false
+        },
+        {
+          "name": "rowCount",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "rowSteps",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "slotMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "rowFadeIn",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "rowHold",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "currentLight",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "idx",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "stepIndex",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "groupDelay",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "restMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        }
+      ],
+      "nodes": {
+        "events": [],
+        "actions": [
+          {
+            "id": "sl-a-lit",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "currentLight"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "variable",
+                "name": "color"
+              },
+              "brightness": {
+                "source": "variable",
+                "name": "brightness"
+              },
+              "blendMode": {
+                "source": "variable",
+                "name": "blendMode"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitForTime": {
+                "source": "variable",
+                "name": "groupDelay"
+              },
+              "duration": {
+                "source": "variable",
+                "name": "rowFadeIn"
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "rowHold"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          },
+          {
+            "id": "sl-a-low",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "currentLight"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "variable",
+                "name": "lowColor"
+              },
+              "brightness": {
+                "source": "variable",
+                "name": "lowBrightness"
+              },
+              "blendMode": {
+                "source": "variable",
+                "name": "blendMode"
+              },
+              "opacity": {
+                "source": "variable",
+                "name": "lowOpacity"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "variable",
+                "name": "fadeOutMs"
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "restMs"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          },
+          {
+            "id": "sl-a-keep",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "currentLight"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "variable",
+                "name": "lowColor"
+              },
+              "brightness": {
+                "source": "variable",
+                "name": "lowBrightness"
+              },
+              "blendMode": {
+                "source": "variable",
+                "name": "blendMode"
+              },
+              "opacity": {
+                "source": "variable",
+                "name": "lowOpacity"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 0
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "holdMs"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          },
+          {
+            "id": "sl-b-lit",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "currentLight"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "variable",
+                "name": "color"
+              },
+              "brightness": {
+                "source": "variable",
+                "name": "brightness"
+              },
+              "blendMode": {
+                "source": "variable",
+                "name": "blendMode"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitForTime": {
+                "source": "variable",
+                "name": "groupDelay"
+              },
+              "duration": {
+                "source": "variable",
+                "name": "rowFadeIn"
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "rowHold"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          },
+          {
+            "id": "sl-b-low",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "currentLight"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "variable",
+                "name": "lowColor"
+              },
+              "brightness": {
+                "source": "variable",
+                "name": "lowBrightness"
+              },
+              "blendMode": {
+                "source": "variable",
+                "name": "blendMode"
+              },
+              "opacity": {
+                "source": "variable",
+                "name": "lowOpacity"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "variable",
+                "name": "fadeOutMs"
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "restMs"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          },
+          {
+            "id": "sl-b-keep",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "currentLight"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "variable",
+                "name": "lowColor"
+              },
+              "brightness": {
+                "source": "variable",
+                "name": "lowBrightness"
+              },
+              "blendMode": {
+                "source": "variable",
+                "name": "blendMode"
+              },
+              "opacity": {
+                "source": "variable",
+                "name": "lowOpacity"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 0
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "holdMs"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          }
+        ],
+        "logic": [
+          {
+            "id": "sl-tempo",
+            "type": "logic",
+            "logicType": "tempo",
+            "assignBeatMs": "beatMs",
+            "fallbackBeatMs": {
+              "source": "literal",
+              "value": 500
+            },
+            "minBeatMs": {
+              "source": "literal",
+              "value": 250
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignCycles": "timeScale",
+            "cycleBands": [110],
+            "cycleValues": [1, 2]
+          },
+          {
+            "id": "sl-scale",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "1 + tempoScaled * (timeScale - 1)",
+            "assignTo": "scale"
+          },
+          {
+            "id": "sl-pass",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "sweepMs + (1 - sign(sweepMs)) * beats * scale * beatMs * 0.85",
+            "assignTo": "passMs"
+          },
+          {
+            "id": "sl-fade-out",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "clamp(fadeOutBeats * scale * beatMs, 60, passMs / 2)",
+            "assignTo": "fadeOutMs"
+          },
+          {
+            "id": "sl-travel",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "passMs - fadeOutMs",
+            "assignTo": "travelMs"
+          },
+          {
+            "id": "sl-max-steps",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "max(1, floor(travelMs / max(1, minStepMs)))",
+            "assignTo": "maxSteps"
+          },
+          {
+            "id": "sl-a-count",
+            "type": "logic",
+            "logicType": "array-length",
+            "sourceVariable": "lights",
+            "assignTo": "rowCount"
+          },
+          {
+            "id": "sl-a-steps",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "min(rowCount, maxSteps)",
+            "assignTo": "rowSteps"
+          },
+          {
+            "id": "sl-a-slot",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "travelMs / max(1, rowSteps)",
+            "assignTo": "slotMs"
+          },
+          {
+            "id": "sl-a-fade-in",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "min(fadeIn, slotMs)",
+            "assignTo": "rowFadeIn"
+          },
+          {
+            "id": "sl-a-hold",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "slotMs - rowFadeIn",
+            "assignTo": "rowHold"
+          },
+          {
+            "id": "sl-a-each",
+            "type": "logic",
+            "logicType": "for-each-light",
+            "sourceVariable": "lights",
+            "currentLightVariable": "currentLight",
+            "currentIndexVariable": "idx"
+          },
+          {
+            "id": "sl-a-step",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "floor(idx * rowSteps / max(1, rowCount))",
+            "assignTo": "stepIndex"
+          },
+          {
+            "id": "sl-a-delay",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "stepIndex * slotMs",
+            "assignTo": "groupDelay"
+          },
+          {
+            "id": "sl-a-rest",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "max(0, travelMs - (stepIndex + 1) * slotMs)",
+            "assignTo": "restMs"
+          },
+          {
+            "id": "sl-b-count",
+            "type": "logic",
+            "logicType": "array-length",
+            "sourceVariable": "lightsB",
+            "assignTo": "rowCount"
+          },
+          {
+            "id": "sl-b-steps",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "min(rowCount, maxSteps)",
+            "assignTo": "rowSteps"
+          },
+          {
+            "id": "sl-b-slot",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "travelMs / max(1, rowSteps)",
+            "assignTo": "slotMs"
+          },
+          {
+            "id": "sl-b-fade-in",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "min(fadeIn, slotMs)",
+            "assignTo": "rowFadeIn"
+          },
+          {
+            "id": "sl-b-hold",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "slotMs - rowFadeIn",
+            "assignTo": "rowHold"
+          },
+          {
+            "id": "sl-b-each",
+            "type": "logic",
+            "logicType": "for-each-light",
+            "sourceVariable": "lightsB",
+            "currentLightVariable": "currentLight",
+            "currentIndexVariable": "idx"
+          },
+          {
+            "id": "sl-b-step",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "floor(idx * rowSteps / max(1, rowCount))",
+            "assignTo": "stepIndex"
+          },
+          {
+            "id": "sl-b-delay",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "stepIndex * slotMs",
+            "assignTo": "groupDelay"
+          },
+          {
+            "id": "sl-b-rest",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "max(0, travelMs - (stepIndex + 1) * slotMs)",
+            "assignTo": "restMs"
+          }
+        ],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectListeners": [
+          {
+            "id": "launch-listener",
+            "type": "effect-listener",
+            "label": "Sweep Launch Entry",
+            "outputs": []
+          }
+        ],
+        "notes": [
+          {
+            "id": "sl-note-1",
+            "type": "notes",
+            "label": "Notes",
+            "title": "Pass and steps",
+            "style": "notes",
+            "note": "The pass is sweepMs, or 0.85 of the beats so a comet per beat lands before the next. Steps never go under minStepMs, so long rows light neighbours together."
+          },
+          {
+            "id": "sl-note-2",
+            "type": "notes",
+            "label": "Notes",
+            "title": "Two rows",
+            "style": "notes",
+            "note": "Each row runs its own steps over the same pass, so front and back sweep side by side. A lowOpacity of 0 hands each light back to the layers below, and 1 keeps lowColor."
+          },
+          {
+            "id": "sl-note-3",
+            "type": "notes",
+            "label": "Notes",
+            "title": "Half time",
+            "style": "notes",
+            "note": "Fast songs set timeScale to 2, and a tempoScaled of 1 doubles the beats and fade-out to match. A tempoScaled of 0, or a pass in milliseconds, keeps them as written."
+          }
+        ]
+      },
+      "connections": [
+        {
+          "from": "launch-listener",
+          "to": "sl-tempo"
+        },
+        {
+          "from": "sl-tempo",
+          "to": "sl-scale"
+        },
+        {
+          "from": "sl-scale",
+          "to": "sl-pass"
+        },
+        {
+          "from": "sl-pass",
+          "to": "sl-fade-out"
+        },
+        {
+          "from": "sl-fade-out",
+          "to": "sl-travel"
+        },
+        {
+          "from": "sl-travel",
+          "to": "sl-max-steps"
+        },
+        {
+          "from": "sl-max-steps",
+          "to": "sl-a-count"
+        },
+        {
+          "from": "sl-a-count",
+          "to": "sl-a-steps"
+        },
+        {
+          "from": "sl-a-steps",
+          "to": "sl-a-slot"
+        },
+        {
+          "from": "sl-a-slot",
+          "to": "sl-a-fade-in"
+        },
+        {
+          "from": "sl-a-fade-in",
+          "to": "sl-a-hold"
+        },
+        {
+          "from": "sl-a-hold",
+          "to": "sl-a-each"
+        },
+        {
+          "from": "sl-a-each",
+          "to": "sl-a-step",
+          "fromPort": "each"
+        },
+        {
+          "from": "sl-a-step",
+          "to": "sl-a-delay"
+        },
+        {
+          "from": "sl-a-delay",
+          "to": "sl-a-rest"
+        },
+        {
+          "from": "sl-a-rest",
+          "to": "sl-a-lit"
+        },
+        {
+          "from": "sl-a-lit",
+          "to": "sl-a-low"
+        },
+        {
+          "from": "sl-a-low",
+          "to": "sl-a-keep"
+        },
+        {
+          "from": "sl-a-each",
+          "to": "sl-b-count",
+          "fromPort": "done"
+        },
+        {
+          "from": "sl-b-count",
+          "to": "sl-b-steps"
+        },
+        {
+          "from": "sl-b-steps",
+          "to": "sl-b-slot"
+        },
+        {
+          "from": "sl-b-slot",
+          "to": "sl-b-fade-in"
+        },
+        {
+          "from": "sl-b-fade-in",
+          "to": "sl-b-hold"
+        },
+        {
+          "from": "sl-b-hold",
+          "to": "sl-b-each"
+        },
+        {
+          "from": "sl-b-each",
+          "to": "sl-b-step",
+          "fromPort": "each"
+        },
+        {
+          "from": "sl-b-step",
+          "to": "sl-b-delay"
+        },
+        {
+          "from": "sl-b-delay",
+          "to": "sl-b-rest"
+        },
+        {
+          "from": "sl-b-rest",
+          "to": "sl-b-lit"
+        },
+        {
+          "from": "sl-b-lit",
+          "to": "sl-b-low"
+        },
+        {
+          "from": "sl-b-low",
+          "to": "sl-b-keep"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "launch-listener": {
+            "x": 219.68042163178325,
+            "y": -1.488880658056587
+          },
+          "sl-tempo": {
+            "x": 210.3693897984922,
+            "y": 81.27223542379215
+          },
+          "sl-scale": {
+            "x": 201.89473157003522,
+            "y": 183.68357305089012
+          },
+          "sl-pass": {
+            "x": 190.44707830250263,
+            "y": 282.65099470084533
+          },
+          "sl-fade-out": {
+            "x": 209.3460260629654,
+            "y": 385.3519542007707
+          },
+          "sl-travel": {
+            "x": 204.82038585469127,
+            "y": 486.5198589139618
+          },
+          "sl-max-steps": {
+            "x": 191.02785308659077,
+            "y": 581.2811113158241
+          },
+          "sl-a-count": {
+            "x": 200.02183206379414,
+            "y": 686.9349203822203
+          },
+          "sl-a-steps": {
+            "x": 189.54606601782143,
+            "y": 784.0681158029474
+          },
+          "sl-a-slot": {
+            "x": 203.8077504467219,
+            "y": 886.485302365385
+          },
+          "sl-a-fade-in": {
+            "x": 195.68744832277298,
+            "y": 985.952382477466
+          },
+          "sl-a-hold": {
+            "x": 197.90645346976817,
+            "y": 1085.6903615901247
+          },
+          "sl-a-each": {
+            "x": 190.54293968901038,
+            "y": 1182.1789659811184
+          },
+          "sl-a-step": {
+            "x": 6.987431740388274,
+            "y": 1308.346947700251
+          },
+          "sl-a-delay": {
+            "x": 10.559656072407961,
+            "y": 1404.867275687866
+          },
+          "sl-a-rest": {
+            "x": -9.302145760506392,
+            "y": 1508.831153247971
+          },
+          "sl-a-lit": {
+            "x": 9.559462549164891,
+            "y": 1605.8662286838517
+          },
+          "sl-a-low": {
+            "x": -0.47949434258043766,
+            "y": 1747.4734820472077
+          },
+          "sl-a-keep": {
+            "x": 2.289504060521722,
+            "y": 1886.5244489340112
+          },
+          "sl-b-count": {
+            "x": 391.0454825088382,
+            "y": 1308.8549955645576
+          },
+          "sl-b-steps": {
+            "x": 406.2488281056285,
+            "y": 1403.5918216616847
+          },
+          "sl-b-slot": {
+            "x": 410.46737115085125,
+            "y": 1507.1501153628342
+          },
+          "sl-b-fade-in": {
+            "x": 410.83796442113817,
+            "y": 1606.3557580616325
+          },
+          "sl-b-hold": {
+            "x": 390.0652410052717,
+            "y": 1706.466948674526
+          },
+          "sl-b-each": {
+            "x": 396.9792655594647,
+            "y": 1806.6373767997138
+          },
+          "sl-b-step": {
+            "x": 248.96514247730374,
+            "y": 1927.743077205494
+          },
+          "sl-b-delay": {
+            "x": 268.4867598079145,
+            "y": 2026.6863201744854
+          },
+          "sl-b-rest": {
+            "x": 258.40711796842515,
+            "y": 2130.3322780970484
+          },
+          "sl-b-lit": {
+            "x": 253.5893950946629,
+            "y": 2227.3087398256175
+          },
+          "sl-b-low": {
+            "x": 250.3245222326368,
+            "y": 2368.164400086738
+          },
+          "sl-b-keep": {
+            "x": 258.8906966112554,
+            "y": 2507.921344258357
+          },
+          "sl-note-1": {
+            "x": 219.68042163178325,
+            "y": -161.4888806580566
+          },
+          "sl-note-2": {
+            "x": 219.68042163178325,
+            "y": -301.4888806580566
+          },
+          "sl-note-3": {
+            "x": 219.68042163178325,
+            "y": -441.4888806580566
+          }
+        },
+        "viewport": {
+          "x": 449.4240680022631,
+          "y": -574.9121738501126,
+          "zoom": 0.75
+        }
+      }
+    },
+    {
+      "id": "effect-sweep-kick-dip",
+      "mode": "yarg",
+      "name": "Kick Pedal Dip",
+      "description": "Keeps the lights a little dim, and each kick pedal hit clears it so they pop in their own colour before settling back.",
+      "parameters": [],
+      "variables": [
+        {
+          "name": "lights",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "description": "Target lights",
+          "isParameter": true
+        },
+        {
+          "name": "layer",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 40,
+          "description": "DMX layer",
+          "isParameter": true
+        },
+        {
+          "name": "depth",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0.1,
+          "description": "Opacity of the black veil between kick pedal hits, 0 to 1",
+          "isParameter": true
+        },
+        {
+          "name": "snapMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 40,
+          "description": "Time to clear the veil (ms)",
+          "isParameter": true
+        },
+        {
+          "name": "holdMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 80,
+          "description": "Time the veil stays clear (ms)",
+          "isParameter": true
+        },
+        {
+          "name": "settleBeats",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0.6,
+          "description": "Time to settle back, as a share of a beat",
+          "isParameter": true
+        },
+        {
+          "name": "beatMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 500,
+          "isParameter": false
+        },
+        {
+          "name": "settleMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 300,
+          "isParameter": false
+        }
+      ],
+      "nodes": {
+        "events": [],
+        "actions": [
+          {
+            "id": "dip-clear",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "black"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "medium"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "mix"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "variable",
+                "name": "snapMs"
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "holdMs"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          },
+          {
+            "id": "dip-settle-back",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "black"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "medium"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "mix"
+              },
+              "opacity": {
+                "source": "variable",
+                "name": "depth"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "variable",
+                "name": "settleMs"
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 3600000
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          }
+        ],
+        "logic": [
+          {
+            "id": "dip-tempo",
+            "type": "logic",
+            "logicType": "tempo",
+            "assignBeatMs": "beatMs",
+            "fallbackBeatMs": {
+              "source": "literal",
+              "value": 500
+            }
+          },
+          {
+            "id": "dip-settle",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "settleBeats * beatMs",
+            "assignTo": "settleMs"
+          }
+        ],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectListeners": [
+          {
+            "id": "dip-listener",
+            "type": "effect-listener",
+            "label": "Kick Pedal Dip Entry",
+            "outputs": []
+          }
+        ],
+        "notes": [
+          {
+            "id": "dip-note-1",
+            "type": "notes",
+            "label": "Notes",
+            "title": "Held at its depth",
+            "style": "notes",
+            "note": "The veil holds at its depth between kick pedal hits. Each kick pedal hit restarts it from the veil it leaves."
+          }
+        ]
+      },
+      "connections": [
+        {
+          "from": "dip-listener",
+          "to": "dip-tempo"
+        },
+        {
+          "from": "dip-tempo",
+          "to": "dip-settle"
+        },
+        {
+          "from": "dip-settle",
+          "to": "dip-clear"
+        },
+        {
+          "from": "dip-clear",
+          "to": "dip-settle-back"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "dip-listener": {
+            "x": 2.282458448782563,
+            "y": -0.2459413488395512
+          },
+          "dip-tempo": {
+            "x": 9.414371073246002,
+            "y": 81.30561454966664
+          },
+          "dip-settle": {
+            "x": 5.1629252806305885,
+            "y": 186.0914971465245
+          },
+          "dip-clear": {
+            "x": 6.115259025245905,
+            "y": 281.7216045819223
+          },
+          "dip-settle-back": {
+            "x": 2.839056445285678,
+            "y": 425.08518810151145
+          },
+          "dip-note-1": {
+            "x": 2.282458448782563,
+            "y": -160.24594134883955
+          }
+        },
+        "viewport": {
+          "x": 595.6136889292393,
+          "y": 100.68528246774804,
+          "zoom": 0.75
+        }
+      }
+    }
+  ],
+  "bundled": true
+}

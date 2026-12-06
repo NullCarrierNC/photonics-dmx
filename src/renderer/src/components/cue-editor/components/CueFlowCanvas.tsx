@@ -16,7 +16,6 @@ import type { EditorNode, EventOption, NotesVariant } from '../lib/types'
 import {
   getEffectTypesForCueKind,
   LOGIC_NODE_META,
-  NODE_LOGIC_TYPES,
   type LogicNode,
   type NodeEffectType,
   type NodeCueKind,
@@ -27,7 +26,9 @@ import type {
   NetEventNode,
 } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import { getDefaultEventOption } from '../lib/options'
+import { logicTypesFor } from '../lib/logicNodeFactories'
 import { NODE_DRAG_MIME, parseNodeDrag, type NodeDragPayload } from '../lib/nodeDragPayload'
+import { isDialogOpen, subscribeToPage } from '../../../utils/openDialogs'
 
 type Props = {
   nodes: EditorNode[]
@@ -107,6 +108,10 @@ const CueFlowCanvas: React.FC<Props> = ({
 
   const menuRef = React.useRef<HTMLDivElement>(null)
   const reactFlowInstanceRef = React.useRef<ReactFlowInstance | null>(null)
+
+  // An open dialog owns the keyboard wherever focus sits, so Backspace leaves the graph behind it
+  // alone. The Cue Editor has no undo for a deleted node.
+  const dialogOpen = React.useSyncExternalStore(subscribeToPage, isDialogOpen)
 
   const handleInit = React.useCallback(
     (instance: ReactFlowInstance) => {
@@ -245,12 +250,13 @@ const CueFlowCanvas: React.FC<Props> = ({
         onPaneClick={onPaneClick}
         onPaneContextMenu={onPaneContextMenu}
         nodeTypes={nodeTypes}
+        deleteKeyCode={dialogOpen ? null : 'Backspace'}
         fitView
         className="rounded-b-lg"
         proOptions={{ hideAttribution: true }}>
         <Panel
           position="top-left"
-          className="w-full max-w-full bg-white/80 dark:bg-gray-900/80 pl-2 pr-6 py-1 text-[11px] rounded shadow flex items-center justify-between gap-4 box-border">
+          className="w-full max-w-full bg-white/80 dark:bg-gray-900/80 pl-2 pr-6 py-1 text-[11px] rounded-sm shadow-sm flex items-center justify-between gap-4 box-border">
           <div className="min-w-0 truncate">
             {selectedCueName ? `Cue: ${selectedCueName}` : 'Select or add a cue'}
           </div>
@@ -259,7 +265,7 @@ const CueFlowCanvas: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onGraphPrettify}
-                className="px-2 py-0.5 rounded border border-gray-400 dark:border-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700"
+                className="px-2 py-0.5 rounded-sm border border-gray-400 dark:border-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700"
                 title="Re-layout graph nodes">
                 Graph Prettier
               </button>
@@ -268,7 +274,7 @@ const CueFlowCanvas: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onJsonToggle}
-                className="px-2 py-0.5 rounded border border-gray-400 dark:border-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700"
+                className="px-2 py-0.5 rounded-sm border border-gray-400 dark:border-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700"
                 title="Edit cue JSON">
                 JSON
               </button>
@@ -285,9 +291,11 @@ const CueFlowCanvas: React.FC<Props> = ({
         <Controls />
         <Background gap={16} size={0.5} />
       </ReactFlow>
+      {/* The menus sit above the canvas and below the dialog layer (z-50), so an open dialog covers
+          them. */}
       {contextMenu && (
         <div
-          className="fixed bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded shadow-lg text-xs z-[9999]"
+          className="fixed bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-sm shadow-lg text-xs z-40"
           style={{ top: contextMenu.y, left: contextMenu.x }}>
           <button
             className="block w-full text-left px-3 py-1 hover:bg-gray-100 dark:hover:bg-gray-700"
@@ -299,7 +307,7 @@ const CueFlowCanvas: React.FC<Props> = ({
       {paneContextMenu && (
         <div
           ref={menuRef}
-          className="fixed bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded shadow-lg text-xs z-[9999] max-h-[80vh] overflow-y-auto"
+          className="fixed bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-sm shadow-lg text-xs z-40 max-h-[80vh] overflow-y-auto"
           style={{ top: paneContextMenu.y, left: paneContextMenu.x }}>
           {editorMode === 'cue' && (
             <>
@@ -370,7 +378,7 @@ const CueFlowCanvas: React.FC<Props> = ({
           <div className="px-3 py-1 font-semibold italic text-amber-800 dark:text-amber-100 bg-amber-50 dark:bg-amber-900/30 border-t border-b border-amber-400 dark:border-amber-600">
             Logic Nodes
           </div>
-          {[...NODE_LOGIC_TYPES]
+          {logicTypesFor(editorMode)
             .sort((a, b) => LOGIC_NODE_META[a].label.localeCompare(LOGIC_NODE_META[b].label))
             .map((logicType) => (
               <button

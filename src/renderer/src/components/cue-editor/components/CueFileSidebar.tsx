@@ -1,17 +1,9 @@
 import React, { useMemo, useState } from 'react'
+import ConfirmModal from '../../ConfirmModal'
 import { FaTrash } from 'react-icons/fa'
 import type { NodeCueFileSummary } from '../../../../../photonics-dmx/cues/node/loader/NodeCueLoader'
 import type { EffectFileSummary } from '../../../../../photonics-dmx/cues/node/loader/EffectLoader'
-import type {
-  NodeCueMode,
-  NodeCueKind,
-  NetNodeCueDefinition,
-  AudioNodeCueDefinition,
-  YargEffectDefinition,
-  AudioEffectDefinition,
-  NodeCueFile,
-  EffectFile,
-} from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
+import type { NodeCueMode, NodeCueKind } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import type { EditorDocument } from '../lib/types'
 
 type Props = {
@@ -29,14 +21,7 @@ type Props = {
   onAddEffect: () => void
   onRemoveCue: (cueId: string) => void
   onRemoveEffect: (effectId: string) => void
-  onSelectCue: (
-    cue:
-      | NetNodeCueDefinition
-      | AudioNodeCueDefinition
-      | YargEffectDefinition
-      | AudioEffectDefinition
-      | null,
-  ) => void
+  onSelectCue: (cueId: string) => void
 }
 
 const CueFileSidebar: React.FC<Props> = ({
@@ -68,24 +53,27 @@ const CueFileSidebar: React.FC<Props> = ({
   const items = useMemo(() => {
     if (!editorDoc) return []
     if (editorDoc.mode === 'effect') {
-      return [...(editorDoc.file as EffectFile).effects].sort((a, b) =>
+      return [...editorDoc.file.effects].sort((a, b) =>
         (a.name ?? '').localeCompare(b.name ?? '', undefined, { sensitivity: 'base' }),
       )
     }
-    const cues = (editorDoc.file as NodeCueFile).cues
+    const cues = editorDoc.file.cues
     const rawItems = cues.filter((c) => c.kind === cueKind)
     return [...rawItems].sort((a, b) =>
       (a.name ?? '').localeCompare(b.name ?? '', undefined, { sensitivity: 'base' }),
     )
   }, [editorDoc, cueKind])
 
-  // Use the appropriate file list based on editor mode, sorted alphabetically by group name
+  // Use the appropriate file list based on editor mode, sorted alphabetically by group name. A cue
+  // file that failed to load has no cues of either kind, and is listed under both with its reason.
   const displayFileList = useMemo(() => {
     const base = isEffectMode ? effectFileList : fileList
     const filtered = isEffectMode
       ? base
-      : (base as NodeCueFileSummary[]).filter((file) =>
-          cueKind === 'lighting' ? file.lightingCueCount > 0 : file.motionCueCount > 0,
+      : (base as NodeCueFileSummary[]).filter(
+          (file) =>
+            (cueKind === 'lighting' ? file.lightingCueCount > 0 : file.motionCueCount > 0) ||
+            (file.cueCount === 0 && (file.errors?.length ?? 0) > 0),
         )
     return [...filtered].sort((a, b) =>
       (a.groupName ?? '').localeCompare(b.groupName ?? '', undefined, {
@@ -96,7 +84,7 @@ const CueFileSidebar: React.FC<Props> = ({
 
   return (
     <aside className="bg-white dark:bg-gray-900 rounded-lg shadow-inner p-3 overflow-hidden flex flex-col flex-1 min-h-0">
-      <div className="flex items-center justify-between mb-3 flex-shrink-0">
+      <div className="flex items-center justify-between mb-3 shrink-0">
         <h3 className="font-semibold">Files ({mode.toUpperCase()})</h3>
         <button className="text-xs text-blue-500 hover:underline" onClick={onReload}>
           Reload
@@ -113,7 +101,7 @@ const CueFileSidebar: React.FC<Props> = ({
         {displayFileList.map((file) => (
           <button
             key={file.path}
-            className={`w-full text-left border rounded px-2 py-1 text-xs ${editorDoc?.path === file.path ? 'border-blue-500 bg-blue-50 dark:bg-blue-900 dark:border-blue-400' : 'border-gray-200 dark:border-gray-700'}`}
+            className={`w-full text-left border rounded-sm px-2 py-1 text-xs ${editorDoc?.path === file.path ? 'border-blue-500 bg-blue-50 dark:bg-blue-900 dark:border-blue-400' : 'border-gray-200 dark:border-gray-700'}`}
             onClick={() =>
               isEffectMode
                 ? onSelectEffectFile(file as EffectFileSummary)
@@ -131,11 +119,29 @@ const CueFileSidebar: React.FC<Props> = ({
                   : (file as NodeCueFileSummary).motionCueCount}{' '}
               {itemCountLabel}
             </div>
+            {file.errors?.map((message) => (
+              <div
+                key={message}
+                className="text-[10px] text-red-600 dark:text-red-400 wrap-break-word">
+                {message}
+              </div>
+            ))}
+            {[
+              ...(file.migrations ?? []),
+              ...(file.unsaved ?? []),
+              ...(file.rename ? [file.rename] : []),
+            ].map((message) => (
+              <div
+                key={message}
+                className="text-[10px] text-amber-600 dark:text-amber-400 wrap-break-word">
+                {message}
+              </div>
+            ))}
           </button>
         ))}
       </div>
       <div className="mt-4 border-t border-gray-200 dark:border-gray-800 pt-4 flex-1 min-h-0 flex flex-col overflow-hidden">
-        <div className="flex justify-between items-center mb-2 flex-shrink-0">
+        <div className="flex justify-between items-center mb-2 shrink-0">
           <h3 className="font-semibold text-sm">{listLabel}</h3>
           <button
             className="text-blue-500 text-xs hover:underline"
@@ -147,8 +153,8 @@ const CueFileSidebar: React.FC<Props> = ({
           {items.map((item) => (
             <div key={item.id} className="flex items-center gap-2">
               <button
-                className={`flex-1 text-left px-2 py-1 rounded border ${selectedCueId === item.id ? 'border-blue-500 bg-blue-50 dark:bg-blue-900 dark:border-blue-400' : 'border-gray-200 dark:border-gray-700'}`}
-                onClick={() => onSelectCue(item)}>
+                className={`flex-1 text-left px-2 py-1 rounded-sm border ${selectedCueId === item.id ? 'border-blue-500 bg-blue-50 dark:bg-blue-900 dark:border-blue-400' : 'border-gray-200 dark:border-gray-700'}`}
+                onClick={() => onSelectCue(item.id)}>
                 {item.name}
               </button>
               <button
@@ -171,42 +177,27 @@ const CueFileSidebar: React.FC<Props> = ({
         (() => {
           const target = items.find((i) => i.id === pendingRemoveId)
           return (
-            <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="remove-confirm-title">
-              <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-4 max-w-sm text-sm space-y-3">
-                <p id="remove-confirm-title" className="font-semibold">
-                  Remove {isEffectMode ? 'effect' : 'cue'}?
-                </p>
-                <p className="text-gray-600 dark:text-gray-400">
+            <ConfirmModal
+              isOpen
+              title={`Remove ${isEffectMode ? 'effect' : 'cue'}?`}
+              message={
+                <>
                   Remove <span className="font-medium">{target?.name ?? pendingRemoveId}</span> from
                   this file?
-                </p>
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isEffectMode) {
-                        onRemoveEffect(pendingRemoveId)
-                      } else {
-                        onRemoveCue(pendingRemoveId)
-                      }
-                      setPendingRemoveId(null)
-                    }}
-                    className="px-3 py-1.5 text-sm font-medium rounded text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500">
-                    Remove
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPendingRemoveId(null)}
-                    className="px-3 py-1.5 text-sm font-medium rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-400">
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            </div>
+                </>
+              }
+              confirmLabel="Remove"
+              danger
+              onConfirm={() => {
+                if (isEffectMode) {
+                  onRemoveEffect(pendingRemoveId)
+                } else {
+                  onRemoveCue(pendingRemoveId)
+                }
+                setPendingRemoveId(null)
+              }}
+              onCancel={() => setPendingRemoveId(null)}
+            />
           )
         })()}
     </aside>

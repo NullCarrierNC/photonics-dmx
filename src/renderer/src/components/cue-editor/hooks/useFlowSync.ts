@@ -43,11 +43,6 @@ const areParameterDefinitionsEqual = (
   })
 }
 
-const buildDefaultValueSource = (def: VariableDefinition): ValueSource => ({
-  source: 'literal',
-  value: def.initialValue,
-})
-
 export function useFlowSync({
   setNodes,
   setEdges,
@@ -86,9 +81,12 @@ export function useFlowSync({
             valuesChanged = true
           }
         }
+        // A raiser's literal holds no array, so an array parameter is left to the effect's
+        // initial value.
         for (const paramDef of parameterDefinitions) {
-          if (nextParameterValues[paramDef.name] === undefined) {
-            nextParameterValues[paramDef.name] = buildDefaultValueSource(paramDef)
+          const initialValue = paramDef.initialValue
+          if (nextParameterValues[paramDef.name] === undefined && !Array.isArray(initialValue)) {
+            nextParameterValues[paramDef.name] = { source: 'literal', value: initialValue }
             valuesChanged = true
           }
         }
@@ -126,11 +124,9 @@ export function useFlowSync({
         | AudioEffectDefinition
         | null,
     ) => {
-      const isEffect = cue != null && 'mode' in cue && (cue.mode === 'yarg' || cue.mode === 'audio')
-
-      const { nodes: flowNodes, edges: flowEdges } = isEffect
-        ? effectToFlow(cue as YargEffectDefinition | AudioEffectDefinition)
-        : cueToFlow(cue as NetNodeCueDefinition | AudioNodeCueDefinition | null, effectDefinitions)
+      // An effect definition carries its mode. A cue definition has none.
+      const { nodes: flowNodes, edges: flowEdges } =
+        cue && 'mode' in cue ? effectToFlow(cue) : cueToFlow(cue, effectDefinitions)
 
       setNodes(flowNodes)
       setEdges(flowEdges)

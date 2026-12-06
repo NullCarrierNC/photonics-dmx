@@ -1,18 +1,12 @@
-import React, { useCallback, useState, useEffect } from 'react'
+import React, { useState, useEffect } from 'react'
 import { CueData } from '../../../photonics-dmx/cues/types/cueTypes'
 import { addIpcListener, removeIpcListener } from '../utils/ipcHelpers'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import type { Rb3GameModeSchedulePayload } from '../../../shared/ipcTypes'
-import {
-  setListenCueData,
-  getMotionEnabled,
-  getRb3CueGroups,
-  getRb3MotionCueGroups,
-  getAvailableRb3MotionCues,
-  getActiveRb3MotionCue,
-} from '../ipcApi'
-import { useAtom } from 'jotai'
-import { rb3eListenerEnabledAtom } from '../atoms'
+import { setListenCueData, getRb3CueGroups } from '../ipcApi'
+import { useRunningMotionLabels } from '../hooks/useRunningMotionLabels'
+import { useAtom, useAtomValue } from 'jotai'
+import { rb3eListenerEnabledAtom, rb3RunningModeAtom } from '../atoms'
 import { createLogger } from '../../../shared/logger'
 const log = createLogger('CuePreviewRb3e')
 
@@ -57,12 +51,14 @@ const CuePreviewRb3e: React.FC<CuePreviewRb3eProps> = ({ className = '' }) => {
   const [rb3eListenerEnabled] = useAtom(rb3eListenerEnabledAtom)
   // Game-mode primary cue + countdown (live only; pushed from the RB3 game-mode manager).
   const [primaryGroupLabel, setPrimaryGroupLabel] = useState<string | null>(null)
+  const directMode = useAtomValue(rb3RunningModeAtom) === 'direct'
   const [schedule, setSchedule] = useState<Rb3GameModeSchedulePayload | null>(null)
   const [remainingSec, setRemainingSec] = useState<number | null>(null)
-  // Active motion cue (mirrors the YARG preview's motion block).
-  const [motionEnabled, setMotionEnabled] = useState(false)
-  const [motionGroupLabel, setMotionGroupLabel] = useState<string | null>(null)
-  const [motionCueLabel, setMotionCueLabel] = useState<string | null>(null)
+  const {
+    motionEnabled,
+    groupLabel: motionGroupLabel,
+    cueLabel: motionCueLabel,
+  } = useRunningMotionLabels('rb3')
 
   // Listen for cue events when RB3E listener is enabled
   useEffect(() => {
@@ -86,7 +82,7 @@ const CuePreviewRb3e: React.FC<CuePreviewRb3eProps> = ({ className = '' }) => {
       setColorBanks((prev) => nextColorBanks(prev, cueData))
       setCurrentCueData(cueData)
     }
-    const handlePrimaryChange = async (payload: { groupId: string | null }) => {
+    const applyPrimaryChange = async (payload: { groupId: string | null }): Promise<void> => {
       if (!payload.groupId) {
         setPrimaryGroupLabel(null)
         return
@@ -107,6 +103,9 @@ const CuePreviewRb3e: React.FC<CuePreviewRb3eProps> = ({ className = '' }) => {
           : Math.max(0, Math.ceil((payload.deadlineMs - Date.now()) / 1000)),
       )
     }
+    const handlePrimaryChange = (payload: { groupId: string | null }): void => {
+      void applyPrimaryChange(payload)
+    }
     addIpcListener(RENDERER_RECEIVE.CUE_HANDLED, handleCueData)
     addIpcListener(RENDERER_RECEIVE.RB3_GAME_MODE_CUE_CHANGE, handlePrimaryChange)
     addIpcListener(RENDERER_RECEIVE.RB3_GAME_MODE_DEADLINE, handleDeadline)
@@ -118,72 +117,6 @@ const CuePreviewRb3e: React.FC<CuePreviewRb3eProps> = ({ className = '' }) => {
       removeIpcListener(RENDERER_RECEIVE.RB3_GAME_MODE_DEADLINE, handleDeadline)
     }
   }, [rb3eListenerEnabled])
-
-  // Resolve the active motion cue's group + cue labels (mirrors the YARG preview).
-  const loadMotionLabels = useCallback(async () => {
-    try {
-      const enabled = await getMotionEnabled()
-      setMotionEnabled(enabled === true)
-      if (!enabled) {
-        setMotionGroupLabel(null)
-        setMotionCueLabel(null)
-        return
-      }
-      const ref = await getActiveRb3MotionCue()
-      if (ref && typeof ref === 'object' && 'groupId' in ref) {
-        const r = ref as { groupId: string; cueId: string }
-        const groups = await getRb3MotionCueGroups()
-        setMotionGroupLabel(groups?.find((g) => g.id === r.groupId)?.name ?? r.groupId)
-        const cues = await getAvailableRb3MotionCues(r.groupId)
-        setMotionCueLabel(cues.find((c) => c.id === r.cueId)?.name ?? r.cueId)
-      } else {
-        setMotionGroupLabel(null)
-        setMotionCueLabel(null)
-      }
-    } catch {
-      setMotionGroupLabel(null)
-      setMotionCueLabel(null)
-    }
-  }, [])
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- async; setState only after awaited IPC
-    void loadMotionLabels()
-    const onRefresh = () => void loadMotionLabels()
-    addIpcListener(RENDERER_RECEIVE.MOTION_ENABLED_CHANGED, onRefresh)
-    addIpcListener(RENDERER_RECEIVE.RB3_MOTION_CUE_GROUPS_CHANGED, onRefresh)
-    return () => {
-      removeIpcListener(RENDERER_RECEIVE.MOTION_ENABLED_CHANGED, onRefresh)
-      removeIpcListener(RENDERER_RECEIVE.RB3_MOTION_CUE_GROUPS_CHANGED, onRefresh)
-    }
-  }, [loadMotionLabels])
-
-  useEffect(() => {
-    const onMotionCueChange = async (payload: {
-      ref: { groupId: string; cueId: string } | null
-    }) => {
-      if (!payload.ref) {
-        setMotionGroupLabel(null)
-        setMotionCueLabel(null)
-        return
-      }
-      try {
-        const groups = await getRb3MotionCueGroups()
-        setMotionGroupLabel(
-          groups?.find((g) => g.id === payload.ref!.groupId)?.name ?? payload.ref.groupId,
-        )
-        const cues = await getAvailableRb3MotionCues(payload.ref.groupId)
-        setMotionCueLabel(cues.find((c) => c.id === payload.ref!.cueId)?.name ?? payload.ref.cueId)
-      } catch {
-        setMotionGroupLabel(payload.ref.groupId)
-        setMotionCueLabel(payload.ref.cueId)
-      }
-    }
-    addIpcListener(RENDERER_RECEIVE.RB3_MOTION_CUE_CHANGE, onMotionCueChange)
-    return () => {
-      removeIpcListener(RENDERER_RECEIVE.RB3_MOTION_CUE_CHANGE, onMotionCueChange)
-    }
-  }, [])
 
   // Tick the countdown once a second while a live deadline is armed. Date.now stays out of render
   // (an impure call there is disallowed); the seconds remaining are derived here and on each push.
@@ -259,7 +192,7 @@ const CuePreviewRb3e: React.FC<CuePreviewRb3eProps> = ({ className = '' }) => {
                       return (
                         <div
                           key={i}
-                          className={`w-6 h-6 rounded border-2 flex items-center justify-center text-xs font-bold ${
+                          className={`w-6 h-6 rounded-sm border-2 flex items-center justify-center text-xs font-bold ${
                             isLit
                               ? `${config.bg} ${config.border} ${config.text}`
                               : `${config.inactiveBg} ${config.inactiveBorder} ${config.inactiveText}`
@@ -357,7 +290,7 @@ const CuePreviewRb3e: React.FC<CuePreviewRb3eProps> = ({ className = '' }) => {
                   return (
                     <div
                       key={i}
-                      className={`w-6 h-6 rounded border-2 flex items-center justify-center text-xs font-bold ${blendedText}`}
+                      className={`w-6 h-6 rounded-sm border-2 flex items-center justify-center text-xs font-bold ${blendedText}`}
                       style={{
                         backgroundColor: isBlended ? blendColor : 'rgb(17, 24, 39)', // bg-gray-950
                         borderColor: isBlended ? darkerBlendColor : 'rgb(17, 24, 39)', // bg-gray-950
@@ -417,7 +350,7 @@ const CuePreviewRb3e: React.FC<CuePreviewRb3eProps> = ({ className = '' }) => {
             <div className="flex items-center justify-between gap-4">
               <p className="min-w-0">
                 <span className="font-medium">Primary Cue:</span>{' '}
-                <span>{primaryGroupLabel ?? '—'}</span>
+                <span>{directMode ? 'DIRECT MODE' : primaryGroupLabel ?? 'None'}</span>
               </p>
               <span className="shrink-0 tabular-nums font-medium" aria-live="polite">
                 {schedule?.pending
@@ -427,15 +360,15 @@ const CuePreviewRb3e: React.FC<CuePreviewRb3eProps> = ({ className = '' }) => {
                     : ''}
               </span>
             </div>
-            {motionEnabled && (
+            {motionEnabled && !directMode && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
                 <p className="min-w-0">
                   <span className="font-medium">Motion Cue Group:</span>{' '}
-                  <span>{motionGroupLabel ?? '—'}</span>
+                  <span>{motionGroupLabel ?? 'None'}</span>
                 </p>
                 <p className="min-w-0">
                   <span className="font-medium">Motion Cue:</span>{' '}
-                  <span>{motionCueLabel ?? '—'}</span>
+                  <span>{motionCueLabel ?? 'None'}</span>
                 </p>
               </div>
             )}

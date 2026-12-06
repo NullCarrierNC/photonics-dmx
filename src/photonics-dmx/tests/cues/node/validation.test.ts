@@ -13,7 +13,56 @@ import {
 } from '../../../cues/node/schema/validation'
 import { NetNodeCueDefinition, AudioNodeCueDefinition } from '../../../cues/types/nodeCueTypes'
 import { CueType } from '../../../cues/types/cueTypes'
-import type { AudioEventNodeUnion } from '../../../cues/types/nodeCueTypes'
+import { runsOverLook } from '../../../cues/types/cueTypeCatalog'
+import type { ActionNode, AudioEventNodeUnion } from '../../../cues/types/nodeCueTypes'
+
+const setColorAction = (): ActionNode => ({
+  id: 'action-1',
+  type: 'action',
+  effectType: 'set-color',
+  target: {
+    groups: { source: 'literal', value: 'front' },
+    filter: { source: 'literal', value: 'all' },
+  },
+  color: {
+    name: { source: 'literal', value: 'blue' },
+    brightness: { source: 'literal', value: 'medium' },
+    blendMode: { source: 'literal', value: 'replace' },
+  },
+  timing: {
+    waitForCondition: { source: 'literal', value: 'none' },
+    waitForTime: { source: 'literal', value: 0 },
+    duration: { source: 'literal', value: 200 },
+    waitUntilCondition: { source: 'literal', value: 'none' },
+    waitUntilTime: { source: 'literal', value: 0 },
+    easing: { source: 'literal', value: 'sinInOut' },
+    level: { source: 'literal', value: 1 },
+  },
+})
+
+const audioCueFile = (event: Record<string, unknown>, fields: Record<string, unknown> = {}) => ({
+  version: 1,
+  mode: 'audio',
+  group: { id: 'g', name: 'G' },
+  cues: [
+    {
+      id: 'audio-cue',
+      name: 'Audio Cue',
+      kind: 'lighting',
+      cueTypeId: 'custom-audio',
+      ...fields,
+      nodes: { events: [event], actions: [] },
+      connections: [],
+      layout: { nodePositions: {} },
+    },
+  ],
+})
+
+const readBundled = (relativePath: string): string =>
+  fs.readFileSync(
+    path.join(__dirname, '../../../../../resources/defaults/node-data', relativePath),
+    'utf8',
+  )
 
 describe('Node cue validation', () => {
   it('validates a simple YARG node cue', () => {
@@ -26,31 +75,7 @@ describe('Node cue validation', () => {
       style: 'primary',
       nodes: {
         events: [{ id: 'event-1', type: 'event', eventType: 'beat' }],
-        actions: [
-          {
-            id: 'action-1',
-            type: 'action',
-            effectType: 'set-color',
-            target: {
-              groups: { source: 'literal', value: 'front' },
-              filter: { source: 'literal', value: 'all' },
-            },
-            color: {
-              name: { source: 'literal', value: 'blue' },
-              brightness: { source: 'literal', value: 'medium' },
-              blendMode: { source: 'literal', value: 'replace' },
-            },
-            timing: {
-              waitForCondition: { source: 'literal', value: 'none' },
-              waitForTime: { source: 'literal', value: 0 },
-              duration: { source: 'literal', value: 200 },
-              waitUntilCondition: { source: 'literal', value: 'none' },
-              waitUntilTime: { source: 'literal', value: 0 },
-              easing: { source: 'literal', value: 'sinInOut' },
-              level: { source: 'literal', value: 1 },
-            },
-          },
-        ],
+        actions: [setColorAction()],
       },
       connections: [{ from: 'event-1', to: 'action-1' }],
       layout: {
@@ -71,50 +96,43 @@ describe('Node cue validation', () => {
     expect(result.valid).toBe(true)
   })
 
-  it('validates a YARG node cue containing a pulse logic node, and rejects one missing anchorVar', () => {
-    const makeDef = (pulse: Record<string, unknown>): NetNodeCueDefinition =>
-      ({
-        id: 'pulse-cue',
-        name: 'Pulse Cue',
+  describe('logic node schemas', () => {
+    const isValidLogic = (
+      logic: Record<string, unknown>,
+      context: {
+        cueType?: CueType
+        eventType?: 'cue-called' | 'cue-started'
+        fromPort?: string
+      } = {},
+    ): boolean => {
+      const { cueType = CueType.Chorus, eventType = 'cue-called', fromPort } = context
+      const cue = {
+        id: 'logic-cue',
+        name: 'Logic Cue',
         description: '',
         kind: 'lighting',
-        cueType: CueType.Chorus,
+        cueType,
         style: 'primary',
         nodes: {
-          events: [{ id: 'event-1', type: 'event', eventType: 'cue-called' }],
-          actions: [
-            {
-              id: 'action-1',
-              type: 'action',
-              effectType: 'set-color',
-              target: {
-                groups: { source: 'literal', value: 'front' },
-                filter: { source: 'literal', value: 'all' },
-              },
-              color: {
-                name: { source: 'literal', value: 'blue' },
-                brightness: { source: 'literal', value: 'medium' },
-                blendMode: { source: 'literal', value: 'replace' },
-              },
-              timing: {
-                waitForCondition: { source: 'literal', value: 'none' },
-                waitForTime: { source: 'literal', value: 0 },
-                duration: { source: 'literal', value: 200 },
-                waitUntilCondition: { source: 'literal', value: 'none' },
-                waitUntilTime: { source: 'literal', value: 0 },
-                easing: { source: 'literal', value: 'sinInOut' },
-                level: { source: 'literal', value: 1 },
-              },
-            },
-          ],
-          logic: [pulse as never],
+          events: [{ id: 'event-1', type: 'event', eventType }],
+          actions: [setColorAction()],
+          logic: [logic as never],
         },
         connections: [
           { from: 'event-1', to: 'logic-1' },
-          { from: 'logic-1', to: 'action-1' },
+          fromPort
+            ? { from: 'logic-1', to: 'action-1', fromPort }
+            : { from: 'logic-1', to: 'action-1' },
         ],
         layout: { nodePositions: {} },
-      }) as NetNodeCueDefinition
+      } as NetNodeCueDefinition
+      return validateYargNodeCueFile({
+        version: 1,
+        mode: 'yarg',
+        group: { id: 'g1', name: 'Group' },
+        cues: [cue],
+      }).valid
+    }
 
     const validPulse = {
       id: 'logic-1',
@@ -125,97 +143,7 @@ describe('Node cue validation', () => {
       assignTo: 'idx',
       assignPhase: 'phase',
     }
-    expect(
-      validateYargNodeCueFile({
-        version: 1,
-        mode: 'yarg',
-        group: { id: 'g1', name: 'Group' },
-        cues: [makeDef(validPulse)],
-      }).valid,
-    ).toBe(true)
-
-    // anchorVar is required — omitting it fails schema validation.
-    const { anchorVar: _omit, ...missingAnchor } = validPulse
-    expect(
-      validateYargNodeCueFile({
-        version: 1,
-        mode: 'yarg',
-        group: { id: 'g1', name: 'Group' },
-        cues: [makeDef(missingAnchor)],
-      }).valid,
-    ).toBe(false)
-  })
-
-  it('validates multi-set variable and multi-roll random logic nodes, and rejects a roll missing assignTo', () => {
-    const makeDef = (logic: Record<string, unknown>): NetNodeCueDefinition =>
-      ({
-        id: 'logic-cue',
-        name: 'Logic Cue',
-        description: '',
-        kind: 'lighting',
-        cueType: CueType.Chorus,
-        style: 'primary',
-        nodes: {
-          events: [{ id: 'event-1', type: 'event', eventType: 'cue-called' }],
-          actions: [
-            {
-              id: 'action-1',
-              type: 'action',
-              effectType: 'set-color',
-              target: {
-                groups: { source: 'literal', value: 'front' },
-                filter: { source: 'literal', value: 'all' },
-              },
-              color: {
-                name: { source: 'literal', value: 'blue' },
-                brightness: { source: 'literal', value: 'medium' },
-                blendMode: { source: 'literal', value: 'replace' },
-              },
-              timing: {
-                waitForCondition: { source: 'literal', value: 'none' },
-                waitForTime: { source: 'literal', value: 0 },
-                duration: { source: 'literal', value: 200 },
-                waitUntilCondition: { source: 'literal', value: 'none' },
-                waitUntilTime: { source: 'literal', value: 0 },
-                easing: { source: 'literal', value: 'sinInOut' },
-                level: { source: 'literal', value: 1 },
-              },
-            },
-          ],
-          logic: [logic as never],
-        },
-        connections: [
-          { from: 'event-1', to: 'logic-1' },
-          { from: 'logic-1', to: 'action-1' },
-        ],
-        layout: { nodePositions: {} },
-      }) as NetNodeCueDefinition
-
-    const isValid = (logic: Record<string, unknown>): boolean =>
-      validateYargNodeCueFile({
-        version: 1,
-        mode: 'yarg',
-        group: { id: 'g1', name: 'Group' },
-        cues: [makeDef(logic)],
-      }).valid
-
-    // Multi-set variable: assignments alongside the (still required) single-var envelope.
-    expect(
-      isValid({
-        id: 'logic-1',
-        type: 'logic',
-        logicType: 'variable',
-        mode: 'set',
-        varName: 'a',
-        valueType: 'number',
-        assignments: [
-          { varName: 'a', valueType: 'number', value: { source: 'literal', value: 1 } },
-          { varName: 'b', valueType: 'string', value: { source: 'literal', value: 'x' } },
-        ],
-      }),
-    ).toBe(true)
-
-    // Multi-roll random: rolls alongside the (still required) single-roll envelope.
+    const { anchorVar: _omit, ...pulseWithoutAnchor } = validPulse
     const validRandom = {
       id: 'logic-1',
       type: 'logic',
@@ -232,214 +160,210 @@ describe('Node cue validation', () => {
         { mode: 'random-choice', assignTo: 'pick', choices: ['a', 'b'] },
       ],
     }
-    expect(isValid(validRandom)).toBe(true)
 
-    // A roll missing its assignTo fails schema validation.
-    const badRandom = {
-      ...validRandom,
-      rolls: [{ mode: 'random-integer', min: { source: 'literal', value: 0 } }],
+    it.each([
+      ['accepts a pulse node in a YARG cue', validPulse, true],
+      ['rejects a pulse node missing its required anchorVar', pulseWithoutAnchor, false],
+      [
+        'accepts a multi-set variable node alongside its required single-var envelope',
+        {
+          id: 'logic-1',
+          type: 'logic',
+          logicType: 'variable',
+          mode: 'set',
+          varName: 'a',
+          valueType: 'number',
+          assignments: [
+            { varName: 'a', valueType: 'number', value: { source: 'literal', value: 1 } },
+            { varName: 'b', valueType: 'string', value: { source: 'literal', value: 'x' } },
+          ],
+        },
+        true,
+      ],
+      [
+        'accepts a multi-roll random node alongside its required single-roll envelope',
+        validRandom,
+        true,
+      ],
+      [
+        'rejects a random roll missing its assignTo',
+        {
+          ...validRandom,
+          rolls: [{ mode: 'random-integer', min: { source: 'literal', value: 0 } }],
+        },
+        false,
+      ],
+      [
+        'accepts a stop-effect node naming a raiser',
+        { id: 'logic-1', type: 'logic', logicType: 'stop-effect', raiserId: 'raiser-1' },
+        true,
+      ],
+      [
+        'rejects a stop-effect node naming no raiser',
+        { id: 'logic-1', type: 'logic', logicType: 'stop-effect' },
+        false,
+      ],
+      [
+        'rejects a stop-effect node with an empty raiser id',
+        { id: 'logic-1', type: 'logic', logicType: 'stop-effect', raiserId: '' },
+        false,
+      ],
+    ])('%s', (_name, logic, valid) => {
+      expect(isValidLogic(logic)).toBe(valid)
+    })
+
+    it.each([
+      [
+        'accepts a tempo node with only its required beat output',
+        { id: 'logic-1', type: 'logic', logicType: 'tempo', assignBeatMs: 'beat_ms' },
+        true,
+      ],
+      [
+        'accepts a tempo node with every optional field populated',
+        {
+          id: 'logic-1',
+          type: 'logic',
+          logicType: 'tempo',
+          assignBeatMs: 'beat_ms',
+          assignBarMs: 'bar_ms',
+          assignPhraseMs: 'phrase_ms',
+          beatsPerBar: { source: 'literal', value: 4 },
+          barsPerPhrase: { source: 'literal', value: 2 },
+          minBeatMs: { source: 'literal', value: 250 },
+          maxBeatMs: { source: 'literal', value: 1000 },
+          fallbackBeatMs: { source: 'literal', value: 461 },
+          assignCycles: 'wave_cycles',
+          cycleBands: [110, 150],
+          cycleValues: [2, 3, 5],
+        },
+        true,
+      ],
+      [
+        'rejects a tempo node missing its required assignBeatMs',
+        { id: 'logic-1', type: 'logic', logicType: 'tempo' },
+        false,
+      ],
+    ])('%s', (_name, logic, valid) => {
+      expect(isValidLogic(logic, { eventType: 'cue-started' })).toBe(valid)
+    })
+
+    const frameGate = {
+      id: 'logic-1',
+      type: 'logic',
+      logicType: 'frame-gate',
+      divisor: { source: 'literal', value: 4 },
     }
-    expect(isValid(badRandom)).toBe(false)
-  })
-
-  it('validates a tempo logic node with only its required beat output, and full options', () => {
-    const makeDef = (logic: Record<string, unknown>): NetNodeCueDefinition =>
-      ({
-        id: 'tempo-cue',
-        name: 'Tempo Cue',
-        description: '',
-        kind: 'lighting',
-        cueType: CueType.Chorus,
-        style: 'primary',
-        nodes: {
-          events: [{ id: 'event-1', type: 'event', eventType: 'cue-started' }],
-          actions: [
-            {
-              id: 'action-1',
-              type: 'action',
-              effectType: 'set-color',
-              target: {
-                groups: { source: 'literal', value: 'front' },
-                filter: { source: 'literal', value: 'all' },
-              },
-              color: {
-                name: { source: 'literal', value: 'blue' },
-                brightness: { source: 'literal', value: 'medium' },
-                blendMode: { source: 'literal', value: 'replace' },
-              },
-              timing: {
-                waitForCondition: { source: 'literal', value: 'none' },
-                waitForTime: { source: 'literal', value: 0 },
-                duration: { source: 'literal', value: 200 },
-                waitUntilCondition: { source: 'literal', value: 'none' },
-                waitUntilTime: { source: 'literal', value: 0 },
-                easing: { source: 'literal', value: 'sinInOut' },
-                level: { source: 'literal', value: 1 },
-              },
-            },
-          ],
-          logic: [logic as never],
+    it.each([
+      ['accepts a frame-gate node with no time base', frameGate, true],
+      [
+        'accepts a frame-gate node on the ms time base with its open span',
+        {
+          ...frameGate,
+          timeBase: 'ms',
+          divisor: { source: 'literal', value: 200 },
+          openFraction: { source: 'literal', value: 0.4 },
+          assignOpenMs: 'open_ms',
         },
-        connections: [
-          { from: 'event-1', to: 'logic-1' },
-          { from: 'logic-1', to: 'action-1' },
-        ],
-        layout: { nodePositions: {} },
-      }) as NetNodeCueDefinition
+        true,
+      ],
+      [
+        'accepts a frame-gate node on the frames time base',
+        { ...frameGate, timeBase: 'frames' },
+        true,
+      ],
+      [
+        'rejects a frame-gate time base outside frames and ms',
+        { ...frameGate, timeBase: 's' },
+        false,
+      ],
+      [
+        'rejects a frame-gate open span variable that is not a name',
+        { ...frameGate, timeBase: 'ms', assignOpenMs: 3 },
+        false,
+      ],
+    ])('%s', (_name, logic, valid) => {
+      expect(isValidLogic(logic, { fromPort: 'true' })).toBe(valid)
+    })
 
-    const isValid = (logic: Record<string, unknown>): boolean =>
-      validateYargNodeCueFile({
-        version: 1,
-        mode: 'yarg',
-        group: { id: 'g1', name: 'Group' },
-        cues: [makeDef(logic)],
-      }).valid
-
-    // Only assignBeatMs is required.
-    expect(
-      isValid({ id: 'logic-1', type: 'logic', logicType: 'tempo', assignBeatMs: 'beat_ms' }),
-    ).toBe(true)
-
-    // Every optional field populated.
-    expect(
-      isValid({
-        id: 'logic-1',
-        type: 'logic',
-        logicType: 'tempo',
-        assignBeatMs: 'beat_ms',
-        assignBarMs: 'bar_ms',
-        assignPhraseMs: 'phrase_ms',
-        beatsPerBar: { source: 'literal', value: 4 },
-        barsPerPhrase: { source: 'literal', value: 2 },
-        minBeatMs: { source: 'literal', value: 250 },
-        maxBeatMs: { source: 'literal', value: 1000 },
-        fallbackBeatMs: { source: 'literal', value: 461 },
-        assignCycles: 'wave_cycles',
-        cycleBands: [110, 150],
-        cycleValues: [2, 3, 5],
-      }),
-    ).toBe(true)
-
-    // assignBeatMs is required — omitting it fails.
-    expect(isValid({ id: 'logic-1', type: 'logic', logicType: 'tempo' })).toBe(false)
-  })
-
-  it('validates indexed-variable and led-changed logic nodes, rejecting missing required fields', () => {
-    const makeDef = (logic: Record<string, unknown>): NetNodeCueDefinition =>
-      ({
-        id: 'logic-cue',
-        name: 'Logic Cue',
-        description: '',
-        kind: 'lighting',
-        cueType: CueType.RB3,
-        style: 'primary',
-        nodes: {
-          events: [{ id: 'event-1', type: 'event', eventType: 'cue-called' }],
-          actions: [
-            {
-              id: 'action-1',
-              type: 'action',
-              effectType: 'set-color',
-              target: {
-                groups: { source: 'literal', value: 'front' },
-                filter: { source: 'literal', value: 'all' },
-              },
-              color: {
-                name: { source: 'literal', value: 'blue' },
-                brightness: { source: 'literal', value: 'medium' },
-                blendMode: { source: 'literal', value: 'replace' },
-              },
-              timing: {
-                waitForCondition: { source: 'literal', value: 'none' },
-                waitForTime: { source: 'literal', value: 0 },
-                duration: { source: 'literal', value: 200 },
-                waitUntilCondition: { source: 'literal', value: 'none' },
-                waitUntilTime: { source: 'literal', value: 0 },
-                easing: { source: 'literal', value: 'sinInOut' },
-                level: { source: 'literal', value: 1 },
-              },
-            },
-          ],
-          logic: [logic as never],
+    it.each([
+      [
+        'accepts an indexed-variable set with a value',
+        {
+          id: 'logic-1',
+          type: 'logic',
+          logicType: 'indexed-variable',
+          mode: 'set',
+          varName: 'lit',
+          index: { source: 'literal', value: 0 },
+          valueType: 'number',
+          value: { source: 'literal', value: 1 },
         },
-        connections: [
-          { from: 'event-1', to: 'logic-1' },
-          { from: 'logic-1', to: 'action-1', fromPort: 'each' },
-        ],
-        layout: { nodePositions: {} },
-      }) as NetNodeCueDefinition
-
-    const isValid = (logic: Record<string, unknown>): boolean =>
-      validateYargNodeCueFile({
-        version: 1,
-        mode: 'yarg',
-        group: { id: 'g1', name: 'Group' },
-        cues: [makeDef(logic)],
-      }).valid
-
-    // indexed-variable: set (with value) and get (with assignTo).
-    expect(
-      isValid({
-        id: 'logic-1',
-        type: 'logic',
-        logicType: 'indexed-variable',
-        mode: 'set',
-        varName: 'lit',
-        index: { source: 'literal', value: 0 },
-        valueType: 'number',
-        value: { source: 'literal', value: 1 },
-      }),
-    ).toBe(true)
-    expect(
-      isValid({
-        id: 'logic-1',
-        type: 'logic',
-        logicType: 'indexed-variable',
-        mode: 'get',
-        varName: 'lit',
-        index: { source: 'variable', name: 'i' },
-        valueType: 'number',
-        assignTo: 'out',
-      }),
-    ).toBe(true)
-    // index and valueType are required.
-    expect(
-      isValid({
-        id: 'logic-1',
-        type: 'logic',
-        logicType: 'indexed-variable',
-        mode: 'set',
-        varName: 'lit',
-        valueType: 'number',
-      }),
-    ).toBe(false)
-    expect(
-      isValid({
-        id: 'logic-1',
-        type: 'logic',
-        logicType: 'indexed-variable',
-        mode: 'get',
-        varName: 'lit',
-        index: { source: 'literal', value: 0 },
-        assignTo: 'out',
-      }),
-    ).toBe(false)
-
-    // led-changed: only assignIndex required, colour/edge optional.
-    expect(
-      isValid({ id: 'logic-1', type: 'logic', logicType: 'led-changed', assignIndex: 'i' }),
-    ).toBe(true)
-    expect(
-      isValid({
-        id: 'logic-1',
-        type: 'logic',
-        logicType: 'led-changed',
-        assignIndex: 'i',
-        assignColor: 'c',
-        assignEdge: 'e',
-      }),
-    ).toBe(true)
-    expect(isValid({ id: 'logic-1', type: 'logic', logicType: 'led-changed' })).toBe(false)
+        true,
+      ],
+      [
+        'accepts an indexed-variable get with assignTo',
+        {
+          id: 'logic-1',
+          type: 'logic',
+          logicType: 'indexed-variable',
+          mode: 'get',
+          varName: 'lit',
+          index: { source: 'variable', name: 'i' },
+          valueType: 'number',
+          assignTo: 'out',
+        },
+        true,
+      ],
+      [
+        'rejects an indexed-variable missing its required index',
+        {
+          id: 'logic-1',
+          type: 'logic',
+          logicType: 'indexed-variable',
+          mode: 'set',
+          varName: 'lit',
+          valueType: 'number',
+        },
+        false,
+      ],
+      [
+        'rejects an indexed-variable missing its required valueType',
+        {
+          id: 'logic-1',
+          type: 'logic',
+          logicType: 'indexed-variable',
+          mode: 'get',
+          varName: 'lit',
+          index: { source: 'literal', value: 0 },
+          assignTo: 'out',
+        },
+        false,
+      ],
+      [
+        'accepts a led-changed node with only its required assignIndex',
+        { id: 'logic-1', type: 'logic', logicType: 'led-changed', assignIndex: 'i' },
+        true,
+      ],
+      [
+        'accepts a led-changed node with the optional colour and edge outputs',
+        {
+          id: 'logic-1',
+          type: 'logic',
+          logicType: 'led-changed',
+          assignIndex: 'i',
+          assignColor: 'c',
+          assignEdge: 'e',
+        },
+        true,
+      ],
+      [
+        'rejects a led-changed node missing its required assignIndex',
+        { id: 'logic-1', type: 'logic', logicType: 'led-changed' },
+        false,
+      ],
+    ])('%s', (_name, logic, valid) => {
+      expect(isValidLogic(logic, { cueType: CueType.RB3, fromPort: 'each' })).toBe(valid)
+    })
   })
 
   it('validates a simple RB3 node cue (YARG-shaped, mode rb3)', () => {
@@ -696,6 +620,69 @@ describe('Node cue validation', () => {
     warnSpy.mockRestore()
   })
 
+  it("migrates a removed 'half-beat' event and wait condition to 'beat' and warns once per file", () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    // Untyped on purpose: 'half-beat' is legacy data no longer accepted by NetNodeCueDefinition's
+    // event/wait-condition types, which is exactly the file this migration exists to still load.
+    const definition = {
+      id: 'legacy-half-beat-cue',
+      name: 'Legacy Half Beat',
+      description: '',
+      kind: 'lighting',
+      cueType: CueType.Chorus,
+      style: 'primary',
+      nodes: {
+        events: [{ id: 'event-1', type: 'event', eventType: 'half-beat' }],
+        actions: [
+          {
+            id: 'action-1',
+            type: 'action',
+            effectType: 'set-color',
+            target: {
+              groups: { source: 'literal', value: 'front' },
+              filter: { source: 'literal', value: 'all' },
+            },
+            color: {
+              name: { source: 'literal', value: 'blue' },
+              brightness: { source: 'literal', value: 'medium' },
+              blendMode: { source: 'literal', value: 'replace' },
+            },
+            timing: {
+              waitForCondition: { source: 'literal', value: 'half-beat' },
+              waitForTime: { source: 'literal', value: 0 },
+              duration: { source: 'literal', value: 200 },
+              waitUntilCondition: { source: 'literal', value: 'none' },
+              waitUntilTime: { source: 'literal', value: 0 },
+              easing: { source: 'literal', value: 'sinInOut' },
+              level: { source: 'literal', value: 1 },
+            },
+          },
+        ],
+      },
+      connections: [{ from: 'event-1', to: 'action-1' }],
+      layout: { nodePositions: {} },
+    }
+
+    const result = validateYargNodeCueFile({
+      version: 1,
+      mode: 'yarg',
+      group: { id: 'legacy-half-beat-group', name: 'Legacy' },
+      cues: [definition],
+    })
+
+    expect(result.valid).toBe(true)
+    if (!result.valid || !result.data) {
+      throw new Error('expected valid result with data')
+    }
+    expect(result.data.cues[0].nodes.events[0].eventType).toBe('beat')
+    const action = result.data.cues[0].nodes.actions[0] as {
+      timing: { waitForCondition: { value: unknown } }
+    }
+    expect(action.timing.waitForCondition.value).toBe('beat')
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("'half-beat' reads as 'beat'"))
+    warnSpy.mockRestore()
+  })
+
   it('validates audio node cue with cue-started event type', () => {
     const definition: AudioNodeCueDefinition = {
       id: 'audio-cue-started',
@@ -817,124 +804,16 @@ describe('Node cue validation', () => {
     expect(result.valid).toBe(true)
   })
 
-  it('validates audio node cue with style primary and secondary', () => {
-    const primaryDef: AudioNodeCueDefinition = {
-      id: 'audio-primary-style',
-      name: 'Primary',
-      kind: 'lighting',
-      cueTypeId: 'custom-primary',
-      style: 'primary',
-      nodes: {
-        events: [
-          {
-            id: 'event-1',
-            type: 'event',
-            eventType: 'beat',
-            threshold: 0.5,
-            triggerMode: 'edge',
-          },
-        ],
-        actions: [],
-      },
-      connections: [],
-      layout: { nodePositions: {} },
-    }
-    const secondaryDef: AudioNodeCueDefinition = {
-      id: 'audio-secondary-style',
-      name: 'Secondary',
-      kind: 'lighting',
-      cueTypeId: 'custom-secondary',
-      style: 'secondary',
-      nodes: {
-        events: [
-          {
-            id: 'event-1',
-            type: 'event',
-            eventType: 'beat',
-            threshold: 0.5,
-            triggerMode: 'edge',
-          },
-        ],
-        actions: [],
-      },
-      connections: [],
-      layout: { nodePositions: {} },
-    }
-    const r1 = validateAudioNodeCueFile({
-      version: 1,
-      mode: 'audio',
-      group: { id: 'g', name: 'G' },
-      cues: [primaryDef],
-    })
-    const r2 = validateAudioNodeCueFile({
-      version: 1,
-      mode: 'audio',
-      group: { id: 'g', name: 'G' },
-      cues: [secondaryDef],
-    })
-    expect(r1.valid).toBe(true)
-    expect(r2.valid).toBe(true)
-  })
-
-  it('validates audio node cue with style strobe', () => {
-    const strobeDef: AudioNodeCueDefinition = {
-      id: 'audio-strobe-style',
-      name: 'Strobe',
-      kind: 'lighting',
-      cueTypeId: 'custom-strobe',
-      style: 'strobe',
-      nodes: {
-        events: [
-          {
-            id: 'event-1',
-            type: 'event',
-            eventType: 'beat',
-            threshold: 0.5,
-            triggerMode: 'edge',
-          },
-        ],
-        actions: [],
-      },
-      connections: [],
-      layout: { nodePositions: {} },
-    }
-    const result = validateAudioNodeCueFile({
-      version: 1,
-      mode: 'audio',
-      group: { id: 'g', name: 'G' },
-      cues: [strobeDef],
-    })
-    expect(result.valid).toBe(true)
-  })
-
-  it('validates audio cue with audio-hfc event type', () => {
-    const definition: AudioNodeCueDefinition = {
-      id: 'hfc-cue',
-      name: 'HFC Cue',
-      kind: 'lighting',
-      cueTypeId: 'custom-audio',
-      nodes: {
-        events: [
-          {
-            id: 'event-1',
-            type: 'event',
-            eventType: 'audio-hfc',
-            threshold: 0.4,
-            triggerMode: 'level',
-          },
-        ],
-        actions: [],
-      },
-      connections: [],
-      layout: { nodePositions: {} },
-    }
-    const result = validateAudioNodeCueFile({
-      version: 1,
-      mode: 'audio',
-      group: { id: 'g', name: 'G' },
-      cues: [definition],
-    })
-    expect(result.valid).toBe(true)
+  it.each([
+    ['primary', 'Primary'],
+    ['secondary', 'Secondary'],
+    ['strobe', 'Strobe'],
+  ])('validates audio node cue with style %s', (style, name) => {
+    const file = audioCueFile(
+      { id: 'event-1', type: 'event', eventType: 'beat', threshold: 0.5, triggerMode: 'edge' },
+      { id: `audio-${style}-style`, name, cueTypeId: `custom-${style}`, style },
+    )
+    expect(validateAudioNodeCueFile(file).valid).toBe(true)
   })
 
   it('validates audio cue with audio-trigger event (full trigger shape)', () => {
@@ -998,203 +877,73 @@ describe('Node cue validation', () => {
     expect(result.valid).toBe(true)
   })
 
-  it('validates audio-trigger with frequency range at 20 Hz minimum (matches schema and runtime clamp)', () => {
-    const definition: AudioNodeCueDefinition = {
-      id: 'trigger-low-hz',
-      name: 'Low Hz',
-      kind: 'lighting',
-      cueTypeId: 'custom-audio',
-      nodes: {
-        events: [
-          {
-            id: 'event-1',
-            type: 'event',
-            eventType: 'audio-trigger',
-            frequencyRange: { minHz: 20, maxHz: 200 },
-            threshold: 0.4,
-            color: '#60a5fa',
-            nodeLabel: 'Sub',
-            outputs: ['enter', 'during', 'exit'],
-          },
-        ],
-        actions: [],
-      },
-      connections: [],
-      layout: { nodePositions: {} },
-    }
-    const result = validateAudioNodeCueFile({
-      version: 1,
-      mode: 'audio',
-      group: { id: 'g', name: 'G' },
-      cues: [definition],
-    })
-    expect(result.valid).toBe(true)
+  const triggerEvent = (fields: Record<string, unknown>) => ({
+    id: 'event-1',
+    type: 'event',
+    eventType: 'audio-trigger',
+    color: '#60a5fa',
+    outputs: ['enter', 'during', 'exit'],
+    ...fields,
   })
 
-  it('rejects audio-trigger when minHz is below schema minimum (20 Hz)', () => {
-    const definition: AudioNodeCueDefinition = {
-      id: 'bad-hz',
-      name: 'Bad Hz',
-      kind: 'lighting',
-      cueTypeId: 'custom-audio',
-      nodes: {
-        events: [
-          {
-            id: 'event-1',
-            type: 'event',
-            eventType: 'audio-trigger',
-            frequencyRange: { minHz: 19, maxHz: 200 },
-            threshold: 0.4,
-            color: '#60a5fa',
-            nodeLabel: 'X',
-            outputs: ['enter', 'during', 'exit'],
-          },
-        ],
-        actions: [],
+  it.each([
+    [
+      'audio cue with audio-hfc event type',
+      {
+        id: 'event-1',
+        type: 'event',
+        eventType: 'audio-hfc',
+        threshold: 0.4,
+        triggerMode: 'level',
       },
-      connections: [],
-      layout: { nodePositions: {} },
-    }
-    const result = validateAudioNodeCueFile({
-      version: 1,
-      mode: 'audio',
-      group: { id: 'g', name: 'G' },
-      cues: [definition],
-    })
-    expect(result.valid).toBe(false)
+    ],
+    [
+      'audio-trigger with frequency range at 20 Hz minimum (matches schema and runtime clamp)',
+      triggerEvent({ frequencyRange: { minHz: 20, maxHz: 200 }, threshold: 0.4, nodeLabel: 'Sub' }),
+    ],
+    [
+      'audio-trigger with attackMs and releaseMs set',
+      triggerEvent({
+        frequencyRange: { minHz: 100, maxHz: 500 },
+        threshold: 0.5,
+        attackMs: 30,
+        releaseMs: 300,
+        nodeLabel: 'T',
+      }),
+    ],
+  ])('validates %s', (_label, event) => {
+    expect(validateAudioNodeCueFile(audioCueFile(event)).valid).toBe(true)
   })
 
-  it('rejects audio-trigger when hysteresis is out of range', () => {
-    const definition: AudioNodeCueDefinition = {
-      id: 'bad-hyst',
-      name: 'Bad Hyst',
-      kind: 'lighting',
-      cueTypeId: 'custom-audio',
-      nodes: {
-        events: [
-          {
-            id: 'event-1',
-            type: 'event',
-            eventType: 'audio-trigger',
-            frequencyRange: { minHz: 100, maxHz: 500 },
-            threshold: 0.5,
-            hysteresis: 1.5,
-            color: '#60a5fa',
-            nodeLabel: 'T',
-            outputs: ['enter', 'during', 'exit'],
-          },
-        ],
-        actions: [],
-      },
-      connections: [],
-      layout: { nodePositions: {} },
-    }
-    const result = validateAudioNodeCueFile({
-      version: 1,
-      mode: 'audio',
-      group: { id: 'g', name: 'G' },
-      cues: [definition],
-    })
-    expect(result.valid).toBe(false)
-  })
-
-  it('validates audio-trigger with attackMs and releaseMs set', () => {
-    const definition: AudioNodeCueDefinition = {
-      id: 'asym-trigger',
-      name: 'Asymmetric',
-      kind: 'lighting',
-      cueTypeId: 'custom-audio',
-      nodes: {
-        events: [
-          {
-            id: 'event-1',
-            type: 'event',
-            eventType: 'audio-trigger',
-            frequencyRange: { minHz: 100, maxHz: 500 },
-            threshold: 0.5,
-            attackMs: 30,
-            releaseMs: 300,
-            color: '#60a5fa',
-            nodeLabel: 'T',
-            outputs: ['enter', 'during', 'exit'],
-          },
-        ],
-        actions: [],
-      },
-      connections: [],
-      layout: { nodePositions: {} },
-    }
-    const result = validateAudioNodeCueFile({
-      version: 1,
-      mode: 'audio',
-      group: { id: 'g', name: 'G' },
-      cues: [definition],
-    })
-    expect(result.valid).toBe(true)
-  })
-
-  it('rejects audio-trigger when releaseMs is negative', () => {
-    const definition: AudioNodeCueDefinition = {
-      id: 'bad-release',
-      name: 'Bad Release',
-      kind: 'lighting',
-      cueTypeId: 'custom-audio',
-      nodes: {
-        events: [
-          {
-            id: 'event-1',
-            type: 'event',
-            eventType: 'audio-trigger',
-            frequencyRange: { minHz: 100, maxHz: 500 },
-            threshold: 0.5,
-            releaseMs: -1,
-            color: '#60a5fa',
-            nodeLabel: 'T',
-            outputs: ['enter', 'during', 'exit'],
-          },
-        ],
-        actions: [],
-      },
-      connections: [],
-      layout: { nodePositions: {} },
-    }
-    const result = validateAudioNodeCueFile({
-      version: 1,
-      mode: 'audio',
-      group: { id: 'g', name: 'G' },
-      cues: [definition],
-    })
-    expect(result.valid).toBe(false)
-  })
-
-  it('rejects audio-trigger event missing required trigger fields', () => {
-    const definition: AudioNodeCueDefinition = {
-      id: 'bad-trigger-cue',
-      name: 'Bad Trigger',
-      kind: 'lighting',
-      cueTypeId: 'custom-audio',
-      nodes: {
-        events: [
-          {
-            id: 'event-1',
-            type: 'event',
-            eventType: 'audio-trigger',
-            // missing frequencyRange, threshold, color, nodeLabel, outputs
-          } as any,
-        ],
-        actions: [],
-      },
-      connections: [],
-      layout: { nodePositions: {} },
-    }
-
-    const result = validateAudioNodeCueFile({
-      version: 1,
-      mode: 'audio',
-      group: { id: 'g', name: 'G' },
-      cues: [definition],
-    })
-
+  it.each([
+    [
+      'when minHz is below schema minimum (20 Hz)',
+      triggerEvent({ frequencyRange: { minHz: 19, maxHz: 200 }, threshold: 0.4, nodeLabel: 'X' }),
+    ],
+    [
+      'when hysteresis is out of range',
+      triggerEvent({
+        frequencyRange: { minHz: 100, maxHz: 500 },
+        threshold: 0.5,
+        hysteresis: 1.5,
+        nodeLabel: 'T',
+      }),
+    ],
+    [
+      'when releaseMs is negative',
+      triggerEvent({
+        frequencyRange: { minHz: 100, maxHz: 500 },
+        threshold: 0.5,
+        releaseMs: -1,
+        nodeLabel: 'T',
+      }),
+    ],
+    [
+      'event missing required trigger fields',
+      { id: 'event-1', type: 'event', eventType: 'audio-trigger' },
+    ],
+  ])('rejects audio-trigger %s', (_label, event) => {
+    const result = validateAudioNodeCueFile(audioCueFile(event))
     expect(result.valid).toBe(false)
     expect(result.errors.length).toBeGreaterThan(0)
   })
@@ -1287,31 +1036,7 @@ describe('Node cue validation', () => {
       style: 'primary',
       nodes: {
         events: [{ id: 'event-1', type: 'event', eventType: 'beat' }],
-        actions: [
-          {
-            id: 'action-1',
-            type: 'action',
-            effectType: 'set-color',
-            target: {
-              groups: { source: 'literal', value: 'front' },
-              filter: { source: 'literal', value: 'all' },
-            },
-            color: {
-              name: { source: 'literal', value: 'blue' },
-              brightness: { source: 'literal', value: 'medium' },
-              blendMode: { source: 'literal', value: 'replace' },
-            },
-            timing: {
-              waitForCondition: { source: 'literal', value: 'none' },
-              waitForTime: { source: 'literal', value: 0 },
-              duration: { source: 'literal', value: 200 },
-              waitUntilCondition: { source: 'literal', value: 'none' },
-              waitUntilTime: { source: 'literal', value: 0 },
-              easing: { source: 'literal', value: 'sinInOut' },
-              level: { source: 'literal', value: 1 },
-            },
-          },
-        ],
+        actions: [setColorAction()],
       },
       connections: [{ from: 'event-1', to: 'action-1' }],
       layout: { nodePositions: {} },
@@ -1324,121 +1049,478 @@ describe('Node cue validation', () => {
       cues: [validCue()],
     })
 
-    it('rejects cue missing id', () => {
+    const withNodes = (nodes: Record<string, unknown>) => {
       const cue = validCue()
-      const { id: _id, ...cueWithoutId } = cue
-      const result = validateYargNodeCueFile({
-        ...validFile(),
-        cues: [cueWithoutId as NetNodeCueDefinition],
-      })
-      expect(result.valid).toBe(false)
-      expect(result.errors.length).toBeGreaterThan(0)
+      return { ...cue, nodes: { ...cue.nodes, ...nodes } }
+    }
+
+    const withLogic = (logic: Record<string, unknown>, fromPort?: string) => ({
+      ...withNodes({ logic: [logic] }),
+      connections: [
+        { from: 'event-1', to: 'logic-1' },
+        fromPort
+          ? { from: 'logic-1', to: 'action-1', fromPort }
+          : { from: 'logic-1', to: 'action-1' },
+      ],
     })
 
-    it('rejects cue missing name', () => {
-      const cue = validCue()
-      const { name: _n, ...cueWithoutName } = cue
-      const result = validateYargNodeCueFile({
-        ...validFile(),
-        cues: [{ ...cueWithoutName, name: undefined } as unknown as NetNodeCueDefinition],
-      })
-      expect(result.valid).toBe(false)
-      expect(result.errors.length).toBeGreaterThan(0)
+    const { id: _id, ...cueWithoutId } = validCue()
+
+    const withVariable = (type: string, initialValue: unknown) => ({
+      ...validFile(),
+      cues: [{ ...validCue(), variables: [{ name: 'v', type, scope: 'cue', initialValue }] }],
+    })
+    const withPalette = (initialValue: unknown) => withVariable('color-array', initialValue)
+
+    it.each(['min', 'pi'])('rejects a variable named %s, a built-in expression name', (name) => {
+      const file = withVariable('number', 0)
+      file.cues[0].variables[0].name = name
+
+      expect(validateNodeCueFile(file)).toEqual(
+        expect.objectContaining({
+          valid: false,
+          errors: expect.arrayContaining([
+            expect.stringMatching(/^\/cues\/0\/variables\/0\/name:/),
+          ]),
+        }),
+      )
     })
 
-    it('rejects invalid effectType on action node', () => {
-      const cue = validCue()
-      const action = cue.nodes.actions[0]
-      const invalidCue = {
-        ...cue,
-        nodes: {
-          ...cue.nodes,
-          actions: [{ ...action, effectType: 'invalid-effect' as any }],
+    it.each(['cue', 'cue-group', 'cross-group'])('accepts a variable scoped %s', (scope) => {
+      const file = withVariable('number', 0)
+      file.cues[0].variables[0].scope = scope
+
+      expect(validateNodeCueFile(file).valid).toBe(true)
+    })
+
+    it('rejects a variable with a scope no build knows', () => {
+      const file = withVariable('number', 0)
+      file.cues[0].variables[0].scope = 'everywhere'
+
+      expect(validateNodeCueFile(file)).toEqual(
+        expect.objectContaining({
+          valid: false,
+          errors: expect.arrayContaining([
+            expect.stringMatching(/^\/cues\/0\/variables\/0\/scope:/),
+          ]),
+        }),
+      )
+    })
+
+    it('accepts an event named like a built-in expression name', () => {
+      const file = validFile()
+      const events = [{ name: 'min' }]
+
+      expect(validateNodeCueFile({ ...file, cues: [{ ...validCue(), events }] }).valid).toBe(true)
+    })
+
+    it('accepts a colour-array variable that starts as known colours', () => {
+      expect(validateNodeCueFile(withPalette(['red', 'amber'])).valid).toBe(true)
+    })
+
+    it.each([
+      ['a number', ['red', 3]],
+      ['a single colour', 'red'],
+    ])('rejects a colour-array variable that starts as %s', (_label, initialValue) => {
+      expect(validateNodeCueFile(withPalette(initialValue)).valid).toBe(false)
+    })
+
+    it.each([
+      ['color', 'mauve', "'mauve' is not a known Color and plays as blue"],
+      ['color', '', "'' is not a known Color and plays as blue"],
+      ['color-array', ['red', 'bleu'], "'bleu' is not a known Color and the list plays without it"],
+    ])(
+      'loads a %s variable that starts as %p and warns about it',
+      (type, initialValue, message) => {
+        const result = validateNodeCueFile(withVariable(type, initialValue))
+
+        expect(result.valid && result.warnings).toEqual([
+          `cue 'Test Cue': variable 'v' initial value ${message}.`,
+        ])
+      },
+    )
+
+    it('rejects a group variable named like a built-in expression name', () => {
+      const file = validFile()
+      const variables = [{ name: 'sqrt', type: 'number', scope: 'cue-group', initialValue: 0 }]
+
+      expect(validateNodeCueFile({ ...file, group: { ...file.group, variables } }).valid).toBe(
+        false,
+      )
+    })
+
+    it('warns about a group variable that starts as a colour this version does not know', () => {
+      const file = validFile()
+      const result = validateNodeCueFile({
+        ...file,
+        group: {
+          ...file.group,
+          variables: [{ name: 'tint', type: 'color', scope: 'cue-group', initialValue: 'mauve' }],
         },
-      }
-      const result = validateYargNodeCueFile({ ...validFile(), cues: [invalidCue] })
-      expect(result.valid).toBe(false)
-      expect(result.errors.length).toBeGreaterThan(0)
+      })
+
+      expect(result.valid && result.warnings).toEqual([
+        "group 'Test Group': variable 'tint' initial value 'mauve' is not a known Color and plays as blue.",
+      ])
     })
 
-    it('rejects invalid logicType on logic node', () => {
-      const cue = validCue()
-      cue.nodes.logic = [
+    it.each([
+      ['RB3', 'yarg', validateRb3NodeCueFile],
+      ['YARG', 'rb3', validateYargNodeCueFile],
+    ] as const)('%s validation refuses a file of the other net mode', (_, mode, validate) => {
+      const other = mode === 'yarg' ? 'rb3' : 'yarg'
+      const result = validate({ ...validFile(), mode })
+
+      expect(result).toEqual(
+        expect.objectContaining({ valid: false, errors: [`/mode: must be '${other}'`] }),
+      )
+    })
+
+    it('loads an action colour this version does not know and warns that it plays as blue', () => {
+      const action = setColorAction()
+      const result = validateNodeCueFile({
+        ...validFile(),
+        cues: [
+          withNodes({
+            actions: [
+              {
+                ...action,
+                color: {
+                  name: { source: 'literal', value: 'mauve' },
+                  brightness: { source: 'literal', value: 'medium' },
+                },
+              },
+            ],
+          }),
+        ],
+      })
+
+      expect(result.valid && result.warnings).toEqual([
+        "cue 'Test Cue': action 'action-1' color.name 'mauve' is not a known Color and plays as blue.",
+      ])
+    })
+
+    it('loads an action blend mode this version does not know and warns that it plays as replace', () => {
+      const action = setColorAction()
+      const result = validateNodeCueFile({
+        ...validFile(),
+        cues: [
+          withNodes({
+            actions: [
+              {
+                ...action,
+                color: {
+                  name: { source: 'literal', value: 'red' },
+                  brightness: { source: 'literal', value: 'medium' },
+                  blendMode: { source: 'literal', value: 'glow' },
+                },
+              },
+            ],
+          }),
+        ],
+      })
+
+      expect(result.valid && result.warnings).toEqual([
+        "cue 'Test Cue': action 'action-1' color.blendMode 'glow' is not a known BlendMode and plays as replace.",
+      ])
+    })
+
+    describe('an action drawing on a kept layer', () => {
+      /**
+       * A cue of `cueType` with its one action on `layer`. A cue over the look saves as
+       * secondary.
+       */
+      const onLayer = (layer: number, cueType = CueType.Chorus) => ({
+        ...validFile(),
+        cues: [
+          {
+            ...validCue(),
+            cueType,
+            style: runsOverLook(cueType) ? 'secondary' : 'primary',
+            nodes: {
+              ...validCue().nodes,
+              actions: [{ ...setColorAction(), layer: { source: 'literal', value: layer } }],
+            },
+          },
+        ],
+      })
+
+      it.each([
+        [241, 'layers 240 to 243 are kept for star power, one layer per player'],
+        [253, 'layer 253 is kept for the look hand-over'],
+        [254, 'layer 254 is kept for the strobe cues'],
+      ])('loads a look on layer %i and warns that it draws where %s', (layer, kept) => {
+        const result = validateNodeCueFile(onLayer(layer))
+
+        expect(result.valid && result.warnings).toEqual([
+          `cue 'Test Cue': action 'action-1' layer draws where ${kept}.`,
+        ])
+      })
+
+      it('says nothing about a look under the kept layers', () => {
+        expect(validateNodeCueFile(onLayer(100))).toMatchObject({ valid: true, warnings: [] })
+      })
+
+      it.each([
+        [CueType.StarPower, 241],
+        [CueType.Strobe_Fast, 254],
+      ])('says nothing about a %s cue on its own kept layer %i', (cueType, layer) => {
+        expect(validateNodeCueFile(onLayer(layer, cueType))).toMatchObject({
+          valid: true,
+          warnings: [],
+        })
+      })
+
+      it('warns about a strobe cue drawing on the star power layers', () => {
+        const result = validateNodeCueFile(onLayer(240, CueType.Strobe_Fast))
+
+        expect(result.valid && result.warnings).toEqual([
+          "cue 'Test Cue': action 'action-1' layer draws where layers 240 to 243 are kept for star power, one layer per player.",
+        ])
+      })
+    })
+
+    it('loads an action field reading a variable with no name and warns about it', () => {
+      const action = setColorAction()
+      const result = validateNodeCueFile({
+        ...validFile(),
+        cues: [
+          withNodes({
+            actions: [
+              {
+                ...action,
+                timing: { ...action.timing, duration: { source: 'variable', name: '' } },
+              },
+            ],
+          }),
+        ],
+      })
+
+      expect(result.valid && result.warnings).toEqual([
+        "cue 'Test Cue': action 'action-1' timing.duration names no variable.",
+      ])
+    })
+
+    it('takes an inline colour list on a palette field only', () => {
+      const palette = validateNodeCueFile({
+        ...validFile(),
+        cues: [
+          withLogic({
+            id: 'logic-1',
+            type: 'logic',
+            logicType: 'color-from-index',
+            colors: { source: 'literal', value: ['red', 'blue'] },
+            index: { source: 'literal', value: 0 },
+            assignTo: 'tint',
+          }),
+        ],
+      })
+      const action = setColorAction()
+      const scalar = validateNodeCueFile({
+        ...validFile(),
+        cues: [
+          withNodes({
+            actions: [
+              {
+                ...action,
+                timing: {
+                  ...action.timing,
+                  duration: { source: 'literal', value: ['red', 'blue'] },
+                },
+              },
+            ],
+          }),
+        ],
+      })
+
+      expect(palette.valid).toBe(true)
+      expect(scalar.valid).toBe(false)
+      expect(scalar.errors).toContain(
+        '/cues/0/nodes/actions/0/timing/duration/value: must be number,boolean,string,null',
+      )
+    })
+
+    it('loads a palette colour this version does not know and warns that it is left out', () => {
+      const result = validateNodeCueFile({
+        ...validFile(),
+        cues: [
+          withLogic({
+            id: 'logic-1',
+            type: 'logic',
+            logicType: 'color-from-index',
+            colors: { source: 'literal', value: ['red', 'mauve'] },
+            index: { source: 'literal', value: 0 },
+            assignTo: 'tint',
+          }),
+        ],
+      })
+
+      expect(result.valid && result.warnings).toEqual([
+        "cue 'Test Cue': color-from-index 'logic-1' colors 'mauve' is not a known Color and the list plays without it.",
+      ])
+    })
+
+    it.each([
+      [
+        'a variable node sets',
         {
+          logicType: 'variable',
+          mode: 'set',
+          varName: 'tint',
+          valueType: 'color',
+          value: { source: 'literal', value: 'mauve' },
+        },
+        "variable 'logic-1' value",
+      ],
+      [
+        'a multi-set variable node sets',
+        {
+          logicType: 'variable',
+          mode: 'init',
+          varName: 'tint',
+          valueType: 'color',
+          assignments: [
+            { varName: 'steps', valueType: 'number', value: { source: 'literal', value: 2 } },
+            { varName: 'tint', valueType: 'color', value: { source: 'literal', value: 'mauve' } },
+          ],
+        },
+        "variable 'logic-1' assignments[1].value",
+      ],
+      [
+        'an indexed variable node sets',
+        {
+          logicType: 'indexed-variable',
+          mode: 'set',
+          varName: 'cell',
+          index: { source: 'literal', value: 0 },
+          valueType: 'color',
+          value: { source: 'literal', value: 'mauve' },
+        },
+        "indexed-variable 'logic-1' value",
+      ],
+      [
+        'a conditional compares a colour variable with',
+        {
+          logicType: 'conditional',
+          comparator: '==',
+          left: { source: 'variable', name: 'accent' },
+          right: { source: 'literal', value: 'mauve' },
+        },
+        "conditional 'logic-1' right",
+      ],
+    ])(
+      'loads a file where %s a colour this version does not know, and warns',
+      (_l, logic, field) => {
+        const cue = withLogic({ id: 'logic-1', type: 'logic', ...logic })
+        const result = validateNodeCueFile({
+          ...validFile(),
+          cues: [
+            {
+              ...cue,
+              variables: [{ name: 'accent', type: 'color', scope: 'cue', initialValue: 'red' }],
+            },
+          ],
+        })
+
+        expect(result.valid && result.warnings).toEqual([
+          `cue 'Test Cue': ${field} 'mauve' is not a known Color and plays as blue.`,
+        ])
+      },
+    )
+
+    it('accepts a light-array variable that starts empty', () => {
+      expect(validateNodeCueFile(withVariable('light-array', [])).valid).toBe(true)
+    })
+
+    it.each([
+      ['a light', [{ id: 'l1', position: 0 }]],
+      ['a colour', ['red']],
+      ['a number', 0],
+      ['text', ''],
+    ])('rejects a light-array variable that starts as %s', (_label, initialValue) => {
+      expect(validateNodeCueFile(withVariable('light-array', initialValue)).valid).toBe(false)
+    })
+
+    it.each([
+      ['color', 5],
+      ['boolean', 1],
+      ['boolean', 'true'],
+      ['number', 'abc'],
+      ['number', true],
+      ['string', true],
+    ])('rejects a %s variable that starts as %p', (type, initialValue) => {
+      expect(validateNodeCueFile(withVariable(type, initialValue)).valid).toBe(false)
+    })
+
+    it.each([
+      ['color', 'amber'],
+      ['boolean', false],
+      ['number', 2.5],
+      ['string', 'front'],
+      ['cue-type', 'Default'],
+      ['event', 'beat'],
+    ])('accepts a %s variable that starts as %p', (type, initialValue) => {
+      expect(validateNodeCueFile(withVariable(type, initialValue)).valid).toBe(true)
+    })
+
+    it.each(['number', 'boolean', 'string', 'color', 'cue-type', 'event'])(
+      'rejects an array initial value on %s variables',
+      (type) => {
+        expect(validateNodeCueFile(withVariable(type, [])).valid).toBe(false)
+      },
+    )
+
+    it.each([
+      ['cue missing id', cueWithoutId],
+      ['cue missing name', { ...validCue(), name: undefined }],
+      [
+        'invalid effectType on action node',
+        withNodes({ actions: [{ ...setColorAction(), effectType: 'invalid-effect' }] }),
+      ],
+      [
+        'invalid logicType on logic node',
+        withLogic({
           id: 'logic-1',
           type: 'logic',
-          logicType: 'invalid-logic' as any,
+          logicType: 'invalid-logic',
           operator: 'add',
           left: { source: 'literal', value: 1 },
           right: { source: 'literal', value: 2 },
-        } as any,
-      ]
-      cue.connections = [
-        { from: 'event-1', to: 'logic-1' },
-        { from: 'logic-1', to: 'action-1' },
-      ]
-      const result = validateYargNodeCueFile({ ...validFile(), cues: [cue] })
-      expect(result.valid).toBe(false)
-      expect(result.errors.length).toBeGreaterThan(0)
-    })
-
-    it('rejects build-ring node missing assignGroupSize', () => {
-      const cue = validCue()
-      cue.nodes.logic = [
+        }),
+      ],
+      [
+        'build-ring node missing assignGroupSize',
         {
-          id: 'logic-1',
-          type: 'logic',
-          logicType: 'build-ring',
-          assignTo: 'ring',
-        } as any,
-      ]
-      cue.connections = [
-        { from: 'event-1', to: 'logic-1' },
-        { from: 'logic-1', to: 'action-1' },
-      ]
-      cue.variables = [{ name: 'ring', type: 'light-array', scope: 'cue', initialValue: [] }]
-      const result = validateYargNodeCueFile({ ...validFile(), cues: [cue] })
-      expect(result.valid).toBe(false)
-      expect(result.errors.length).toBeGreaterThan(0)
-    })
-
-    it('rejects invalid comparator on conditional node', () => {
-      const cue = validCue()
-      cue.nodes.logic = [
-        {
-          id: 'logic-1',
-          type: 'logic',
-          logicType: 'conditional',
-          comparator: 'invalid-comp' as any,
-          left: { source: 'literal', value: 1 },
-          right: { source: 'literal', value: 0 },
-        } as any,
-      ]
-      cue.connections = [
-        { from: 'event-1', to: 'logic-1' },
-        { from: 'logic-1', to: 'action-1', fromPort: 'true' },
-      ]
-      const result = validateYargNodeCueFile({ ...validFile(), cues: [cue] })
-      expect(result.valid).toBe(false)
-      expect(result.errors.length).toBeGreaterThan(0)
-    })
-
-    it('rejects invalid operator on math node', () => {
-      const cue = validCue()
-      cue.nodes.logic = [
-        {
+          ...withLogic({ id: 'logic-1', type: 'logic', logicType: 'build-ring', assignTo: 'ring' }),
+          variables: [{ name: 'ring', type: 'light-array', scope: 'cue', initialValue: [] }],
+        },
+      ],
+      [
+        'invalid comparator on conditional node',
+        withLogic(
+          {
+            id: 'logic-1',
+            type: 'logic',
+            logicType: 'conditional',
+            comparator: 'invalid-comp',
+            left: { source: 'literal', value: 1 },
+            right: { source: 'literal', value: 0 },
+          },
+          'true',
+        ),
+      ],
+      [
+        'invalid operator on math node',
+        withLogic({
           id: 'logic-1',
           type: 'logic',
           logicType: 'math',
-          operator: 'invalid-op' as any,
+          operator: 'invalid-op',
           left: { source: 'literal', value: 1 },
           right: { source: 'literal', value: 2 },
-        } as any,
-      ]
-      cue.connections = [
-        { from: 'event-1', to: 'logic-1' },
-        { from: 'logic-1', to: 'action-1' },
-      ]
+        }),
+      ],
+    ])('rejects %s', (_label, cue) => {
       const result = validateYargNodeCueFile({ ...validFile(), cues: [cue] })
       expect(result.valid).toBe(false)
       expect(result.errors.length).toBeGreaterThan(0)
@@ -1485,62 +1567,35 @@ describe('Node cue validation', () => {
     })
 
     describe('effect raiser and effect listener', () => {
-      it('rejects effect raiser with wrong type discriminator', () => {
-        const cue = validCue()
-        ;(cue.nodes as { effectRaisers?: unknown[] }).effectRaisers = [
-          { id: 'r1', type: 'effect-raisers', effectId: 'eff' },
-        ]
-        const result = validateYargNodeCueFile({ ...validFile(), cues: [cue] })
-        expect(result.valid).toBe(false)
-        expect(result.errors.length).toBeGreaterThan(0)
-      })
-
-      it('rejects effect raiser with unknown additional property', () => {
-        const cue = validCue()
-        ;(cue.nodes as { effectRaisers?: unknown[] }).effectRaisers = [
+      it.each([
+        [
+          'effect raiser with wrong type discriminator',
+          { effectRaisers: [{ id: 'r1', type: 'effect-raisers', effectId: 'eff' }] },
+        ],
+        [
+          'effect raiser with unknown additional property',
           {
-            id: 'r1',
-            type: 'effect-raiser',
-            effectId: 'eff',
-            unknownProp: 'x',
+            effectRaisers: [{ id: 'r1', type: 'effect-raiser', effectId: 'eff', unknownProp: 'x' }],
           },
-        ]
-        const result = validateYargNodeCueFile({ ...validFile(), cues: [cue] })
-        expect(result.valid).toBe(false)
-        expect(result.errors.length).toBeGreaterThan(0)
-      })
-
-      it('rejects effect raiser missing effectId', () => {
-        const cue = validCue()
-        ;(cue.nodes as { effectRaisers?: unknown[] }).effectRaisers = [
-          { id: 'r1', type: 'effect-raiser' },
-        ]
-        const result = validateYargNodeCueFile({ ...validFile(), cues: [cue] })
-        expect(result.valid).toBe(false)
-        expect(result.errors.length).toBeGreaterThan(0)
-      })
-
-      it('rejects effect raiser with non-ValueSource parameterValues entry', () => {
-        const cue = validCue()
-        ;(cue.nodes as { effectRaisers?: unknown[] }).effectRaisers = [
+        ],
+        [
+          'effect raiser missing effectId',
+          { effectRaisers: [{ id: 'r1', type: 'effect-raiser' }] },
+        ],
+        [
+          'effect raiser with non-ValueSource parameterValues entry',
           {
-            id: 'r1',
-            type: 'effect-raiser',
-            effectId: 'eff',
-            parameterValues: { p: 42 },
+            effectRaisers: [
+              { id: 'r1', type: 'effect-raiser', effectId: 'eff', parameterValues: { p: 42 } },
+            ],
           },
-        ]
-        const result = validateYargNodeCueFile({ ...validFile(), cues: [cue] })
-        expect(result.valid).toBe(false)
-        expect(result.errors.length).toBeGreaterThan(0)
-      })
-
-      it('rejects effect listener with unknown additional property', () => {
-        const cue = validCue()
-        ;(cue.nodes as { effectListeners?: unknown[] }).effectListeners = [
-          { id: 'l1', type: 'effect-listener', spurious: true },
-        ]
-        const result = validateYargNodeCueFile({ ...validFile(), cues: [cue] })
+        ],
+        [
+          'effect listener with unknown additional property',
+          { effectListeners: [{ id: 'l1', type: 'effect-listener', spurious: true }] },
+        ],
+      ])('rejects %s', (_label, nodes) => {
+        const result = validateYargNodeCueFile({ ...validFile(), cues: [withNodes(nodes)] })
         expect(result.valid).toBe(false)
         expect(result.errors.length).toBeGreaterThan(0)
       })
@@ -1557,31 +1612,7 @@ describe('Node cue validation', () => {
         style: 'primary',
         nodes: {
           events: [{ id: 'event-1', type: 'event', eventType: 'beat' }],
-          actions: [
-            {
-              id: 'action-1',
-              type: 'action',
-              effectType: 'set-color',
-              target: {
-                groups: { source: 'literal', value: 'front' },
-                filter: { source: 'literal', value: 'all' },
-              },
-              color: {
-                name: { source: 'literal', value: 'blue' },
-                brightness: { source: 'literal', value: 'medium' },
-                blendMode: { source: 'literal', value: 'replace' },
-              },
-              timing: {
-                waitForCondition: { source: 'literal', value: 'none' },
-                waitForTime: { source: 'literal', value: 0 },
-                duration: { source: 'literal', value: 200 },
-                waitUntilCondition: { source: 'literal', value: 'none' },
-                waitUntilTime: { source: 'literal', value: 0 },
-                easing: { source: 'literal', value: 'sinInOut' },
-                level: { source: 'literal', value: 1 },
-              },
-            },
-          ],
+          actions: [setColorAction()],
           effectRaisers: [{ id: 'raiser-1', type: 'effect-raiser', effectId: 'eff-1' }],
           effectListeners: [{ id: 'listener-1', type: 'effect-listener' }],
         },
@@ -1609,31 +1640,7 @@ describe('Node cue validation', () => {
         style: 'primary',
         nodes: {
           events: [{ id: 'event-1', type: 'event', eventType: 'beat' }],
-          actions: [
-            {
-              id: 'action-1',
-              type: 'action',
-              effectType: 'set-color',
-              target: {
-                groups: { source: 'literal', value: 'front' },
-                filter: { source: 'literal', value: 'all' },
-              },
-              color: {
-                name: { source: 'literal', value: 'blue' },
-                brightness: { source: 'literal', value: 'medium' },
-                blendMode: { source: 'literal', value: 'replace' },
-              },
-              timing: {
-                waitForCondition: { source: 'literal', value: 'none' },
-                waitForTime: { source: 'literal', value: 0 },
-                duration: { source: 'literal', value: 200 },
-                waitUntilCondition: { source: 'literal', value: 'none' },
-                waitUntilTime: { source: 'literal', value: 0 },
-                easing: { source: 'literal', value: 'sinInOut' },
-                level: { source: 'literal', value: 1 },
-              },
-            },
-          ],
+          actions: [setColorAction()],
           eventRaisers: [{ id: 'raiser-1', type: 'event-raiser', eventName: 'custom' }],
           eventListeners: [{ id: 'listener-1', type: 'event-listener', eventName: 'custom' }],
         },
@@ -1662,31 +1669,7 @@ describe('Node cue validation', () => {
         style: 'primary',
         nodes: {
           events: [{ id: 'event-1', type: 'event', eventType: 'beat' }],
-          actions: [
-            {
-              id: 'action-1',
-              type: 'action',
-              effectType: 'set-color',
-              target: {
-                groups: { source: 'literal', value: 'front' },
-                filter: { source: 'literal', value: 'all' },
-              },
-              color: {
-                name: { source: 'literal', value: 'blue' },
-                brightness: { source: 'literal', value: 'medium' },
-                blendMode: { source: 'literal', value: 'replace' },
-              },
-              timing: {
-                waitForCondition: { source: 'literal', value: 'none' },
-                waitForTime: { source: 'literal', value: 0 },
-                duration: { source: 'literal', value: 200 },
-                waitUntilCondition: { source: 'literal', value: 'none' },
-                waitUntilTime: { source: 'literal', value: 0 },
-                easing: { source: 'literal', value: 'sinInOut' },
-                level: { source: 'literal', value: 1 },
-              },
-            },
-          ],
+          actions: [setColorAction()],
           logic: [
             {
               id: 'rev-1',
@@ -1775,73 +1758,14 @@ describe('Node cue validation', () => {
     })
   })
 
-  it('validates bundled audio-70s-light-organs.json', () => {
-    const filePath = path.join(
-      __dirname,
-      '../../../../../resources/defaults/node-data/cues/audio/audio-70s-light-organs.json',
-    )
-    const raw = fs.readFileSync(filePath, 'utf8')
-    const result = validateAudioNodeCueFile(JSON.parse(raw))
-    expect(result.valid).toBe(true)
-    if (result.valid) {
-      for (const cue of result.data.cues) {
-        expect(() => NodeCueCompiler.compileCue<AudioEventNodeUnion>(cue, 'audio')).not.toThrow()
-      }
-    }
-  })
-
-  it('validates bundled audio-stagekit.json', () => {
-    const filePath = path.join(
-      __dirname,
-      '../../../../../resources/defaults/node-data/cues/audio/audio-stagekit.json',
-    )
-    const raw = fs.readFileSync(filePath, 'utf8')
-    const result = validateAudioNodeCueFile(JSON.parse(raw))
-    expect(result.valid).toBe(true)
-    if (result.valid) {
-      for (const cue of result.data.cues) {
-        expect(() => NodeCueCompiler.compileCue<AudioEventNodeUnion>(cue, 'audio')).not.toThrow()
-      }
-    }
-  })
-
-  it('validates bundled audio-disco.json', () => {
-    const filePath = path.join(
-      __dirname,
-      '../../../../../resources/defaults/node-data/cues/audio/audio-disco.json',
-    )
-    const raw = fs.readFileSync(filePath, 'utf8')
-    const result = validateAudioNodeCueFile(JSON.parse(raw))
-    expect(result.valid).toBe(true)
-    if (result.valid) {
-      for (const cue of result.data.cues) {
-        expect(() => NodeCueCompiler.compileCue<AudioEventNodeUnion>(cue, 'audio')).not.toThrow()
-      }
-    }
-  })
-
-  it('validates bundled audio-rock.json', () => {
-    const filePath = path.join(
-      __dirname,
-      '../../../../../resources/defaults/node-data/cues/audio/audio-rock.json',
-    )
-    const raw = fs.readFileSync(filePath, 'utf8')
-    const result = validateAudioNodeCueFile(JSON.parse(raw))
-    expect(result.valid).toBe(true)
-    if (result.valid) {
-      for (const cue of result.data.cues) {
-        expect(() => NodeCueCompiler.compileCue<AudioEventNodeUnion>(cue, 'audio')).not.toThrow()
-      }
-    }
-  })
-
-  it('validates bundled audio-motion-default.json', () => {
-    const filePath = path.join(
-      __dirname,
-      '../../../../../resources/defaults/node-data/cues/audio/audio-motion-default.json',
-    )
-    const raw = fs.readFileSync(filePath, 'utf8')
-    const result = validateAudioNodeCueFile(JSON.parse(raw))
+  it.each([
+    'audio-70s-light-organs',
+    'audio-stagekit',
+    'audio-disco',
+    'audio-rock',
+    'audio-motion-default',
+  ])('validates bundled %s.json', (name) => {
+    const result = validateAudioNodeCueFile(JSON.parse(readBundled(`cues/audio/${name}.json`)))
     expect(result.valid).toBe(true)
     if (result.valid) {
       for (const cue of result.data.cues) {
@@ -1851,12 +1775,7 @@ describe('Node cue validation', () => {
   })
 
   it('validates bundled yarg-stagekit.json', () => {
-    const filePath = path.join(
-      __dirname,
-      '../../../../../resources/defaults/node-data/cues/yarg/yarg-stagekit.json',
-    )
-    const raw = fs.readFileSync(filePath, 'utf8')
-    const result = validateYargNodeCueFile(JSON.parse(raw))
+    const result = validateYargNodeCueFile(JSON.parse(readBundled('cues/yarg/yarg-stagekit.json')))
     expect(result.valid).toBe(true)
     if (result.valid) {
       expect(result.data.group.id).toBe('yarg-stagekit')
@@ -1871,13 +1790,25 @@ describe('Node cue validation', () => {
     }
   })
 
-  it('validates bundled rb3-stagekit.json (strobes + RB3 base cue, compiles, lays out nodes)', () => {
-    const filePath = path.join(
-      __dirname,
-      '../../../../../resources/defaults/node-data/cues/rb3/rb3-stagekit.json',
+  it('loads a cue whose Stop Effect names a deleted raiser and warns about that node', () => {
+    const file = JSON.parse(readBundled('cues/yarg/yarg-stagekit.json'))
+    const cue = file.cues.find((c: { cueType?: string }) => c.cueType === CueType.StarPower)
+    const gone = 'cue-skv2-star-power-burst-1'
+    cue.nodes.effectRaisers = cue.nodes.effectRaisers.filter((r: { id: string }) => r.id !== gone)
+    cue.connections = cue.connections.filter(
+      (c: { from: string; to: string }) => c.from !== gone && c.to !== gone,
     )
-    const raw = fs.readFileSync(filePath, 'utf8')
-    const result = validateRb3NodeCueFile(JSON.parse(raw))
+
+    const result = validateNodeCueFile(file)
+
+    expect(result.valid && result.warnings).toEqual([
+      `cue 'Star Power': stop-effect 'cue-skv2-star-power-stop-burst-1' raiserId '${gone}' is not an effect raiser here, so this stops nothing.`,
+    ])
+    expect(() => NodeCueCompiler.compileCue(cue, 'yarg')).not.toThrow()
+  })
+
+  it('validates bundled rb3-stagekit.json (strobes + RB3 base cue, compiles, lays out nodes)', () => {
+    const result = validateRb3NodeCueFile(JSON.parse(readBundled('cues/rb3/rb3-stagekit.json')))
     expect(result.valid).toBe(true)
     if (result.valid) {
       expect(result.data.group.id).toBe('rb3-stagekit')
@@ -1901,7 +1832,7 @@ describe('Node cue validation', () => {
 
   // The interpretive RB3 libraries ship only their gameplay cue; the strobes live once, in
   // rb3-stagekit. Neither the StageKit nor the default slot may be claimed here.
-  for (const groupId of [
+  it.each([
     'rb3-mirror',
     'rb3-mirror-blended',
     'rb3-stagekit-reversed',
@@ -1909,53 +1840,45 @@ describe('Node cue validation', () => {
     'rb3-trail',
     'rb3-bloom',
     'rb3-glow',
-  ]) {
-    it(`validates bundled ${groupId}.json (RB3 gameplay cue only, compiles, lays out nodes)`, () => {
-      const filePath = path.join(
-        __dirname,
-        `../../../../../resources/defaults/node-data/cues/rb3/${groupId}.json`,
-      )
-      const result = validateRb3NodeCueFile(JSON.parse(fs.readFileSync(filePath, 'utf8')))
-      expect(result.valid).toBe(true)
-      if (result.valid) {
-        expect(result.data.group.id).toBe(groupId)
-        expect(result.data.group.isStageKit).toBeUndefined()
-        expect(result.data.group.isDefault).toBeUndefined()
-        const cueTypes = result.data.cues.map((c) => (c.kind === 'lighting' ? c.cueType : c.id))
-        expect(cueTypes).toEqual([CueType.RB3])
-        const positionsSeen = new Set<string>()
-        for (const cue of result.data.cues) {
-          expect(() => NodeCueCompiler.compileCue(cue, 'yarg')).not.toThrow()
-          const positions = cue.layout?.nodePositions ?? {}
-          const nodeCount = Object.values(cue.nodes ?? {}).reduce(
-            (total, bucket) => total + (Array.isArray(bucket) ? bucket.length : 0),
-            0,
-          )
-          // Every node is placed, and no two share a slot, so the graph opens legibly.
-          expect(Object.keys(positions).length).toBe(nodeCount)
-          if (cue.kind === 'lighting' && cue.cueType === CueType.RB3) {
-            for (const p of Object.values(positions)) {
-              const key = `${p.x},${p.y}`
-              expect(positionsSeen.has(key)).toBe(false)
-              positionsSeen.add(key)
-            }
+  ])('validates bundled %s.json (RB3 gameplay cue only, compiles, lays out nodes)', (groupId) => {
+    const result = validateRb3NodeCueFile(JSON.parse(readBundled(`cues/rb3/${groupId}.json`)))
+    expect(result.valid).toBe(true)
+    if (result.valid) {
+      expect(result.data.group.id).toBe(groupId)
+      expect(result.data.group.isStageKit).toBeUndefined()
+      expect(result.data.group.isDefault).toBeUndefined()
+      const cueTypes = result.data.cues.map((c) => (c.kind === 'lighting' ? c.cueType : c.id))
+      expect(cueTypes).toEqual([CueType.RB3])
+      const positionsSeen = new Set<string>()
+      for (const cue of result.data.cues) {
+        expect(() => NodeCueCompiler.compileCue(cue, 'yarg')).not.toThrow()
+        const positions = cue.layout?.nodePositions ?? {}
+        const nodeCount = Object.values(cue.nodes ?? {}).reduce(
+          (total, bucket) => total + (Array.isArray(bucket) ? bucket.length : 0),
+          0,
+        )
+        // Every node is placed, and no two share a slot, so the graph opens legibly.
+        expect(Object.keys(positions).length).toBe(nodeCount)
+        if (cue.kind === 'lighting' && cue.cueType === CueType.RB3) {
+          for (const p of Object.values(positions)) {
+            const key = `${p.x},${p.y}`
+            expect(positionsSeen.has(key)).toBe(false)
+            positionsSeen.add(key)
           }
         }
       }
-    })
-  }
+    }
+  })
 
   it('validates bundled rb3-motion-default.json (time-driven motion cues, compiles)', () => {
-    const filePath = path.join(
-      __dirname,
-      '../../../../../resources/defaults/node-data/cues/rb3/rb3-motion-default.json',
+    const result = validateRb3NodeCueFile(
+      JSON.parse(readBundled('cues/rb3/rb3-motion-default.json')),
     )
-    const result = validateRb3NodeCueFile(JSON.parse(fs.readFileSync(filePath, 'utf8')))
     expect(result.valid).toBe(true)
     if (result.valid) {
       expect(result.data.group.id).toBe('rb3-motion-default')
       // Every cue is a motion cue and compiles; none depend on beat/measure/keyframe events.
-      expect(result.data.cues.length).toBe(9)
+      expect(result.data.cues.length).toBe(13)
       for (const cue of result.data.cues) {
         expect(cue.kind).toBe('motion')
         expect(() => NodeCueCompiler.compileCue(cue, 'yarg')).not.toThrow()
@@ -1965,13 +1888,10 @@ describe('Node cue validation', () => {
     }
   })
 
-  for (const fileName of ['yarg-fade.json']) {
-    it(`validates bundled ${fileName} (compiles, caps brightness at high, no strobes)`, () => {
-      const filePath = path.join(
-        __dirname,
-        `../../../../../resources/defaults/node-data/cues/yarg/${fileName}`,
-      )
-      const raw = fs.readFileSync(filePath, 'utf8')
+  it.each(['yarg-fade.json'])(
+    'validates bundled %s (compiles, caps brightness at high, no strobes)',
+    (fileName) => {
+      const raw = readBundled(`cues/yarg/${fileName}`)
       const result = validateYargNodeCueFile(JSON.parse(raw))
       expect(result.valid).toBe(true)
       if (result.valid) {
@@ -1984,35 +1904,30 @@ describe('Node cue validation', () => {
         /"brightness":\s*\{\s*"source":\s*"literal",\s*"value":\s*"(max|linear)"\s*\}/,
       )
       expect(raw).not.toContain('Strobe')
-    })
-  }
+    },
+  )
 
-  it('audio stagekit rotation effect raisers are persistent (seamless loop at wrap)', () => {
-    const filePath = path.join(
-      __dirname,
-      '../../../../../resources/defaults/node-data/cues/audio/audio-stagekit.json',
-    )
-    const raw = fs.readFileSync(filePath, 'utf8')
-    const data = JSON.parse(raw) as {
-      cues: Array<{
-        id: string
-        nodes?: {
-          effectRaisers?: Array<{
-            id: string
-            effectId?: string
-            isPersistent?: boolean
-          }>
-        }
-      }>
-    }
-    const cueIds = [
-      'cue-sk-audio-cool-auto',
-      'cue-sk-audio-warm-auto',
-      'cue-sk-audio-harmony',
-      'cue-sk-audio-searchlights',
-      'cue-sk-audio-sweep',
-    ]
-    for (const cueId of cueIds) {
+  it.each([
+    'cue-sk-audio-cool-auto',
+    'cue-sk-audio-warm-auto',
+    'cue-sk-audio-harmony',
+    'cue-sk-audio-searchlights',
+    'cue-sk-audio-sweep',
+  ])(
+    'audio stagekit cue %s keeps its rotation effect raisers persistent (seamless loop at wrap)',
+    (cueId) => {
+      const data = JSON.parse(readBundled('cues/audio/audio-stagekit.json')) as {
+        cues: Array<{
+          id: string
+          nodes?: {
+            effectRaisers?: Array<{
+              id: string
+              effectId?: string
+              isPersistent?: boolean
+            }>
+          }
+        }>
+      }
       const cue = data.cues.find((c) => c.id === cueId)
       expect(cue).toBeDefined()
       const raisers = cue!.nodes?.effectRaisers ?? []
@@ -2026,8 +1941,8 @@ describe('Node cue validation', () => {
           expect(r.isPersistent).toBe(true)
         }
       }
-    }
-  })
+    },
+  )
 
   describe('Effect file validation', () => {
     it('validates a minimal YARG effect file', () => {
@@ -2052,27 +1967,174 @@ describe('Node cue validation', () => {
       expect(result.data?.effects).toHaveLength(1)
     })
 
-    it('rejects duplicate effect ids (semantic)', () => {
+    it('loads an effect holding colours this version does not know and warns about each', () => {
+      const action = setColorAction()
       const result = validateYargEffectFile({
         version: 1,
         mode: 'yarg',
-        group: { id: 'g', name: 'G' },
+        group: { id: 'effect-group', name: 'Effect Group' },
         effects: [
           {
-            id: 'dup',
-            name: 'First',
+            id: 'eff-1',
+            name: 'Test Effect',
             mode: 'yarg',
-            nodes: { events: [], actions: [] },
-            connections: [],
+            nodes: {
+              events: [{ id: 'e1', type: 'event', eventType: 'beat' }],
+              actions: [
+                {
+                  ...action,
+                  color: { ...action.color, name: { source: 'literal', value: 'mauve' } },
+                },
+              ],
+            },
+            connections: [{ from: 'e1', to: 'action-1' }],
+            variables: [
+              { name: 'palette', type: 'color-array', scope: 'cue', initialValue: ['bleu'] },
+            ],
           },
+        ],
+      })
+
+      expect(result).toEqual(
+        expect.objectContaining({
+          valid: true,
+          warnings: [
+            "effect 'Test Effect': variable 'palette' initial value 'bleu' is not a known Color and the list plays without it.",
+            "effect 'Test Effect': action 'action-1' color.name 'mauve' is not a known Color and plays as blue.",
+          ],
+        }),
+      )
+    })
+
+    it('rejects an effect parameter named like a built-in expression name', () => {
+      const result = validateYargEffectFile({
+        version: 1,
+        mode: 'yarg',
+        group: { id: 'effect-group', name: 'Effect Group' },
+        effects: [
           {
-            id: 'dup',
-            name: 'Second',
+            id: 'eff-1',
+            name: 'Test Effect',
             mode: 'yarg',
-            nodes: { events: [], actions: [] },
+            nodes: { events: [{ id: 'e1', type: 'event', eventType: 'beat' }], actions: [] },
+            connections: [],
+            variables: [
+              { name: 'max', type: 'number', scope: 'cue', isParameter: true, initialValue: 1 },
+            ],
+          },
+        ],
+      })
+      expect(result.valid).toBe(false)
+    })
+
+    it('loads an effect whose palette holds a colour this version does not know, and warns', () => {
+      const result = validateYargEffectFile({
+        version: 1,
+        mode: 'yarg',
+        group: { id: 'effect-group', name: 'Effect Group' },
+        effects: [
+          {
+            id: 'eff-1',
+            name: 'Test Effect',
+            mode: 'yarg',
+            nodes: {
+              events: [{ id: 'e1', type: 'event', eventType: 'beat' }],
+              actions: [],
+              logic: [
+                {
+                  id: 'pick',
+                  type: 'logic',
+                  logicType: 'color-from-index',
+                  colors: { source: 'literal', value: ['Red', 'blue'] },
+                  index: { source: 'literal', value: 0 },
+                  assignTo: 'tint',
+                },
+              ],
+            },
+            connections: [{ from: 'e1', to: 'pick' }],
+          },
+        ],
+      })
+
+      expect(result).toEqual(
+        expect.objectContaining({
+          valid: true,
+          warnings: [
+            "effect 'Test Effect': color-from-index 'pick' colors 'Red' is not a known Color and the list plays without it.",
+          ],
+        }),
+      )
+    })
+
+    it('rejects an effect whose light-array parameter starts with lights', () => {
+      const result = validateYargEffectFile({
+        version: 1,
+        mode: 'yarg',
+        group: { id: 'effect-group', name: 'Effect Group' },
+        effects: [
+          {
+            id: 'eff-1',
+            name: 'Test Effect',
+            mode: 'yarg',
+            nodes: { events: [{ id: 'e1', type: 'event', eventType: 'beat' }], actions: [] },
+            connections: [],
+            variables: [
+              {
+                name: 'targets',
+                type: 'light-array',
+                scope: 'cue',
+                isParameter: true,
+                initialValue: [{ id: 'l1', position: 0 }],
+              },
+            ],
+          },
+        ],
+      })
+      expect(result.valid).toBe(false)
+    })
+
+    it("migrates a removed 'half-beat' event to 'beat' in an effect file and warns once", () => {
+      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {})
+      const result = validateYargEffectFile({
+        version: 1,
+        mode: 'yarg',
+        group: { id: 'legacy-half-beat-effect-group', name: 'Legacy Effect Group' },
+        effects: [
+          {
+            id: 'eff-1',
+            name: 'Test Effect',
+            mode: 'yarg',
+            nodes: {
+              events: [{ id: 'e1', type: 'event', eventType: 'half-beat' }],
+              actions: [],
+            },
             connections: [],
           },
         ],
+      })
+      expect(result.valid).toBe(true)
+      const events = result.data?.effects[0].nodes.events as { eventType: string }[] | undefined
+      expect(events?.[0].eventType).toBe('beat')
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("'half-beat' reads as 'beat'"))
+      warnSpy.mockRestore()
+    })
+
+    it.each([
+      ['YARG', 'yarg', validateYargEffectFile],
+      ['Audio', 'audio', validateAudioEffectFile],
+    ] as const)('rejects duplicate %s effect ids (semantic)', (_label, mode, validate) => {
+      const effect = (name: string) => ({
+        id: 'dup',
+        name,
+        mode,
+        nodes: { events: [], actions: [] },
+        connections: [],
+      })
+      const result = validate({
+        version: 1,
+        mode,
+        group: { id: 'g', name: 'G' },
+        effects: [effect('First'), effect('Second')],
       })
       expect(result.valid).toBe(false)
       expect(result.errors.some((e) => e.includes('Duplicate effect id'))).toBe(true)
@@ -2106,32 +2168,6 @@ describe('Node cue validation', () => {
       expect(result.valid).toBe(true)
       expect(result.data?.effects).toHaveLength(1)
       expect(result.mode).toBe('audio')
-    })
-
-    it('rejects duplicate effect ids for Audio (semantic)', () => {
-      const result = validateAudioEffectFile({
-        version: 1,
-        mode: 'audio',
-        group: { id: 'g', name: 'G' },
-        effects: [
-          {
-            id: 'dup',
-            name: 'First',
-            mode: 'audio',
-            nodes: { events: [], actions: [] },
-            connections: [],
-          },
-          {
-            id: 'dup',
-            name: 'Second',
-            mode: 'audio',
-            nodes: { events: [], actions: [] },
-            connections: [],
-          },
-        ],
-      })
-      expect(result.valid).toBe(false)
-      expect(result.errors.some((e) => e.includes('Duplicate effect id'))).toBe(true)
     })
 
     it('rejects Audio effect file when effects array is empty (schema)', () => {
@@ -2202,37 +2238,14 @@ describe('Node cue validation', () => {
       expect(validAudio.mode).toBe('audio')
     })
 
-    it('validates bundled audio-core-effects.json', () => {
-      const filePath = path.join(
-        __dirname,
-        '../../../../../resources/defaults/node-data/effects/audio/audio-core-effects.json',
-      )
-      const raw = fs.readFileSync(filePath, 'utf8')
-      const result = validateEffectFile(JSON.parse(raw))
+    it.each([
+      ['audio', 'audio-core-effects'],
+      ['audio', 'audio-stagekit-effects'],
+      ['yarg', 'yarg-fade-effects'],
+    ] as const)('validates bundled %s/%s.json', (mode, name) => {
+      const result = validateEffectFile(JSON.parse(readBundled(`effects/${mode}/${name}.json`)))
       expect(result.valid).toBe(true)
-      expect(result.mode).toBe('audio')
-    })
-
-    it('validates bundled audio-stagekit-effects.json', () => {
-      const filePath = path.join(
-        __dirname,
-        '../../../../../resources/defaults/node-data/effects/audio/audio-stagekit-effects.json',
-      )
-      const raw = fs.readFileSync(filePath, 'utf8')
-      const result = validateEffectFile(JSON.parse(raw))
-      expect(result.valid).toBe(true)
-      expect(result.mode).toBe('audio')
-    })
-
-    it('validates bundled yarg-fade-effects.json', () => {
-      const filePath = path.join(
-        __dirname,
-        '../../../../../resources/defaults/node-data/effects/yarg/yarg-fade-effects.json',
-      )
-      const raw = fs.readFileSync(filePath, 'utf8')
-      const result = validateEffectFile(JSON.parse(raw))
-      expect(result.valid).toBe(true)
-      expect(result.mode).toBe('yarg')
+      expect(result.mode).toBe(mode)
     })
   })
 })

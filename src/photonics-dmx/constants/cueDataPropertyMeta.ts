@@ -6,6 +6,8 @@
 import {
   CueType,
   BEAT_TYPES,
+  PLAYER_STAR_POWER_READS,
+  playerStarPowerProperty,
   SCENE_VALUES,
   SONG_SECTIONS,
   VENUE_SIZES,
@@ -80,6 +82,17 @@ export const YARG_CUE_DATA_PROPERTY_META: CueDataPropertyMeta[] = [
   { id: 'performer', label: 'Performer', type: 'number' },
   { id: 'bonus-effect', label: 'Bonus Effect', type: 'boolean' },
   { id: 'fog-state', label: 'Fog State', type: 'boolean' },
+  { id: 'player-count', label: 'Player Count', type: 'number' },
+  { id: 'star-power-active', label: 'Star Power Active (any player)', type: 'boolean' },
+  { id: 'star-power-active-count', label: 'Star Power Active Count', type: 'number' },
+  { id: 'star-power-max-percent', label: 'Star Power Max % (0-100)', type: 'number' },
+  ...PLAYER_STAR_POWER_READS.map(
+    (read): CueDataPropertyMeta => ({
+      id: playerStarPowerProperty(read),
+      label: `Player ${read.player} Star Power ${read.active ? 'Active' : '%'}`,
+      type: read.active ? 'boolean' : 'number',
+    }),
+  ),
   { id: 'time-since-cue-start', label: 'Time Since Cue Start', type: 'number' },
   { id: 'time-since-last-cue', label: 'Time Since Last Cue', type: 'number' },
   { id: 'strobe-state', label: 'Strobe State', type: 'string' },

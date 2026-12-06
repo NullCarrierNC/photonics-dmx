@@ -1,5 +1,8 @@
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import { setRb3SimLedState } from '../ipcApi'
+import { createLogger } from '../../../shared/logger'
+
+const log = createLogger('StageKitLedPanel')
 
 /**
  * Drives the simulated RB3 StageKit LED state for cue simulation: one toggle row per colour bank
@@ -39,50 +42,62 @@ const BANKS: { key: Bank; label: string; on: string; off: string }[] = [
 
 const EMPTY: Record<Bank, number> = { red: 0, green: 0, blue: 0, yellow: 0 }
 
-const StageKitLedPanel: React.FC = () => {
-  const [masks, setMasks] = useState<Record<Bank, number>>(EMPTY)
-  const [fog, setFog] = useState(false)
+type LedState = { masks: Record<Bank, number>; fog: boolean }
 
-  const push = useCallback((next: Record<Bank, number>, nextFog: boolean) => {
-    void setRb3SimLedState({ ...next, fog: nextFog })
+const DARK: LedState = { masks: EMPTY, fog: false }
+
+interface StageKitLedPanelProps {
+  disabled?: boolean
+}
+
+const StageKitLedPanel: React.FC<StageKitLedPanelProps> = ({ disabled = false }) => {
+  const [shown, setShown] = useState<LedState>(DARK)
+  // The last state main took, which a refused push falls back to.
+  const taken = useRef<LedState>(DARK)
+  const { masks, fog } = shown
+
+  const push = useCallback((next: LedState) => {
+    setShown(next)
+    // A push answered after a newer one was shown leaves the newer one alone.
+    const refused = (): void => setShown((current) => (current === next ? taken.current : current))
+    setRb3SimLedState({ ...next.masks, fog: next.fog }).then(
+      (result) => {
+        if (result.success) taken.current = next
+        else refused()
+      },
+      (error) => {
+        log.error('Failed to push the simulated LED state', error)
+        refused()
+      },
+    )
   }, [])
 
   const toggleLed = useCallback(
     (bank: Bank, index: number) => {
-      setMasks((prev) => {
-        const next = { ...prev, [bank]: prev[bank] ^ (1 << index) }
-        push(next, fog)
-        return next
-      })
+      push({ masks: { ...masks, [bank]: masks[bank] ^ (1 << index) }, fog })
     },
-    [fog, push],
+    [masks, fog, push],
   )
 
-  const toggleFog = useCallback(() => {
-    setFog((prev) => {
-      const next = !prev
-      push(masks, next)
-      return next
-    })
-  }, [masks, push])
+  const toggleFog = useCallback(() => push({ masks, fog: !fog }), [masks, fog, push])
 
-  const allOff = useCallback(() => {
-    setMasks(EMPTY)
-    setFog(false)
-    push(EMPTY, false)
-  }, [push])
+  const allOff = useCallback(() => push(DARK), [push])
 
   return (
-    <div className="mb-4 p-3 rounded border border-gray-300 dark:border-gray-600">
+    <div className="mb-4 p-3 rounded-sm border border-gray-300 dark:border-gray-600">
       <div className="flex items-center justify-between mb-2">
         <span className="text-sm font-medium">StageKit LEDs</span>
         <div className="flex gap-2">
           <button
-            className={`text-xs rounded border px-2 py-1 ${fog ? 'bg-gray-500 border-gray-600 text-white' : 'border-gray-400'}`}
+            className={`text-xs rounded-sm border px-2 py-1 disabled:opacity-50 ${fog ? 'bg-gray-500 border-gray-600 text-white' : 'border-gray-400'}`}
+            disabled={disabled}
             onClick={toggleFog}>
             Fog
           </button>
-          <button className="text-xs rounded border border-gray-400 px-2 py-1" onClick={allOff}>
+          <button
+            className="text-xs rounded-sm border border-gray-400 px-2 py-1 disabled:opacity-50"
+            disabled={disabled}
+            onClick={allOff}>
             All off
           </button>
         </div>
@@ -98,7 +113,8 @@ const StageKitLedPanel: React.FC = () => {
                   key={i}
                   aria-label={`${bank.label} LED ${i + 1}`}
                   aria-pressed={lit}
-                  className={`h-6 w-6 rounded border text-[10px] ${lit ? bank.on : bank.off}`}
+                  className={`h-6 w-6 rounded-sm border text-[10px] disabled:opacity-50 ${lit ? bank.on : bank.off}`}
+                  disabled={disabled}
                   onClick={() => toggleLed(bank.key, i)}>
                   {i + 1}
                 </button>

@@ -1,4 +1,5 @@
-import { useEffect, useRef, type FC, type ReactNode } from 'react'
+import { useId, type FC, type ReactNode } from 'react'
+import Modal from './Modal'
 
 export interface ConfirmModalProps {
   isOpen: boolean
@@ -10,10 +11,13 @@ export interface ConfirmModalProps {
   cancelLabel?: string
   /** Red primary button for destructive actions. */
   danger?: boolean
+  /** Holds both buttons, Escape and the backdrop while the answer is being carried out. */
+  busy?: boolean
   onConfirm: () => void
   onCancel: () => void
 }
 
+/** A yes or no question that interrupts the user, most often before something is deleted or discarded. */
 const ConfirmModal: FC<ConfirmModalProps> = ({
   isOpen,
   title,
@@ -21,68 +25,46 @@ const ConfirmModal: FC<ConfirmModalProps> = ({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   danger = false,
+  busy = false,
   onConfirm,
   onCancel,
 }) => {
-  const panelRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!isOpen) return
-    panelRef.current?.focus()
-  }, [isOpen])
+  const titleId = useId()
 
   if (!isOpen) return null
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.stopPropagation()
-      onCancel()
-    } else if (e.key === 'Enter') {
-      e.preventDefault()
-      onConfirm()
-    }
-  }
-
   return (
-    <div
-      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
-      onClick={onCancel}
-      role="presentation">
-      <div
-        ref={panelRef}
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="confirm-modal-title"
-        tabIndex={-1}
-        className="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-xl text-center max-w-md mx-4"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={handleKeyDown}>
-        <h2
-          id="confirm-modal-title"
-          className="text-xl font-bold mb-4 text-gray-900 dark:text-gray-100">
-          {title}
-        </h2>
-        <div className="mb-6 text-gray-700 dark:text-gray-300 text-sm">{message}</div>
-        <div className="flex justify-center space-x-4">
-          <button
-            type="button"
-            onClick={onConfirm}
-            className={
-              danger
-                ? 'px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600'
-                : 'px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600'
-            }>
-            {confirmLabel}
-          </button>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="px-4 py-2 bg-gray-400 text-white rounded hover:bg-gray-500">
-            {cancelLabel}
-          </button>
-        </div>
+    <Modal
+      role="alertdialog"
+      labelledBy={titleId}
+      onClose={onCancel}
+      dismissible={!busy}
+      panelClassName="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-xl text-center max-w-md mx-4">
+      <h2 id={titleId} className="text-xl font-bold mb-4 text-gray-900 dark:text-gray-100">
+        {title}
+      </h2>
+      <div className="mb-6 text-gray-700 dark:text-gray-300 text-sm">{message}</div>
+      <div className="flex justify-center space-x-4">
+        <button
+          type="button"
+          onClick={onConfirm}
+          disabled={busy}
+          className={
+            danger
+              ? 'px-4 py-2 bg-red-500 text-white rounded-sm hover:bg-red-600 disabled:opacity-50'
+              : 'px-4 py-2 bg-blue-500 text-white rounded-sm hover:bg-blue-600 disabled:opacity-50'
+          }>
+          {confirmLabel}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={busy}
+          className="px-4 py-2 bg-gray-400 text-white rounded-sm hover:bg-gray-500 disabled:opacity-50">
+          {cancelLabel}
+        </button>
       </div>
-    </div>
+    </Modal>
   )
 }
 

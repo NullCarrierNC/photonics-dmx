@@ -11,6 +11,7 @@ import {
 import type {
   ActionNode,
   NetLightingNodeCueDefinition,
+  NodeColorSetting,
   YargEffectDefinition,
 } from '../../../../cues/types/nodeCueTypes'
 import { createDefaultActionTiming } from '../../../../cues/types/nodeCueTypes'
@@ -30,14 +31,19 @@ function baseValidAction(): ActionNode {
     type: 'action',
     effectType: 'set-color',
     target: {
-      groups: { source: 'literal', value: 'g1' },
+      groups: { source: 'literal', value: 'front' },
       filter: { source: 'literal', value: 'all' },
     },
-    color: {
-      name: { source: 'literal', value: 'red' },
-      brightness: { source: 'literal', value: 'high' },
-    },
+    color: baseColor(),
     timing: createDefaultActionTiming(),
+  }
+}
+
+function baseColor(overrides: Partial<NodeColorSetting> = {}): NodeColorSetting {
+  return {
+    name: { source: 'literal', value: 'red' },
+    brightness: { source: 'literal', value: 'high' },
+    ...overrides,
   }
 }
 
@@ -78,6 +84,16 @@ interface ParityCase {
 
 const PARITY_CASES: ParityCase[] = [
   {
+    description: 'rejects a literal layer on the blackout layer',
+    action: { ...baseValidAction(), layer: { source: 'literal', value: 255 } },
+    expectedMessageMatch: /layer must be a number from 0 to 254/,
+  },
+  {
+    description: 'rejects a negative literal layer',
+    action: { ...baseValidAction(), layer: { source: 'literal', value: -1 } },
+    expectedMessageMatch: /layer must be a number from 0 to 254/,
+  },
+  {
     description: 'rejects missing target.groups',
     action: {
       ...baseValidAction(),
@@ -104,7 +120,7 @@ const PARITY_CASES: ParityCase[] = [
     action: {
       ...baseValidAction(),
       target: {
-        groups: { source: 'literal', value: 'g1' },
+        groups: { source: 'literal', value: 'front' },
         filter: undefined as unknown as ActionNode['target']['filter'],
       },
     },
@@ -115,11 +131,30 @@ const PARITY_CASES: ParityCase[] = [
     action: {
       ...baseValidAction(),
       target: {
-        groups: { source: 'literal', value: 'g1' },
+        groups: { source: 'literal', value: 'front' },
         filter: { source: 'literal', value: 'not-a-real-target' },
       },
     },
     expectedMessageMatch: /target\.filter 'not-a-real-target' is not a known LightTarget/,
+  },
+  {
+    description: 'rejects an unknown literal group in a group list',
+    action: {
+      ...baseValidAction(),
+      target: {
+        groups: { source: 'literal', value: 'front, frnt' },
+        filter: { source: 'literal', value: 'all' },
+      },
+    },
+    expectedMessageMatch: /target\.groups 'frnt' is not a known LocationGroup/,
+  },
+  {
+    description: 'rejects an unknown literal brightness',
+    action: {
+      ...baseValidAction(),
+      color: baseColor({ brightness: { source: 'literal', value: 'bright' } }),
+    },
+    expectedMessageMatch: /color\.brightness 'bright' is not a known Brightness/,
   },
   {
     description: 'rejects set-color without color',
@@ -156,7 +191,7 @@ const PARITY_CASES: ParityCase[] = [
       },
     },
     expectedMessageMatch:
-      /waitForCondition literal 'definitely-not-a-condition' is not a known wait condition/,
+      /waitForCondition 'definitely-not-a-condition' is not a known wait condition/,
   },
   {
     description: 'rejects a negative literal waitForTime',
@@ -167,7 +202,7 @@ const PARITY_CASES: ParityCase[] = [
         waitForTime: { source: 'literal', value: -1 },
       },
     },
-    expectedMessageMatch: /waitForTime literal must be a non-negative finite number/,
+    expectedMessageMatch: /waitForTime must be a non-negative finite number/,
   },
   {
     description: 'rejects a non-finite literal duration',
@@ -178,7 +213,7 @@ const PARITY_CASES: ParityCase[] = [
         duration: { source: 'literal', value: Number.POSITIVE_INFINITY as unknown as number },
       },
     },
-    expectedMessageMatch: /duration literal must be a non-negative finite number/,
+    expectedMessageMatch: /duration must be a non-negative finite number/,
   },
   {
     description: 'rejects an out-of-range literal level (must be 0..1)',
@@ -189,7 +224,7 @@ const PARITY_CASES: ParityCase[] = [
         level: { source: 'literal', value: 5 },
       },
     },
-    expectedMessageMatch: /timing\.level literal must be a number between 0 and 1/,
+    expectedMessageMatch: /timing\.level must be a number between 0 and 1/,
   },
   {
     description: 'rejects a non-positive optional waitForConditionCount literal',
@@ -200,7 +235,58 @@ const PARITY_CASES: ParityCase[] = [
         waitForConditionCount: { source: 'literal', value: 0 },
       },
     },
-    expectedMessageMatch: /waitForConditionCount literal must be a positive finite number/,
+    expectedMessageMatch: /waitForConditionCount must be a positive finite number/,
+  },
+  ...(
+    ['speed', 'size', 'fanSpread', 'panAmplitude', 'tiltAmplitude', 'panPhaseOffset'] as const
+  ).map(
+    (field): ParityCase => ({
+      description: `rejects a non-finite literal motion pattern ${field}`,
+      action: {
+        ...baseValidAction(),
+        effectType: 'motion-pattern',
+        color: undefined,
+        motionPattern: {
+          pattern: { source: 'literal', value: 'custom' },
+          speed: { source: 'literal', value: 0.5 },
+          size: { source: 'literal', value: 30 },
+          [field]: { source: 'literal', value: Number.POSITIVE_INFINITY },
+        },
+      },
+      expectedMessageMatch: new RegExp(`motionPattern\\.${field} must be a finite number`),
+    }),
+  ),
+  ...(
+    [
+      ['pan', { mode: 'absolute', pan: Infinity, tilt: 50 }],
+      ['tilt', { mode: 'offset', pan: 10, tilt: -Infinity }],
+      ['bearing', { mode: 'direction', bearing: Infinity, angle: 20 }],
+      ['angle', { mode: 'direction', bearing: 90, angle: Number.NaN }],
+    ] as const
+  ).map(
+    ([field, { mode, ...values }]): ParityCase => ({
+      description: `rejects a non-finite literal set-position ${field}`,
+      action: {
+        ...baseValidAction(),
+        effectType: 'set-position',
+        color: undefined,
+        position: {
+          mode,
+          ...Object.fromEntries(
+            Object.entries(values).map(([key, value]) => [key, { source: 'literal', value }]),
+          ),
+        },
+      },
+      expectedMessageMatch: new RegExp(`position\\.${field} must be a finite number`),
+    }),
+  ),
+  {
+    description: 'rejects an unknown easing literal',
+    action: {
+      ...baseValidAction(),
+      timing: { ...createDefaultActionTiming(), easing: { source: 'literal', value: 'sin-out' } },
+    },
+    expectedMessageMatch: /timing\.easing 'sin-out' is not a known easing/,
   },
 ]
 
@@ -208,6 +294,39 @@ describe('Cross-compiler action validation parity', () => {
   it('compiles the smallest valid cue + effect happily (sanity check)', () => {
     expect(() => NodeCueCompiler.compileCue(buildCue(baseValidAction()), 'yarg')).not.toThrow()
     expect(() => EffectCompiler.compileYargEffect(buildEffect(baseValidAction()))).not.toThrow()
+  })
+
+  it.each(['front,back,', 'front,,back', ' front , back '])(
+    'compiles a group list %p with blank entries in both compilers',
+    (groups) => {
+      const action: ActionNode = {
+        ...baseValidAction(),
+        target: {
+          groups: { source: 'literal', value: groups },
+          filter: { source: 'literal', value: 'all' },
+        },
+      }
+      expect(() => NodeCueCompiler.compileCue(buildCue(action), 'yarg')).not.toThrow()
+      expect(() => EffectCompiler.compileYargEffect(buildEffect(action))).not.toThrow()
+    },
+  )
+
+  it('compiles an action blend mode this version does not know in both compilers', () => {
+    const action: ActionNode = {
+      ...baseValidAction(),
+      color: baseColor({ blendMode: { source: 'literal', value: 'glow' } }),
+    }
+    expect(() => NodeCueCompiler.compileCue(buildCue(action), 'yarg')).not.toThrow()
+    expect(() => EffectCompiler.compileYargEffect(buildEffect(action))).not.toThrow()
+  })
+
+  it('compiles an action colour this version does not know in both compilers', () => {
+    const action: ActionNode = {
+      ...baseValidAction(),
+      color: baseColor({ name: { source: 'literal', value: 'bleu' } }),
+    }
+    expect(() => NodeCueCompiler.compileCue(buildCue(action), 'yarg')).not.toThrow()
+    expect(() => EffectCompiler.compileYargEffect(buildEffect(action))).not.toThrow()
   })
 
   for (const testCase of PARITY_CASES) {

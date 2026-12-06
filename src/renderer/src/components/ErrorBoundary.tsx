@@ -29,7 +29,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     return { hasError: true, error }
   }
 
-  componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
+  override componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
     const name = this.props.name ?? 'ErrorBoundary'
     log.error(`[${name}] Caught error:`, error, errorInfo)
   }
@@ -38,19 +38,19 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     this.setState({ hasError: false, error: null })
   }
 
-  render(): React.ReactNode {
+  override render(): React.ReactNode {
     if (this.state.hasError && this.state.error) {
       if (this.props.fallback) {
         return this.props.fallback(this.state.error, this.reset)
       }
       return (
-        <div className="p-6 rounded-lg bg-red-900/20 border border-red-500/50 text-red-200">
+        <div className="p-6 rounded-lg border bg-red-50 border-red-300 text-red-700 dark:bg-red-900/20 dark:border-red-500/50 dark:text-red-200">
           <h3 className="text-lg font-semibold mb-2">Something went wrong</h3>
           <p className="text-sm font-mono mb-4 break-all">{this.state.error.message}</p>
           <button
             type="button"
             onClick={this.reset}
-            className="px-3 py-1.5 rounded bg-red-700 hover:bg-red-600 text-white text-sm">
+            className="px-3 py-1.5 rounded-sm bg-red-700 hover:bg-red-600 text-white text-sm">
             Try again
           </button>
         </div>

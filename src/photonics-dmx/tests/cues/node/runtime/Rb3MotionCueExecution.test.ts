@@ -4,34 +4,18 @@
  */
 import fs from 'fs'
 import path from 'path'
-import { describe, expect, it, jest } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 import { NodeCueCompiler } from '../../../../cues/node/compiler/NodeCueCompiler'
 import { MotionNodeCue } from '../../../../cues/node/runtime/MotionNodeCue'
 import { validateRb3NodeCueFile } from '../../../../cues/node/schema/validation'
 import { DmxLightManager } from '../../../../controllers/DmxLightManager'
-import { createMockLightingConfig } from '../../../helpers/testFixtures'
+import { createMockLightingConfig, rgbLight } from '../../../helpers/testFixtures'
 import { defaultCueData } from '../../../../cues/types/cueTypes'
 import type { CueData } from '../../../../cues/types/cueTypes'
-import type { ILightingController } from '../../../../controllers/sequencer/interfaces'
+import { fakeLightingController } from '../../../helpers/fakeLightingController'
 
 function mockSequencer() {
-  return {
-    addEffect: jest.fn(),
-    setEffect: jest.fn(),
-    removeEffect: jest.fn(),
-    removeAllEffects: jest.fn(),
-    removeEffectByLayer: jest.fn(),
-    addEffectUnblockedName: jest.fn(),
-    setEffectUnblockedName: jest.fn(),
-    cancelPanTiltClear: jest.fn(),
-    schedulePanTiltClear: jest.fn(),
-    setPosition: jest.fn(),
-    addMotionPattern: jest.fn(),
-    removeMotionPattern: jest.fn(),
-    getMotionPattern: jest.fn(),
-    updateMotionPatternConfig: jest.fn(),
-    onBeat: jest.fn(),
-  } as unknown as ILightingController
+  return fakeLightingController()
 }
 
 function loadRb3MotionCues() {
@@ -45,6 +29,12 @@ function loadRb3MotionCues() {
 }
 
 const cueData: CueData = { ...defaultCueData, currentScene: 'Gameplay', trackMode: 'simulated' }
+
+/** A counter rotating cue runs one pattern per half of the rig, any other pattern cue runs one. */
+const RUNS_PER_CUE: Record<string, number> = {
+  'rb3-motion-counter-rotating': 2,
+  'rb3-motion-counter-rotating-fan': 2,
+}
 
 describe('bundled RB3 motion cues execute', () => {
   it('the Wave pattern cue adds a motion pattern on cue-started', () => {
@@ -69,13 +59,20 @@ describe('bundled RB3 motion cues execute', () => {
   })
 
   it('every pattern cue adds a motion pattern', () => {
-    const lightManager = new DmxLightManager(createMockLightingConfig())
+    const lightManager = new DmxLightManager(
+      createMockLightingConfig({
+        frontLights: [
+          rgbLight({ id: 'front-1', position: 1 }),
+          rgbLight({ id: 'front-2', position: 2 }),
+        ],
+      }),
+    )
     for (const def of loadRb3MotionCues()) {
       if (def.id === 'rb3-motion-still') continue
       const cue = new MotionNodeCue('rb3-motion-default', NodeCueCompiler.compileCue(def, 'rb3'))
       const sequencer = mockSequencer()
       cue.execute(cueData, sequencer, lightManager)
-      expect(sequencer.addMotionPattern).toHaveBeenCalledTimes(1)
+      expect(sequencer.addMotionPattern).toHaveBeenCalledTimes(RUNS_PER_CUE[def.id] ?? 1)
     }
   })
 })

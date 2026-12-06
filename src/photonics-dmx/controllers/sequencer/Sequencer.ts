@@ -2,7 +2,6 @@ import type { ResolvedMotionPatternSetting } from '../../cues/node/compiler/Acti
 import { Effect, RGBIO, TrackedLight } from '../../types'
 import { InstrumentNoteType, DrumNoteType } from '../../cues/types/cueTypes'
 import { LightTransitionController } from './LightTransitionController'
-import { DebugMonitor } from './DebugMonitor'
 import { EffectManager } from './EffectManager'
 import { EffectTransformer } from './EffectTransformer'
 import { SongEventHandler } from './SongEventHandler'
@@ -17,8 +16,10 @@ import { LayerManager } from './LayerManager'
 import { SystemEffectsController } from './SystemEffectsController'
 import { TransitionEngine } from './TransitionEngine'
 import { MotionPatternEngine } from './MotionPatternEngine'
-import { Clock } from './Clock'
-import { performance } from 'perf_hooks'
+import { HAND_OVER_LAYER, handOverEffect } from './lookHandOver'
+import type { ClockSource } from './Clock'
+import type { OutputPacing } from '../outputPacing'
+import { monotonicNowMs } from '../../../shared/time'
 import { createLogger } from '../../../shared/logger'
 const log = createLogger('Sequencer')
 
@@ -38,9 +39,9 @@ export class Sequencer implements ILightingController {
   private effectManager: EffectManager
   private eventHandler: SongEventHandler
   private systemEffectsController: SystemEffectsController
-  private debugMonitor: DebugMonitor
   private motionPatternEngine: MotionPatternEngine
-  private clock: Clock
+  private readonly motionPatternsClearedListeners = new Set<() => void>()
+  private clock: ClockSource
   private frameIndex: number = 0
   private readonly handleClockTick: (deltaTime: number) => void
 
@@ -49,8 +50,14 @@ export class Sequencer implements ILightingController {
    * @param lightTransitionController The underlying light transition controller
    * @param clock The shared Clock instance for timing synchronization
    * @param rigLabel Rig name passed to the effect manager for warning attribution
+   * @param pacing The rates the rig's frames reach the wire at
    */
-  constructor(lightTransitionController: LightTransitionController, clock: Clock, rigLabel = '') {
+  constructor(
+    lightTransitionController: LightTransitionController,
+    clock: ClockSource,
+    rigLabel = '',
+    private readonly pacing: OutputPacing,
+  ) {
     this.clock = clock
     this.lightTransitionController = lightTransitionController
     this.effectTransformer = new EffectTransformer()
@@ -59,6 +66,7 @@ export class Sequencer implements ILightingController {
     this.systemEffectsController = new SystemEffectsController(
       this.lightTransitionController,
       this.layerManager,
+      () => this.stopMotionPatterns(),
     )
     this.effectManager = new EffectManager(
       this.layerManager,
@@ -68,13 +76,12 @@ export class Sequencer implements ILightingController {
       rigLabel,
     )
     this.eventHandler = new SongEventHandler(this.layerManager, this.transitionEngine)
-    this.debugMonitor = new DebugMonitor(this.lightTransitionController, this.layerManager)
     this.motionPatternEngine = new MotionPatternEngine(this.lightTransitionController)
 
     // Bind frame processing to the shared clock
     this.handleClockTick = (deltaTime: number) => {
       const frameContext: FrameContext = {
-        frameStartTime: performance.now(),
+        frameStartTime: monotonicNowMs(),
         deltaTime,
         frameIndex: this.frameIndex++,
       }
@@ -88,13 +95,14 @@ export class Sequencer implements ILightingController {
 
   /**
    * Adds a new effect without affecting effects on other layers.
-   * If an effect with the same name is already running, it will be queued.
+   * If an effect with the same name is already running on a light, this is queued behind it, and
+   * any earlier persistent run of the name stops looping once its current pass ends.
    * Otherwise, it will replace any effect running on the passed transition(s) layer(s).
    *
    * @param name The name of the effect
    * @param effect The effect configuration
-   * @param offset How long to wait before applying this effect (in ms)
-   * @param isPersistent If true, the effect re-queues itself after completing
+   * @param isPersistent If true, the effect re-queues itself after completing, until a later
+   *   submission of the same name is accepted
    */
   public addEffect(name: string, effect: Effect, isPersistent: boolean = false): void {
     this.effectManager.addEffect(name, effect, isPersistent)
@@ -109,20 +117,25 @@ export class Sequencer implements ILightingController {
    *
    * @param name The name of the effect
    * @param effect The effect configuration
-   * @param isPersistent If true, the effect re-queues itself after completing
+   * @param isPersistent If true, the effect re-queues itself after completing, until a later
+   *   submission of the same name is accepted
+   * @returns True when the effect was applied, false when a gate refused it
    */
-  public replaceEffect(name: string, effect: Effect, isPersistent: boolean = false): void {
-    this.effectManager.replaceEffect(name, effect, isPersistent)
+  public replaceEffect(name: string, effect: Effect, isPersistent: boolean = false): boolean {
+    return this.effectManager.replaceEffect(name, effect, isPersistent)
   }
 
   /**
    * Per-(layer, light) replace with a completion callback. The callback held for the displaced
-   * run is fired with `cancelled = true` so a blocking node waiting on it is released.
+   * run is fired with `cancelled = true` so a blocking node waiting on it is released. It hears
+   * once the replacement holds its slots, so an effect it submits from there supersedes the
+   * replacement, which then plays one pass rather than looping.
    *
    * @param name The name of the effect
    * @param effect The effect configuration
    * @param onComplete Callback fired when the effect completes or is displaced
-   * @param isPersistent If true, the effect re-queues itself after completing
+   * @param isPersistent If true, the effect re-queues itself after completing, until a later
+   *   submission of the same name is accepted
    * @returns True when the effect was applied, false when a gate refused it
    */
   public replaceEffectWithCallback(
@@ -135,30 +148,24 @@ export class Sequencer implements ILightingController {
   }
 
   /**
-   * Adds a new effect with a completion callback.
-   * The callback will be fired when all lights in the effect complete their transitions.
-   *
-   * @param name The name of the effect
-   * @param effect The effect configuration
-   * @param onComplete Callback to fire when effect completes
-   * @param isPersistent If true, the effect re-queues itself after completing
+   * Resubmit an effect that may still be running, carrying each light's running effect of this
+   * name over to it where it can. See {@link EffectManager.updateEffect}.
    */
-  public addEffectWithCallback(
-    name: string,
-    effect: Effect,
-    onComplete: (cancelled: boolean) => void,
-    isPersistent: boolean = false,
-  ): void {
-    this.effectManager.addEffectWithCallback(name, effect, onComplete, isPersistent)
+  public updateEffect(name: string, effect: Effect): void {
+    this.effectManager.updateEffect(name, effect)
   }
 
-  public setEffectWithCallback(
+  /**
+   * {@link updateEffect} with a completion callback. The waiter held for `name` is fired with
+   * `cancelled = true` before `onComplete` takes its place.
+   * @returns True when the effect was applied, false when a gate refused it
+   */
+  public updateEffectWithCallback(
     name: string,
     effect: Effect,
     onComplete: (cancelled: boolean) => void,
-    isPersistent: boolean = false,
-  ): void {
-    this.effectManager.setEffectWithCallback(name, effect, onComplete, isPersistent)
+  ): boolean {
+    return this.effectManager.updateEffectWithCallback(name, effect, onComplete)
   }
 
   /**
@@ -171,19 +178,17 @@ export class Sequencer implements ILightingController {
   }
 
   /**
-   * Clears all running effects and starts a new effect.
-   * If an effect with the same name is already running, it will be queued.
+   * Clears all running effects but those drawn over the look (see `Effect.overlay`) and starts a
+   * new effect. A repeated set of the same name that targets layer 0 removes only that name's
+   * layer-0 run and restarts it at once, so a re-triggered scene is not torn down each time. On any
+   * other layer, a light still running the name queues this submission behind its current pass.
    *
    * @param name The name of the effect
    * @param effect The effect configuration
-   * @param offset How long to wait before applying this effect (in ms)
-   * @param isPersistent If true, the effect re-queues itself after completing
+   * @param isPersistent If true, the effect re-queues itself after completing, until a later
+   *   submission of the same name is accepted
    */
-  public async setEffect(
-    name: string,
-    effect: Effect,
-    isPersistent: boolean = false,
-  ): Promise<void> {
+  public setEffect(name: string, effect: Effect, isPersistent: boolean = false): void {
     this.effectManager.setEffect(name, effect, isPersistent)
   }
 
@@ -194,7 +199,8 @@ export class Sequencer implements ILightingController {
    * @param name The name of the effect
    * @param effect The effect configuration
    * @param offset How long to wait before applying this effect (in ms)
-   * @param isPersistent If true, the effect re-queues itself after completing
+   * @param isPersistent If true, the effect re-queues itself after completing, until a later
+   *   submission of the same name is accepted
    * @returns True if the effect was added, false otherwise
    */
   public addEffectUnblockedName(
@@ -212,7 +218,8 @@ export class Sequencer implements ILightingController {
    * @param name The name of the effect
    * @param effect The effect configuration
    * @param offset How long to wait before applying this effect (in ms)
-   * @param isPersistent If true, the effect re-queues itself after completing
+   * @param isPersistent If true, the effect re-queues itself after completing, until a later
+   *   submission of the same name is accepted
    * @returns True if the effect was set, false otherwise
    */
   public setEffectUnblockedName(
@@ -225,28 +232,38 @@ export class Sequencer implements ILightingController {
 
   /**
    * Add an effect only if not already running, with completion callback.
-   * If discarded, callback is fired immediately.
+   * @returns True when `onComplete` will be called, false when the submission was refused
    */
   public addEffectUnblockedNameWithCallback(
     name: string,
     effect: Effect,
     onComplete: (cancelled: boolean) => void,
     isPersistent: boolean = false,
-  ): void {
-    this.effectManager.addEffectUnblockedNameWithCallback(name, effect, onComplete, isPersistent)
+  ): boolean {
+    return this.effectManager.addEffectUnblockedNameWithCallback(
+      name,
+      effect,
+      onComplete,
+      isPersistent,
+    )
   }
 
   /**
    * Set an effect only if not already running, with completion callback.
-   * If discarded, callback is fired immediately.
+   * @returns True when `onComplete` will be called, false when the submission was refused
    */
   public setEffectUnblockedNameWithCallback(
     name: string,
     effect: Effect,
     onComplete: (cancelled: boolean) => void,
     isPersistent: boolean = false,
-  ): void {
-    this.effectManager.setEffectUnblockedNameWithCallback(name, effect, onComplete, isPersistent)
+  ): boolean {
+    return this.effectManager.setEffectUnblockedNameWithCallback(
+      name,
+      effect,
+      onComplete,
+      isPersistent,
+    )
   }
 
   /**
@@ -259,11 +276,39 @@ export class Sequencer implements ILightingController {
   }
 
   /**
-   * Removes all active effects
+   * Removes all active effects and motion patterns, then tells the pattern subscribers.
    */
   public removeAllEffects(): void {
     this.motionPatternEngine.removeAllPatterns()
     this.effectManager.removeAllEffects()
+    this.notifyMotionPatternsCleared()
+  }
+
+  /** Stops every motion pattern with each head held at its last aim, then tells the subscribers. */
+  private stopMotionPatterns(): void {
+    this.motionPatternEngine.stopAllHoldingAim()
+    this.notifyMotionPatternsCleared()
+  }
+
+  private notifyMotionPatternsCleared(): void {
+    for (const listener of Array.from(this.motionPatternsClearedListeners)) {
+      listener()
+    }
+  }
+
+  public onEffectApplied(listener: (effect: Effect, name: string) => void): () => void {
+    return this.effectManager.onEffectApplied(listener)
+  }
+
+  public onSongEvent(listener: (condition: SongEventCondition) => void): () => void {
+    return this.eventHandler.onEventHandled(listener)
+  }
+
+  public onMotionPatternsCleared(listener: () => void): () => void {
+    this.motionPatternsClearedListeners.add(listener)
+    return () => {
+      this.motionPatternsClearedListeners.delete(listener)
+    }
   }
 
   public addMotionPattern(
@@ -273,15 +318,12 @@ export class Sequencer implements ILightingController {
     layer: number,
     rampUpDurationMs: number,
   ): void {
-    if (this.motionPatternEngine.hasPattern(name)) {
-      this.motionPatternEngine.removePattern(name)
-    }
     this.motionPatternEngine.addPattern({
       name,
       config,
       lights,
       layer,
-      startTime: performance.now(),
+      startTime: monotonicNowMs(),
       rampUpDurationMs,
     })
   }
@@ -335,6 +377,24 @@ export class Sequencer implements ILightingController {
    */
   public setState(lights: TrackedLight[], color: RGBIO, time: number): void {
     this.effectManager.setState(lights, color, time)
+  }
+
+  public captureLook(lights: TrackedLight[]): (fadeMs: number) => void {
+    const ltc = this.lightTransitionController
+    const looks = lights.map((light) => ({ light, look: ltc.lookBelow(light.id, HAND_OVER_LAYER) }))
+    return (fadeMs) => {
+      for (const { light, look } of looks) {
+        if (look) this.addEffect(`hand-over:${light.id}`, handOverEffect(light, look, fadeMs))
+      }
+    }
+  }
+
+  public getFrameIntervalMs(): number {
+    return this.clock.getIntervalMs()
+  }
+
+  public getOutputRateHz(): number {
+    return this.pacing.outputRateHz()
   }
 
   public schedulePanTiltClear(): void {
@@ -448,28 +508,17 @@ export class Sequencer implements ILightingController {
     this.systemEffectsController.cancelBlackout()
   }
 
+  /** Whether a timed blackout is still fading. */
+  public isBlackoutActive(): boolean {
+    return this.systemEffectsController.isBlackoutActive()
+  }
+
   /**
    * Holds or releases an opaque overlay above every cue layer, occluding the rig without stopping
    * it. See {@link SystemEffectsController.holdOcclusion}.
    */
   public holdOcclusion(on: boolean): void {
     this.systemEffectsController.holdOcclusion(on)
-  }
-
-  /**
-   * Enables or disables the real-time debug table
-   * @param enable Whether to enable the debug table
-   * @param refreshRateMs Optional refresh rate in milliseconds
-   */
-  public enableDebug(enable: boolean, refreshRateMs?: number): void {
-    this.debugMonitor.enableDebug(enable, refreshRateMs)
-  }
-
-  /**
-   * Prints detailed debug information about light layers
-   */
-  public debugLightLayers(): void {
-    this.debugMonitor.debugLightLayers()
   }
 
   /**

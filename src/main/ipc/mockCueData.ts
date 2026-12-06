@@ -91,7 +91,6 @@ export function createMockAudioCueData(executionCount: number): AudioCueData {
     spectralSpread: 0.3,
     hfcOnset: 0.1,
     zeroCrossingRate: 0.15,
-    melBands: new Array(128).fill(0.1),
     chromagram: new Array(12).fill(0.08),
   }
   return {

@@ -1,13 +1,23 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { useAtom } from 'jotai'
-import { dmxRigsAtom, lightingPrefsAtom } from '../atoms'
+import { activeRigIdAtom, dmxRigsAtom, lightingPrefsAtom } from '../atoms'
 import { DmxRig, WIRE_SENDER_IDS, WireSenderId } from '../../../photonics-dmx/types'
-import { getDmxRigs, saveDmxRig, deleteDmxRig, savePrefs } from '../ipcApi'
+import { getDmxRigs, saveDmxRig, deleteDmxRig } from '../ipcApi'
+import { persistPrefs } from '../ipc/persistPrefs'
+import { restartErrorOf, restartFailureMessage, wasRefused } from '../ipc/ipcResult'
+import { useToast } from '../hooks/useToast'
+import {
+  clearRigOutputs,
+  reportRigListLoadFailure,
+  reportRoutingNotCleared,
+  rigsLeftAfterDelete,
+} from '../utils/rigRouting'
+import type { IpcErrorResult, IpcSavedResult } from '../../../shared/ipcTypes'
 import { createLogger } from '../../../shared/logger'
 const log = createLogger('ActiveRigsSettings')
 
 /** Human label for each wire sender, shown next to per-rig output checkboxes. */
-const WIRE_SENDER_LABELS: Record<WireSenderId, string> = {
+export const WIRE_SENDER_LABELS: Record<WireSenderId, string> = {
   sacn: 'sACN',
   artnet: 'Art-Net',
   enttecpro: 'Enttec Pro',
@@ -15,7 +25,7 @@ const WIRE_SENDER_LABELS: Record<WireSenderId, string> = {
 }
 
 /**
- * A rig's wire output is "all" when `outputs` is unset (legacy default — publishes to every
+ * A rig's wire output is "all" when `outputs` is unset (legacy default, publishes to every
  * enabled wire sender). Once the user touches any checkbox we materialise an explicit array; if
  * they tick all of them back on we collapse to undefined so the rig follows future changes to
  * the enabled-sender set automatically.
@@ -47,20 +57,6 @@ function toggleRigOutput(
 }
 
 /**
- * Returns a copy of `rig` with the `outputs` field stripped. Used wherever the routing UI is
- * about to be hidden (rig count collapses to 1, or the user opts out of multi-rig support) so
- * the rig falls back to the legacy "publish to every enabled wire sender" behaviour rather than
- * being silently stuck on a routing decision the user can no longer see or edit.
- */
-function clearRigOutputs(rig: DmxRig): DmxRig {
-  if (rig.outputs === undefined) {
-    return rig
-  }
-  const { outputs: _omit, ...rest } = rig
-  return rest
-}
-
-/**
  * Applies a mirror-flag change to a rig: setting `true` stamps the field, setting `false`
  * (the no-op default) strips it from the stored shape so on-disk configs stay minimal. Mirrors
  * the {@link clearRigOutputs} strip pattern used for the legacy "publish to all" default.
@@ -78,9 +74,16 @@ function setRigMirrorFlag(rig: DmxRig, axis: 'horiz' | 'vert', enabled: boolean)
 }
 
 const ActiveRigsSettings: React.FC = () => {
+  const { showToast } = useToast()
   const [rigs, setRigs] = useAtom(dmxRigsAtom)
   const [prefs, setPrefs] = useAtom(lightingPrefsAtom)
+  const [layoutRigId, setLayoutRigId] = useAtom(activeRigIdAtom)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  // A rig write restarts the controllers, so a click that lands inside one is turned away at once
+  // and the controls grey out until it has finished.
+  const writingRef = useRef(false)
+  const [writing, setWriting] = useState(false)
 
   const allowMultipleActiveRigs = prefs.allowMultipleActiveRigs ?? false
   // Routing is per-rig and only meaningful when at least two rigs exist AND the user has opted
@@ -96,37 +99,52 @@ const ActiveRigsSettings: React.FC = () => {
         setRigs(loadedRigs || [])
       } catch (error) {
         log.error('Failed to load DMX rigs:', error)
+        reportRigListLoadFailure(showToast, error)
       }
     }
 
-    loadRigs()
-  }, [setRigs])
+    void loadRigs()
+  }, [setRigs, showToast])
+
+  /**
+   * Reads what main answered for one rig write and says whether it landed. A refusal, or a restart
+   * that failed after the write landed, is shown in the panel's alert.
+   */
+  const rigWriteLanded = (result: IpcSavedResult | IpcErrorResult, what: string): boolean => {
+    if (wasRefused(result)) {
+      log.error(`Refused to ${what}:`, result.error)
+      setSaveError(`Could not ${what}. ${result.error ?? ''}`.trim())
+      return false
+    }
+    if (result.restartError) {
+      log.error(`The restart after the write to ${what} failed:`, result.restartError)
+      setSaveError(restartFailureMessage(result.restartError))
+    }
+    return true
+  }
+
+  const oneWriteAtATime = async (write: () => Promise<void>): Promise<void> => {
+    if (writingRef.current) return
+    writingRef.current = true
+    setWriting(true)
+    await write().catch((error: unknown) => log.error('Failed to write a rig:', error))
+    writingRef.current = false
+    setWriting(false)
+  }
 
   const handleActiveToggle = async (rigId: string, newActive: boolean) => {
     try {
       const rig = rigs.find((r) => r.id === rigId)
       if (!rig) return
+      setSaveError(null)
 
-      // If multiple active rigs are not allowed and we're activating a rig,
-      // deactivate all other rigs first
-      if (!allowMultipleActiveRigs && newActive) {
-        // Deactivate all other rigs
-        const otherRigs = rigs.filter((r) => r.id !== rigId && r.active)
-        for (const otherRig of otherRigs) {
-          const deactivatedRig: DmxRig = {
-            ...otherRig,
-            active: false,
-          }
-          await saveDmxRig(deactivatedRig)
-        }
-      }
-
-      // Update the selected rig
+      // With one active rig allowed, main deactivates the others in the same write, so only the
+      // chosen rig is sent and the controllers restart once.
       const updatedRig: DmxRig = {
         ...rig,
         active: newActive,
       }
-      await saveDmxRig(updatedRig)
+      if (!rigWriteLanded(await saveDmxRig(updatedRig), `save ${rig.name}`)) return
 
       // Update local state
       setRigs((prev) =>
@@ -147,8 +165,18 @@ const ActiveRigsSettings: React.FC = () => {
   }
 
   const handleAllowMultipleActiveRigsChange = async (enabled: boolean) => {
+    setSaveError(null)
+    // Turning this off goes on to deactivate rigs and strip their routing, so a refused write has
+    // to stop here rather than leave the rigs rearranged for a preference that never stored.
+    const saved = await persistPrefs(
+      { allowMultipleActiveRigs: enabled },
+      'the multiple active rigs setting',
+      setSaveError,
+    )
+    if (!saved) {
+      return
+    }
     try {
-      await savePrefs({ allowMultipleActiveRigs: enabled })
       setPrefs((prev) => ({
         ...prev,
         allowMultipleActiveRigs: enabled,
@@ -157,37 +185,28 @@ const ActiveRigsSettings: React.FC = () => {
       // If disabling multiple active rigs, two things must happen:
       //   1. At most one rig stays active (existing behaviour).
       //   2. The routing UI is about to be hidden, so strip `outputs` on every rig that has it
-      //      — otherwise rigs are silently stuck on a routing choice the user can no longer see.
+      //      Otherwise rigs are silently stuck on a routing choice the user can no longer see.
       if (!enabled) {
-        const activeRigs = rigs.filter((r) => r.active)
-        const deactivatedIds = new Set<string>()
-        if (activeRigs.length > 1) {
-          const otherActiveRigs = activeRigs.slice(1)
-          for (const otherRig of otherActiveRigs) {
-            await saveDmxRig({ ...otherRig, active: false })
-            deactivatedIds.add(otherRig.id)
-          }
+        const [kept, ...alsoActive] = rigs.filter((r) => r.active)
+        const written = new Map<string, DmxRig>()
+        // Saving the kept rig active makes main deactivate every other rig in the same write, so
+        // the controllers restart once however many rigs were on.
+        if (kept && (alsoActive.length > 0 || kept.outputs !== undefined)) {
+          const next = clearRigOutputs(kept)
+          if (!rigWriteLanded(await saveDmxRig(next), `save ${kept.name}`)) return
+          written.set(kept.id, next)
+          for (const rig of alsoActive) written.set(rig.id, { ...rig, active: false })
         }
 
-        const clearedIds = new Set<string>()
         for (const rig of rigs) {
-          if (rig.outputs === undefined) continue
-          const next = clearRigOutputs(rig)
-          // Persist with the deactivated-active flag too if this rig is one we just deactivated.
-          const persisted = deactivatedIds.has(rig.id) ? { ...next, active: false } : next
-          await saveDmxRig(persisted)
-          clearedIds.add(rig.id)
+          const current = written.get(rig.id) ?? rig
+          if (current.outputs === undefined) continue
+          const next = clearRigOutputs(current)
+          if (!rigWriteLanded(await saveDmxRig(next), `save ${rig.name}`)) break
+          written.set(rig.id, next)
         }
 
-        setRigs((prev) =>
-          prev.map((r) => {
-            const wasDeactivated = deactivatedIds.has(r.id)
-            const wasCleared = clearedIds.has(r.id)
-            if (!wasDeactivated && !wasCleared) return r
-            const next = wasCleared ? clearRigOutputs(r) : r
-            return wasDeactivated ? { ...next, active: false } : next
-          }),
-        )
+        setRigs((prev) => prev.map((r) => written.get(r.id) ?? r))
       }
     } catch (error) {
       log.error('Failed to update allow multiple active rigs preference:', error)
@@ -201,7 +220,8 @@ const ActiveRigsSettings: React.FC = () => {
       const nextOutputs = toggleRigOutput(rig, senderId, checked)
       const updatedRig: DmxRig =
         nextOutputs === undefined ? clearRigOutputs(rig) : { ...rig, outputs: nextOutputs }
-      await saveDmxRig(updatedRig)
+      setSaveError(null)
+      if (!rigWriteLanded(await saveDmxRig(updatedRig), `save ${rig.name}`)) return
       setRigs((prev) => prev.map((r) => (r.id === rigId ? updatedRig : r)))
     } catch (error) {
       log.error('Failed to update rig outputs:', error)
@@ -214,7 +234,8 @@ const ActiveRigsSettings: React.FC = () => {
       if (!rig) return
       const updatedRig = setRigMirrorFlag(rig, axis, enabled)
       if (updatedRig === rig) return
-      await saveDmxRig(updatedRig)
+      setSaveError(null)
+      if (!rigWriteLanded(await saveDmxRig(updatedRig), `save ${rig.name}`)) return
       setRigs((prev) => prev.map((r) => (r.id === rigId ? updatedRig : r)))
     } catch (error) {
       log.error('Failed to update rig mirror:', error)
@@ -223,27 +244,21 @@ const ActiveRigsSettings: React.FC = () => {
 
   const handleDelete = async (rigId: string) => {
     try {
-      await deleteDmxRig(rigId)
-      const remaining = rigs.filter((r) => r.id !== rigId)
+      const name = rigs.find((r) => r.id === rigId)?.name ?? 'the rig'
+      setSaveError(null)
+      if (!rigWriteLanded(await deleteDmxRig(rigId), `delete ${name}`)) return
+      // Light Layout picks a surviving rig the next time it opens.
+      if (layoutRigId === rigId) setLayoutRigId(null)
 
-      // If deletion collapses the rig set to a single rig, the routing UI is about to be
-      // hidden — strip the survivor's `outputs` so it can't be silently stuck on a routing
-      // choice the user can no longer see or edit.
-      let survivorCleared: DmxRig | null = null
-      if (remaining.length === 1) {
-        const cleared = clearRigOutputs(remaining[0]!)
-        if (cleared !== remaining[0]) {
-          await saveDmxRig(cleared)
-          survivorCleared = cleared
-        }
-      }
-
-      setRigs((prev) =>
-        prev
-          .filter((r) => r.id !== rigId)
-          .map((r) => (survivorCleared && r.id === survivorCleared.id ? survivorCleared : r)),
-      )
+      const routing = await rigsLeftAfterDelete(rigs.filter((r) => r.id !== rigId))
+      setRigs(routing.listed)
       setShowDeleteConfirm(null)
+      if (routing.failure !== undefined) {
+        reportRoutingNotCleared(showToast, name, routing.listed[0], routing.failure)
+        return
+      }
+      const restartError = restartErrorOf(routing.result)
+      if (restartError !== undefined) setSaveError(restartFailureMessage(restartError))
     } catch (error) {
       log.error('Failed to delete rig:', error)
     }
@@ -256,9 +271,13 @@ const ActiveRigsSettings: React.FC = () => {
       </h2>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         Manage your DMX rigs. Only active rigs will output DMX data.
-        <br />
-        <strong>CAUTION: multiple rig support is experimental and may not work as intended.</strong>
       </p>
+
+      {saveError && (
+        <p className="mb-4 text-sm text-red-600 dark:text-red-400" role="alert">
+          {saveError}
+        </p>
+      )}
 
       <div className="mb-4">
         <div className="flex items-center gap-2 mb-2">
@@ -266,8 +285,11 @@ const ActiveRigsSettings: React.FC = () => {
             type="checkbox"
             id="allowMultipleActiveRigs"
             checked={allowMultipleActiveRigs}
-            onChange={(e) => handleAllowMultipleActiveRigsChange(e.target.checked)}
-            className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+            onChange={(e) =>
+              void oneWriteAtATime(() => handleAllowMultipleActiveRigsChange(e.target.checked))
+            }
+            disabled={writing}
+            className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded-sm focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
           />
           <label
             htmlFor="allowMultipleActiveRigs"
@@ -281,10 +303,9 @@ const ActiveRigsSettings: React.FC = () => {
           {showRouting && (
             <>
               <br />
-              Use the <b>Outputs</b> checkboxes on each rig below to choose which wire senders carry
-              it (e.g. Rig A → sACN, Rig B → OpenDMX). Outputs targeting senders that are not
-              currently enabled in DMX Out are stored but produce no traffic until the sender is
-              enabled. The in-app preview always sees every active rig regardless of routing.
+              Use the <b>Outputs</b> checkboxes on each rig below to choose which rig(s) are
+              assigned to each output (e.g. Rig A to sACN, Rig B to OpenDMX). The in-app preview
+              always sees every active rig regardless of routing.
             </>
           )}
           {!allowMultipleActiveRigs && rigs.length > 1 && (
@@ -298,7 +319,7 @@ const ActiveRigsSettings: React.FC = () => {
 
       {rigs.length === 0 ? (
         <p className="text-gray-600 dark:text-gray-400">
-          No rigs configured. Create a rig in Lights Layout.
+          No rigs configured. Create a rig in DMX Setup.
         </p>
       ) : (
         <div className="overflow-x-auto">
@@ -337,15 +358,21 @@ const ActiveRigsSettings: React.FC = () => {
                       <input
                         type="checkbox"
                         checked={rig.active}
-                        onChange={(e) => handleActiveToggle(rig.id, e.target.checked)}
-                        className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+                        onChange={(e) =>
+                          void oneWriteAtATime(() => handleActiveToggle(rig.id, e.target.checked))
+                        }
+                        disabled={writing}
+                        className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded-sm focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
                       />
                     ) : (
                       <input
                         type="radio"
                         name="activeRig"
                         checked={rig.active}
-                        onChange={() => handleActiveToggle(rig.id, true)}
+                        onChange={() =>
+                          void oneWriteAtATime(() => handleActiveToggle(rig.id, true))
+                        }
+                        disabled={writing}
                         className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
                       />
                     )}
@@ -360,8 +387,13 @@ const ActiveRigsSettings: React.FC = () => {
                           type="checkbox"
                           id={`rig-${rig.id}-mirror-horiz`}
                           checked={rig.mirrorHoriz === true}
-                          onChange={(e) => handleMirrorToggle(rig.id, 'horiz', e.target.checked)}
-                          className="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+                          onChange={(e) =>
+                            void oneWriteAtATime(() =>
+                              handleMirrorToggle(rig.id, 'horiz', e.target.checked),
+                            )
+                          }
+                          disabled={writing}
+                          className="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded-sm focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
                         />
                         Horiz
                       </label>
@@ -373,8 +405,13 @@ const ActiveRigsSettings: React.FC = () => {
                           type="checkbox"
                           id={`rig-${rig.id}-mirror-vert`}
                           checked={rig.mirrorVert === true}
-                          onChange={(e) => handleMirrorToggle(rig.id, 'vert', e.target.checked)}
-                          className="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+                          onChange={(e) =>
+                            void oneWriteAtATime(() =>
+                              handleMirrorToggle(rig.id, 'vert', e.target.checked),
+                            )
+                          }
+                          disabled={writing}
+                          className="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded-sm focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
                         />
                         Vert
                       </label>
@@ -396,9 +433,12 @@ const ActiveRigsSettings: React.FC = () => {
                                 id={inputId}
                                 checked={checked}
                                 onChange={(e) =>
-                                  handleOutputToggle(rig.id, senderId, e.target.checked)
+                                  void oneWriteAtATime(() =>
+                                    handleOutputToggle(rig.id, senderId, e.target.checked),
+                                  )
                                 }
-                                className="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+                                disabled={writing}
+                                className="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded-sm focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
                               />
                               {WIRE_SENDER_LABELS[senderId]}
                             </label>
@@ -417,20 +457,22 @@ const ActiveRigsSettings: React.FC = () => {
                       <div className="flex items-center gap-2">
                         <span className="text-xs text-gray-600 dark:text-gray-400">Confirm?</span>
                         <button
-                          onClick={() => handleDelete(rig.id)}
-                          className="px-2 py-1 bg-red-500 text-white rounded hover:bg-red-600 text-xs">
+                          onClick={() => void oneWriteAtATime(() => handleDelete(rig.id))}
+                          disabled={writing}
+                          className="px-2 py-1 bg-red-500 text-white rounded-sm hover:bg-red-600 text-xs disabled:opacity-50 disabled:cursor-not-allowed">
                           Yes
                         </button>
                         <button
                           onClick={() => setShowDeleteConfirm(null)}
-                          className="px-2 py-1 bg-gray-500 text-white rounded hover:bg-gray-600 text-xs">
+                          className="px-2 py-1 bg-gray-500 text-white rounded-sm hover:bg-gray-600 text-xs">
                           No
                         </button>
                       </div>
                     ) : (
                       <button
                         onClick={() => setShowDeleteConfirm(rig.id)}
-                        className="px-2 py-1 bg-red-500 text-white rounded hover:bg-red-600 text-xs">
+                        disabled={writing}
+                        className="px-2 py-1 bg-red-500 text-white rounded-sm hover:bg-red-600 text-xs disabled:opacity-50 disabled:cursor-not-allowed">
                         Delete
                       </button>
                     )}

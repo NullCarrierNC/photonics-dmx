@@ -1,7 +1,14 @@
 import { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
+import { liveInput, type LiveInput } from '../../shared/liveInput'
 import { DmxLightManager } from '../../photonics-dmx/controllers/DmxLightManager'
 import { DmxPublisher } from '../../photonics-dmx/controllers/DmxPublisher'
 import { VenueFrameProcessor } from '../../photonics-dmx/controllers/VenueFrameProcessor'
+import { MasterOutputState } from '../../photonics-dmx/controllers/MasterOutputState'
+import { AccessoryOutputState } from '../../photonics-dmx/controllers/AccessoryOutputState'
+import { OutputFaultHold } from '../../photonics-dmx/controllers/OutputFaultHold'
+import { AccessoryRuntime } from '../../photonics-dmx/controllers/AccessoryRuntime'
+import type { StrobeSlot } from '../../photonics-dmx/cues/types/cueTypes'
+import type { DmxAccessory } from '../../photonics-dmx/types/accessories'
 import { SenderManager } from '../../photonics-dmx/controllers/SenderManager'
 import { CueHandler } from '../../photonics-dmx/cueHandlers/CueHandler'
 import { ProcessorManager } from '../../photonics-dmx/processors/ProcessorManager'
@@ -22,34 +29,43 @@ import {
   SenderLifecycleController,
   type OutputSenderStateSnapshot,
 } from './SenderLifecycleController'
-import { ConsoleModeController } from './ConsoleModeController'
+import {
+  ConsoleModeController,
+  enterConsoleMode,
+  leaveConsoleMode,
+  settleGraphUp,
+} from './ConsoleModeController'
+import { cycleRb3OntoSavedMode } from './ListenerCoordinator'
 import { RegistryInitializer } from './RegistryInitializer'
+import { SimulationParticipants, type SimulationParticipant } from './SimulationParticipants'
 import { ControllerLifecycle, LifecycleAbortedError } from './ControllerLifecycle'
 import { ControllerGraph } from './ControllerGraph'
 import { runControllerRestart } from './controllerRestart'
+import { runControllerShutdown } from './controllerShutdown'
+import { holdFailedAfterFault } from './uncaughtFault'
 import {
   buildControllerCollaborators,
   type ControllerCollaborators,
   type ControllerHost,
 } from './controllerWiring'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
-import type { LifecyclePhase } from '../../shared/ipcTypes'
+import type {
+  CueFileLoadReport,
+  IpcErrorResult,
+  IpcSuccessResult,
+  LifecyclePhase,
+} from '../../shared/ipcTypes'
 import { CUE_DOMAIN_BINDINGS, applyAllEnabledGroupsFromConfig } from './cueDomainBindings'
 import type { NetCueMode } from '../../photonics-dmx/cues/types/nodeCueTypes'
 import type { MotionCueRef } from '../../photonics-dmx/cues/types/cueTypes'
 import { NodeCueLoader } from '../../photonics-dmx/cues/node/loader/NodeCueLoader'
-// Import all cue sets to register with registry
-import '../../photonics-dmx/cues'
-import { createLogger } from '../../shared/logger'
-
-const log = createLogger('ControllerManager')
-
 /**
  * Runtime lifecycle of the main-process controller graph.
  *
  * Transitions (call graph):
  * - [construction] → `initializing` (until first successful `init()`)
- * - `init()` (cold): `initializing` → `running` when complete. Idempotent when already `running` + initialized.
+ * - `init()` (cold): `initializing` or `failed` → `running`, or `consoleMode` while a console page
+ *   holds the console, when complete. Idempotent when already initialized.
  * - `restartControllers()`: `running`, `consoleMode`, or `failed` → `restarting` for teardown/reinit, then
  *   `running` or `consoleMode` (restored) when complete. Overlapping calls share one in-flight restart.
  *   If `shutdown()` starts mid-restart, reinit is skipped and the failure is rethrown.
@@ -57,12 +73,12 @@ const log = createLogger('ControllerManager')
  * - `shutdown()`: from `initializing` (if early exit), `running`, `restarting`, `consoleMode`, or `failed`
  *   → `shuttingDown` while teardown is in flight, then → `stopped` when teardown succeeds.
  *   If teardown rejects, phase stays at `shuttingDown` and `shutdown()` may be retried.
- * - `failed`: reinitialization after teardown did not complete; call `restartControllers()` or `init()` to recover.
+ * - `failed`: reinitialization after teardown did not complete, or an uncaught fault is held. Call
+ *   `retryInit()` to recover.
  *
  * Concurrency:
- * - YARG/RB3 toggles and `restartControllers()` serialize on one lifecycle queue (`runLifecycleOp`),
- *   so no two of them ever interleave. Queued ops additionally await any in-flight shutdown.
- * - Audio toggles run off the queue and await any in-flight restart/shutdown (one-directional).
+ * - Listener toggles, audio included, console entry and restarts share one lifecycle queue
+ *   (`runQueuedOp`), so no two of them ever interleave. Queued ops await any in-flight shutdown.
  * - `shutdown()` runs off the queue and must NEVER drain it: queued ops await the in-flight
  *   shutdown via `awaitShutdownWork`, so a shutdown that waited on the queue would deadlock
  *   against them.
@@ -91,21 +107,33 @@ export interface ControllerManagerDeps {
 export class ControllerManager {
   private config: ConfigurationManager
   /**
-   * Listener / processor surface that dispatches each incoming event to every chain's
-   * matching cue handler. Held here so listener controllers can read the up-to-date chain
-   * list without re-creating their listener wiring on every chain rebuild.
+   * Master dimmer, blackout latch and strobe output gate. Owned here for the same reason as
+   * {@link venueFrameProcessor}: a publisher rebuild must not release a blackout the operator
+   * armed, and the graph seeds only the two halves that persist, on its first build.
    */
-  private chainFanout = new ChainFanout()
+  private readonly masterOutput = new MasterOutputState()
+  /**
+   * Listener / processor surface that dispatches each incoming event to every chain's matching cue
+   * handler. Held here so listener controllers read the current chains, and it holds input dispatch
+   * from the moment a fault is marked until a restart or Retry lifts it.
+   */
+  private chainFanout = new ChainFanout(this.masterOutput, () => this.lifecycle.isFaulted())
   /**
    * The venue post-processing stage. Owned here rather than by the publisher so the effect YARG
    * reported survives a controller restart, and so publisher rebuilds do not drop it.
    */
   private readonly venueFrameProcessor = new VenueFrameProcessor()
+  /** The DMX accessory channels, owned here so a publisher rebuild keeps what fires. */
+  private readonly accessoryOutput = new AccessoryOutputState()
+  /** Holds every output dark after a fault, owned here so a publisher rebuild keeps the hold. */
+  private readonly faultHold = new OutputFaultHold()
+  /** Turns fog, strobe, game and key triggers into accessory bursts. */
+  private readonly accessoryRuntime: AccessoryRuntime
   /** The built controller-object graph: chains, clock, publisher, cue handlers, loaders. */
   private readonly graph: ControllerGraph
 
-  private pendingValidationErrors: Array<{ source: 'node-cue' | 'effect'; errors: string[] }> = []
-  private onSimulationPreempt: (() => void) | null = null
+  private pendingValidationErrors: CueFileLoadReport[] = []
+  private readonly simulations = new SimulationParticipants()
 
   private readonly testEffectRunner: TestEffectRunner
   /** RB3 cue-mode twin of {@link testEffectRunner}: dispatches through the RB3 chain runtime. */
@@ -117,11 +145,15 @@ export class ControllerManager {
   private readonly consoleMode: ConsoleModeController
 
   private isInitialized = false
+  /** The outputs a failed restart left off, which the next restart or Retry turns back on. */
+  private sendersKeptForRetry: OutputSenderStateSnapshot | null = null
   /** Phase state, the op queue, and the in-flight restart and shutdown memos. */
   private readonly lifecycle: ControllerLifecycle
-  /** Invoked during restart teardown so process-scoped consumers (e.g. laser sim) drop state tied to the
-   *  engine/registry being rebuilt. A list, not a single slot, so multiple consumers can register without
-   *  overwriting each other. */
+  /**
+   * Invoked during restart and shutdown teardown so process-scoped consumers (the test effect
+   * runners) drop state tied to the engine being torn down. A list, so consumers never overwrite
+   * each other.
+   */
   private readonly onControllerRestartListeners: Array<() => void> = []
 
   constructor(deps: ControllerManagerDeps = {}) {
@@ -131,6 +163,21 @@ export class ControllerManager {
       new ControllerLifecycle((phase) => {
         sendToAllWindows(RENDERER_RECEIVE.LIFECYCLE_PHASE_CHANGED, phase)
       })
+    this.accessoryRuntime = new AccessoryRuntime({
+      output: this.accessoryOutput,
+      master: this.masterOutput,
+      liveInputEnabled: () => this.getLiveInput() !== null,
+      inputsHeld: () => this.lifecycle.isFaulted(),
+      consoleHoldsWire: () => this.consoleMode.isConsoleActive(),
+      onStatesChanged: (states) =>
+        sendToAllWindows(RENDERER_RECEIVE.ACCESSORY_STATES_CHANGED, states),
+    })
+    this.chainFanout.strobeState.on('change', (slot: StrobeSlot | null) => {
+      this.accessoryRuntime.strobeChanged(slot !== null)
+    })
+    this.chainFanout.lookHeld.on('change', (held: boolean) => {
+      this.accessoryRuntime.lookHeldChanged(held)
+    })
     const collaborators = buildControllerCollaborators(this.asControllerHost(), deps.collaborators)
     this.senderLifecycle = collaborators.senderLifecycle
     this.testEffectRunner = collaborators.testEffectRunner
@@ -139,13 +186,25 @@ export class ControllerManager {
     this.listenerLifecycle = collaborators.listenerLifecycle
     this.registryInit = collaborators.registryInit
     this.consoleMode = collaborators.consoleMode
+    this.addOnControllerRestart(() => {
+      this.testEffectRunner.cancel()
+      this.rb3TestEffectRunner.cancel()
+      this.accessoryRuntime.stopAll()
+    })
+    this.simulations.add({ name: 'test effect', stop: () => this.stopTestEffect() })
     this.graph =
       deps.graph ??
       new ControllerGraph({
         getConfig: () => this.config,
+        isRb3Enabled: () => this.getIsRb3Enabled(),
+        isYargEnabled: () => this.getIsYargEnabled(),
+        isAudioEnabled: () => this.getIsAudioEnabled(),
         getSenderManager: () => this.senderLifecycle.getSenderManager(),
         chainFanout: this.chainFanout,
         venueFrameProcessor: this.venueFrameProcessor,
+        masterOutput: this.masterOutput,
+        accessoryOutput: this.accessoryOutput,
+        faultHold: this.faultHold,
       })
   }
 
@@ -154,6 +213,7 @@ export class ControllerManager {
     return {
       getConfig: () => this.config,
       getChainFanout: () => this.chainFanout,
+      getAccessoryRuntime: () => this.accessoryRuntime,
       getRigChains: () => this.graph.getChains(),
       getDmxLightManager: () => this.graph.getDmxLightManager(),
       getEffectsController: () => this.graph.getEffectsController(),
@@ -175,10 +235,11 @@ export class ControllerManager {
         this.refreshAudioCueSelection()
       },
       getIsAudioEnabled: () => this.getIsAudioEnabled(),
-      pauseYarg: () => this.disableYarg(),
-      pauseRb3: () => this.disableRb3(),
-      pauseAudio: () => this.disableAudio(),
-      refreshActiveRigs: () => this.refreshActiveRigs(),
+      getLiveInput: () => this.getLiveInput(),
+      getLifecyclePhase: () => this.lifecycle.phase,
+      pauseYarg: () => this.listenerLifecycle.yargRb3.disableYarg(),
+      pauseRb3: () => this.listenerLifecycle.yargRb3.disableRb3(),
+      pauseAudio: () => this.listenerLifecycle.audio.disableAudio(),
       restartControllers: () => this.restartControllers(),
     }
   }
@@ -187,19 +248,26 @@ export class ControllerManager {
     return this.lifecycle.phase
   }
 
-  /**
-   * Initialize all controllers and systems
-   */
-  public async init(): Promise<void> {
+  /** Initialize all controllers and systems. */
+  /** `afterFaultResponse` waits out a fault response stopping the inputs, as a Retry must. */
+  public async init(options: { afterFaultResponse?: boolean } = {}): Promise<void> {
+    if (options.afterFaultResponse) await this.lifecycle.awaitFaultResponse()
     if (this.isInitialized) {
       return
     }
+    // The cold start, a retry, console mode, the simulation handlers and the listener toggles can
+    // all ask for a graph at once, and they should get the same one.
+    await this.lifecycle.runSharedInit(() => this.buildGraph())
+  }
+
+  private async buildGraph(): Promise<void> {
     if (this.lifecycle.phase === 'shuttingDown' || this.lifecycle.phase === 'stopped') {
       throw new LifecycleAbortedError(
         `ControllerManager.init aborted: shutdown in progress or already complete (phase=${this.lifecycle.phase})`,
       )
     }
     this.lifecycle.assertPhase(['initializing', 'restarting', 'failed'], 'init')
+    const faultMark = this.lifecycle.faultMark()
 
     try {
       this.senderLifecycle.ensureSenderManager()
@@ -212,7 +280,6 @@ export class ControllerManager {
       await this.registryInit.initializeEffectLoader() // effects before node cues
       await this.registryInit.initializeNodeCueLoader()
       await applyAllEnabledGroupsFromConfig(this.config, () => this.refreshAudioCueSelection())
-      this.graph.buildPrimaryYargHandler()
     } catch (error) {
       // A restart records its own outcome, but a cold init has nothing above it to do so, so mark
       // the phase here. The renderer reads it to offer a retry instead of leaving the user with a
@@ -231,13 +298,21 @@ export class ControllerManager {
     // re-attached because a restart can hand the lifecycle a fresh SenderManager. Both setters
     // are idempotent.
     this.senderLifecycle.setSenderErrorTrackingCallback(clearSenderErrorTracking)
+    this.senderLifecycle.setOnWireSenderStarted((wireId) =>
+      this.getDmxPublisher()?.onWireSenderStarted(wireId),
+    )
     const brightnessConfig = this.config.getPreference('brightness')
     if (brightnessConfig) {
       setGlobalBrightnessConfig(brightnessConfig)
     }
 
     this.isInitialized = true
-    this.lifecycle.setPhase('running')
+    // Every path that brings the graph up ends here: cold start, restart reinit and Retry.
+    settleGraphUp(this.lifecycle, this.consoleMode, faultMark)
+    if (!this.lifecycle.isFaulted()) {
+      this.accessoryOutput.setHeld(false)
+      this.faultHold.setHeld(false)
+    }
   }
 
   /**
@@ -250,46 +325,50 @@ export class ControllerManager {
   }
 
   /**
+   * Stop every simulation participant. Each path that brings an input up runs this as its last step
+   * before the input takes the rig chains, and so do console entry and the fault response.
+   */
+  public preemptSimulation(): Promise<void> {
+    return this.simulations.stopAll()
+  }
+
+  /** Runs a simulation request on the lifecycle queue. Refused once a shutdown has begun. */
+  public runSimulation<T>(request: () => Promise<T>): Promise<T> {
+    return this.lifecycle.runQueuedChange('Simulation', request)
+  }
+
+  /**
    * Enable YARG listener. Runs on the shared lifecycle queue with the other toggles and controller
    * restarts, so enable/disable cannot interleave with each other or with teardown/reinit, and
    * additionally yields to any in-flight shutdown.
    */
-  public async enableYarg(): Promise<void> {
-    await this.lifecycle.runOp(async () => {
-      await this.lifecycle.awaitShutdownWork()
-      await this.listenerLifecycle.yargRb3.enableYarg(this.isInitialized, () => this.init())
+  public enableYarg(): Promise<IpcSuccessResult | IpcErrorResult> {
+    return this.lifecycle.runQueuedEnable(async () => {
+      await this.listenerLifecycle.audio.disableAudio()
+      await this.preemptSimulation()
+      return this.listenerLifecycle.yargRb3.enableYarg(this.isInitialized, () => this.init())
     })
   }
 
-  /**
-   * Disable YARG listener
-   */
+  /** Disable YARG listener. */
   public async disableYarg(): Promise<void> {
-    await this.lifecycle.runOp(async () => {
-      await this.lifecycle.awaitShutdownWork()
+    await this.lifecycle.runQueuedOp(async () => {
       await this.listenerLifecycle.yargRb3.disableYarg()
     })
   }
 
-  /**
-   * Enable Rb3 listener. Running simulations are stopped first — the listener owns the rig
-   * chains from here and simulation IPC is refused while RB3E is enabled.
-   */
-  public async enableRb3(): Promise<void> {
-    await this.lifecycle.runOp(async () => {
-      await this.lifecycle.awaitShutdownWork()
-      await this.stopTestEffect()
-      this.onSimulationPreempt?.()
-      await this.listenerLifecycle.yargRb3.enableRb3(this.isInitialized, () => this.init())
+  /** Enable Rb3 listener. */
+  public enableRb3(): Promise<IpcSuccessResult | IpcErrorResult> {
+    return this.lifecycle.runQueuedEnable(async () => {
+      await this.listenerLifecycle.audio.disableAudio()
+      await this.preemptSimulation()
+      return this.listenerLifecycle.yargRb3.enableRb3(this.isInitialized, () => this.init())
     })
   }
 
-  /**
-   * Disable Rb3 listener
-   */
+  /** Disable Rb3 listener. */
   public async disableRb3(): Promise<void> {
-    await this.lifecycle.runOp(async () => {
-      await this.lifecycle.awaitShutdownWork()
+    await this.lifecycle.runQueuedOp(async () => {
       await this.listenerLifecycle.yargRb3.disableRb3()
     })
   }
@@ -303,53 +382,18 @@ export class ControllerManager {
    * `awaitShutdownWork`, so draining the queue here would deadlock.
    */
   public async shutdown(): Promise<void> {
-    return this.lifecycle.runExclusiveShutdown(async () => {
-      // 'shuttingDown' is allowed so a retry after a failed teardown can run again.
-      this.lifecycle.assertPhase(
-        ['initializing', 'running', 'restarting', 'consoleMode', 'failed', 'shuttingDown'],
-        'shutdown',
-      )
-      this.lifecycle.setPhase('shuttingDown')
-      log.info('ControllerManager shutdown: starting')
-
-      // Shutdown in reverse order of initialization
-      try {
-        await this.listenerLifecycle.yargRb3.disableYarg()
-        log.info('ControllerManager shutdown: YARG disabled')
-      } catch (err) {
-        log.error('Error disabling YARG:', err)
-      }
-
-      try {
-        await this.listenerLifecycle.yargRb3.disableRb3()
-        log.info('ControllerManager shutdown: RB3 disabled')
-      } catch (err) {
-        log.error('Error disabling RB3:', err)
-      }
-
-      try {
-        await this.listenerLifecycle.audio.disableAudio()
-        log.info('ControllerManager shutdown: Audio disabled')
-      } catch (err) {
-        log.error('Error disabling Audio:', err)
-      }
-
-      await this.graph.disposeLoaders()
-      this.graph.shutdownDomainCueHandlerRefs()
-      await this.graph.disposeChainsForShutdown()
-      await this.graph.shutdownPublisherSafe()
-      this.graph.destroyClock()
-
-      try {
-        await this.senderLifecycle.shutdownSenderOnAppExit()
-        log.info('ControllerManager shutdown: sender manager stopped')
-      } catch (err) {
-        log.error('Error shutting down sender manager:', err)
-      }
-
-      this.isInitialized = false
-      log.info('ControllerManager shutdown: completed')
-    })
+    return this.lifecycle.runExclusiveShutdown(() =>
+      runControllerShutdown({
+        lifecycle: this.lifecycle,
+        graph: this.graph,
+        listenerLifecycle: this.listenerLifecycle,
+        senderLifecycle: this.senderLifecycle,
+        setInitialized: (value) => {
+          this.isInitialized = value
+        },
+        teardownListeners: () => [...this.onControllerRestartListeners],
+      }),
+    )
   }
 
   // Getters for controllers
@@ -367,6 +411,14 @@ export class ControllerManager {
 
   public getSenderManager(): SenderManager {
     return this.senderLifecycle.getSenderManager()
+  }
+
+  /**
+   * Runs a sender op on the lifecycle queue, against the sender manager a restart ahead leaves. Once
+   * a shutdown has begun the op is refused, since the shutdown stops every sender.
+   */
+  public runSenderOp<T>(op: (senders: SenderManager) => Promise<T>): Promise<T> {
+    return this.lifecycle.runQueuedChange('Sender change', () => op(this.getSenderManager()))
   }
 
   /** The sender lifecycle surface (status, error tracking, restore). */
@@ -389,12 +441,11 @@ export class ControllerManager {
     return domain === 'rb3' ? this.rb3TestEffectRunner : this.testEffectRunner
   }
 
-  /**
-   * Handles uncaught exceptions that are network sender errors.
-   * @returns true if the error was handled as a network sender error, false otherwise
-   */
+  /** True when the senders handled it. Any error but a network send holds the graph failed. */
   public handleUncaughtException(error: unknown): boolean {
-    return this.senderLifecycle.handleUncaughtException(error, () => this.getIsInitialized())
+    const handled = this.senderLifecycle.handleUncaughtException(error, () => this.isInitialized)
+    if (!handled) void holdFailedAfterFault(error, this.lifecycle, this)
+    return handled
   }
 
   /** Register a callback run during restart teardown. Returns an unregister function. */
@@ -408,9 +459,9 @@ export class ControllerManager {
     }
   }
 
-  /** Called when a listener takes over the rig chains (RB3E enable) so running simulations stop. */
-  public setOnSimulationPreempt(callback: (() => void) | null): void {
-    this.onSimulationPreempt = callback
+  /** Adds a simulation every input stops before it takes the rig chains. Returns its removal. */
+  public addSimulationParticipant(participant: SimulationParticipant): () => void {
+    return this.simulations.add(participant)
   }
 
   public getCueHandler(): CueHandler | null {
@@ -435,16 +486,7 @@ export class ControllerManager {
     return this.motionCueSimulator
   }
 
-  /**
-   * Idempotent: ensures every active rig chain has a cue handler in the domain's slot, creating one
-   * bound to the chain's own `(dmxLightManager, sequencer)` for any chain whose slot is still null.
-   * Used by the simulation IPC path and `TestEffectRunner` to bring secondary chains up to par with
-   * the primary so cues dispatched through `ChainFanout` reach every rig, even when no real network
-   * listener has run.
-   *
-   * Safe to call after a listener has enabled (no-op for chains that already have handlers) and
-   * after it is disabled (rebuilds the chain slots from scratch).
-   */
+  /** Gives every rig chain a cue handler for `domain`, see the graph's method of the same name. */
   public ensureChainsHaveHandlersForSimulation(domain: NetCueMode): void {
     this.graph.ensureChainsHaveHandlersForSimulation(domain)
   }
@@ -470,11 +512,15 @@ export class ControllerManager {
     return this.venueFrameProcessor
   }
 
+  public getMasterOutput(): MasterOutputState {
+    return this.masterOutput
+  }
+
   public getIsInitialized(): boolean {
     return this.isInitialized
   }
 
-  public flushValidationErrors(): Array<{ source: 'node-cue' | 'effect'; errors: string[] }> {
+  public flushValidationErrors(): CueFileLoadReport[] {
     const errors = this.pendingValidationErrors
     this.pendingValidationErrors = []
     return errors
@@ -488,15 +534,21 @@ export class ControllerManager {
     return this.listenerLifecycle.yargRb3.getIsRb3Enabled()
   }
 
-  /**
-   * Refresh which rigs are active for DMX output without restarting controllers.
-   * Use this when only the active-rig set changes so senders stay running.
-   */
-  public refreshActiveRigs(): void {
-    if (!this.isInitialized) {
-      return
-    }
-    this.graph.refreshActiveRigs()
+  /** Applies a saved accessory list to the running output, which the triggers follow. */
+  public setAccessories(accessories: readonly DmxAccessory[]): void {
+    this.accessoryOutput.setAccessories(accessories)
+  }
+
+  public getAccessoryRuntime(): AccessoryRuntime {
+    return this.accessoryRuntime
+  }
+
+  public getAccessoryOutput(): AccessoryOutputState {
+    return this.accessoryOutput
+  }
+
+  public getFaultHold(): OutputFaultHold {
+    return this.faultHold
   }
 
   /**
@@ -516,47 +568,65 @@ export class ControllerManager {
       graph: this.graph,
       listenerLifecycle: this.listenerLifecycle,
       senderLifecycle: this.senderLifecycle,
-      consoleMode: this.consoleMode,
       motionCueSimulator: this.motionCueSimulator,
       init: () => this.init(),
       isInitialized: () => this.isInitialized,
       setInitialized: (value) => {
         this.isInitialized = value
       },
+      stopSimulations: () => this.preemptSimulation(),
       restartTeardownListeners: () => [...(this.onControllerRestartListeners ?? [])],
+      keepSendersForRetry: (senders) => {
+        this.sendersKeptForRetry = senders
+      },
+      takeSendersKeptForRetry: () => this.takeSendersKeptForRetry(),
     })
   }
 
-  /**
-   * Re-enable DMX output senders based on persisted preferences.
-   * Called after controller restart so that sACN / Art-Net / USB senders
-   * resume automatically without the user needing to toggle them off and on.
-   */
-  public async restoreSenderOutputsFromPrefs(
-    activeSenders?: OutputSenderStateSnapshot,
-  ): Promise<void> {
-    return this.senderLifecycle.restoreSenderOutputsFromPrefs(activeSenders)
+  private takeSendersKeptForRetry(): OutputSenderStateSnapshot | null {
+    const senders = this.sendersKeptForRetry
+    this.sendersKeptForRetry = null
+    return senders
   }
 
   /**
-   * Enable audio listener and processor
+   * Brings the controllers back after a failure. A graph that is up gets the full restart, which
+   * picks up a configuration the user repaired in the meantime. One that is down is built once a
+   * fault response stopping the inputs is done, and turns back on the outputs a failed restart
+   * left off, announced as a restart.
    */
-  public async enableAudio(): Promise<void> {
-    await this.lifecycle.awaitInFlightWork()
-    await this.listenerLifecycle.audio.enableAudio(this.isInitialized, () => this.init())
+  public async retryInit(): Promise<void> {
+    if (this.isInitialized) {
+      await this.restartControllers()
+      return
+    }
+    await this.init({ afterFaultResponse: true })
+    await this.lifecycle.runQueuedChange('Output restore', async () => {
+      const senders = this.isInitialized ? this.sendersKeptForRetry : null
+      if (!senders) return
+      // Kept until the restore lands, so a restore that throws leaves them for the next attempt.
+      await this.senderLifecycle.restoreRunningSenders(senders)
+      this.sendersKeptForRetry = null
+      sendToAllWindows(RENDERER_RECEIVE.CONTROLLERS_RESTARTED, undefined)
+    })
   }
 
-  /**
-   * Disable audio processing
-   */
+  /** Enable audio listener and processor. A refused start answers as a failure. */
+  public enableAudio(): Promise<IpcSuccessResult | IpcErrorResult> {
+    return this.lifecycle.runQueuedEnable(async () => {
+      await this.listenerLifecycle.yargRb3.disableYarg()
+      await this.listenerLifecycle.yargRb3.disableRb3()
+      await this.preemptSimulation()
+      return this.listenerLifecycle.audio.enableAudio(this.isInitialized, () => this.init())
+    })
+  }
+
+  /** Disable audio processing. */
   public async disableAudio(): Promise<void> {
-    await this.lifecycle.awaitInFlightWork()
-    await this.listenerLifecycle.audio.disableAudio()
+    await this.lifecycle.runQueuedOp(() => this.listenerLifecycle.audio.disableAudio())
   }
 
-  /**
-   * Refresh active audio cue selection when enabled groups change
-   */
+  /** Refresh active audio cue selection when enabled groups change. */
   public refreshAudioCueSelection(): void {
     this.listenerLifecycle.audio.refreshAudioCueSelection()
   }
@@ -569,11 +639,31 @@ export class ControllerManager {
     this.listenerLifecycle.yargRb3.getProcessorManager()?.refreshRb3PrimaryGroup()
   }
 
+  /** Bring a running RB3 session onto the saved processing mode, as one queued op. */
+  public async applyRb3ProcessingMode(): Promise<void> {
+    await cycleRb3OntoSavedMode(this.listenerLifecycle.yargRb3, {
+      lifecycle: this.lifecycle,
+      config: this.config,
+      isInitialized: () => this.isInitialized,
+      init: () => this.init(),
+      stopSimulations: () => this.preemptSimulation(),
+    })
+  }
+
   /**
    * Get audio enabled state
    */
   public getIsAudioEnabled(): boolean {
     return this.listenerLifecycle.audio.getIsAudioEnabled()
+  }
+
+  /** The input that owns the rig, or null when none runs. */
+  public getLiveInput(): LiveInput | null {
+    return liveInput({
+      yarg: this.getIsYargEnabled(),
+      rb3: this.getIsRb3Enabled(),
+      audio: this.getIsAudioEnabled(),
+    })
   }
 
   /**
@@ -604,28 +694,14 @@ export class ControllerManager {
     this.graph.setManualMotionRefOnChains('rb3', ref)
   }
 
-  public async enableConsoleMode(
-    rigId: string,
-  ): Promise<{ success: true } | { success: false; error: string }> {
-    await this.init()
-    if (this.lifecycle.phase !== 'consoleMode') {
-      this.lifecycle.assertPhase(['running'], 'enableConsoleMode')
-    }
-    const r = await this.consoleMode.enableConsoleMode(rigId)
-    if (r.success) {
-      this.lifecycle.setPhase('consoleMode')
-    }
-    return r
+  public async enableConsoleMode(rigId: string): Promise<IpcSuccessResult | IpcErrorResult> {
+    return enterConsoleMode(this.lifecycle, this.consoleMode, rigId, () => this.init())
   }
 
   public async disableConsoleMode(): Promise<
     { success: true } | { success: false; error: string }
   > {
-    const r = await this.consoleMode.disableConsoleMode()
-    if (r.success && this.lifecycle.phase === 'consoleMode') {
-      this.lifecycle.setPhase('running')
-    }
-    return r
+    return leaveConsoleMode(this.lifecycle, this.consoleMode)
   }
 }
 

@@ -1,27 +1,39 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useId } from 'react'
 import {
   DmxFixture,
   DmxLight,
-  DEFAULT_STROBE_CHANNEL_VALUES,
-  DMX_CHANNEL_MAX,
   ExtraChannel,
-  FixtureTypes,
-  RgbDmxChannels,
   StrobeChannelValues,
+  FIXTURE_CONFIG_FIELDS,
+  anchorChannel,
   FixtureConfig,
+  FixtureConfigFlagField,
+  FixtureConfigNumberField,
   fixtureConfigFieldBounds,
+  isFixtureConfigFlagField,
+  isMovingHead,
+  isValidDmxChannel,
   normalizeFixtureConfig,
   LightingConfiguration,
+  SavedFixture,
 } from '../../../photonics-dmx/types'
+import { DraftNumberField } from './controls/DraftField'
 import { LightIcon } from './LightIcon'
-import { castToChannelType } from '../../../photonics-dmx/helpers/dmxHelpers'
 import {
-  deriveBaseChannelsForMaster,
+  deriveChannelLayoutForMaster,
   deriveExtraChannelsForMaster,
   maxMasterDimmerForTemplate,
-  templateChannelSpan,
+  resolveStrobeValues,
 } from '../../../photonics-dmx/helpers/rigTemplateSync'
-import { extraChannelDisplayLabel, sortBaseChannelEntries } from './lightChannelDisplay'
+import { STROBE_VALUE_FIELDS } from './lightChannelDisplay'
+import { resolveMasterDimmer } from './lightChannelMaster'
+import RigLightChannelList from './RigLightChannelList'
+import {
+  chopsOnStrobeCues,
+  offersUseAsStrobe,
+  strobeRowIds,
+  strobesOnStrobeCues,
+} from '../../../photonics-dmx/helpers/strobeChannelRigInspection'
 import { BsArrowsMove, BsLightningFill } from 'react-icons/bs'
 import MovingHeadCalibrationWizard from './MovingHeadCalibrationWizard'
 import { createLogger } from '../../../shared/logger'
@@ -33,7 +45,7 @@ interface LightChannelsConfigProps {
   onChange: (updatedLight: DmxLight) => void
   onClick: () => void
   isHighlighted: boolean
-  myLights: DmxFixture[] // Light templates
+  myLights: SavedFixture[] // Light templates
   /** When set, moving-head fixtures can open the live calibration wizard. */
   rigId?: string | null
   /** Current rig lighting config (for 3D preview in the calibration wizard). */
@@ -45,13 +57,6 @@ interface LightChannelsConfigProps {
     listeners?: DraggableSyntheticListeners | undefined
   }
 }
-
-const STROBE_VALUE_FIELDS: ReadonlyArray<{ key: keyof StrobeChannelValues; label: string }> = [
-  { key: 'slow', label: 'Strobe Slow' },
-  { key: 'medium', label: 'Strobe Medium' },
-  { key: 'fast', label: 'Strobe Fast' },
-  { key: 'fastest', label: 'Strobe Fastest' },
-]
 
 const getDisplayName = (channelName: string) => {
   if (channelName === 'masterDimmer') return 'Master Dimmer'
@@ -65,8 +70,8 @@ const getDisplayName = (channelName: string) => {
   if (channelName === 'panMax') return 'Pan max'
   if (channelName === 'tiltMin') return 'Tilt min'
   if (channelName === 'tiltMax') return 'Tilt max'
-  if (channelName === 'panHome') return 'Pan home (%) — idle pose'
-  if (channelName === 'tiltHome') return 'Tilt home (%) — idle pose'
+  if (channelName === 'panHome') return 'Pan home (%), idle pose'
+  if (channelName === 'tiltHome') return 'Tilt home (%), idle pose'
   if (channelName === 'panStageDeg') return 'Pan upstage reference (deg)'
   if (channelName === 'tiltStageDeg') return 'Tilt vertical reference (deg)'
   if (channelName === 'invertPan') return 'Invert pan direction'
@@ -99,6 +104,9 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
   // Added channels, offset-derived from the template like the base channels. Display-only here.
   const [localExtraChannels, setLocalExtraChannels] = useState<ExtraChannel[] | null>(null)
   const [calibrationOpen, setCalibrationOpen] = useState(false)
+  const strobeFieldId = useId()
+  // Placement in the dedicated strobe row makes a light a strobe, whatever its type.
+  const inStrobeRow = light ? strobeRowIds(lightingConfig).has(light.id) : false
   /**
    * Explains a master-dimmer entry that was capped to keep the fixture inside the universe. Tagged
    * with the light it describes so selecting another light drops it without an effect writing state.
@@ -107,13 +115,6 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
     lightId: DmxLight['id']
     message: string
   } | null>(null)
-
-  const activeTemplate = light
-    ? myLights.find((fixture) => fixture.id === light.fixtureId)
-    : undefined
-  const maxMasterDimmer = activeTemplate
-    ? maxMasterDimmerForTemplate(activeTemplate)
-    : DMX_CHANNEL_MAX
 
   useEffect(() => {
     if (light) {
@@ -129,19 +130,12 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
       }
 
       // Handle Main Channels
-      const templateChannels = fixtureTemplate.channels
-      const existingMasterDimmer = light.channels.masterDimmer
-      const recalculatedChannels = deriveBaseChannelsForMaster(
-        fixtureTemplate,
-        existingMasterDimmer,
-      )
-
-      const castChannels = castToChannelType(fixtureTemplate.fixture, recalculatedChannels)
-      setLocalChannels(castChannels)
+      const existingMasterDimmer = anchorChannel(light)
+      setLocalChannels(deriveChannelLayoutForMaster(fixtureTemplate, existingMasterDimmer).channels)
       setLocalExtraChannels(
         deriveExtraChannelsForMaster(
           fixtureTemplate.extraChannels,
-          templateChannels.masterDimmer,
+          anchorChannel(fixtureTemplate),
           existingMasterDimmer,
         ) ?? null,
       )
@@ -161,79 +155,56 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
   }, [light, myLights])
 
   /**
-   * Handles changes to the main Master Dimmer channel.
+   * Handles changes to the main Master Dimmer channel. Answers false when the master taken is not
+   * the one typed, so the box shows the one taken.
    */
-  const handleMasterDimmerChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (light && localChannels) {
-      let newMasterValue = Number(e.target.value)
-      // DMX channels are 1-based; reject values less than 1
-      if (!Number.isFinite(newMasterValue) || newMasterValue < 1) {
-        newMasterValue = 1
-      }
-      // Find the fixture template to get the original offsets
-      const fixtureTemplate = myLights.find((fixture) => fixture.id === light.fixtureId)
-      if (!fixtureTemplate) {
-        log.warn(`fixtureId (${light.fixtureId}) not found in myLights.`)
-        return
-      }
-
-      // Cap so the whole fixture fits in the universe and the rig stays saveable. The cap is
-      // announced rather than applied silently: the user typed this number, so a value that comes
-      // back different needs a reason attached.
-      const maxMaster = maxMasterDimmerForTemplate(fixtureTemplate)
-      if (newMasterValue > maxMaster) {
-        newMasterValue = maxMaster
-        setMasterDimmerNotice({
-          lightId: light.id,
-          message: `Capped at ${maxMaster} so all ${templateChannelSpan(fixtureTemplate) + 1} channels fit within the ${DMX_CHANNEL_MAX}-channel universe.`,
-        })
-      } else {
-        setMasterDimmerNotice(null)
-      }
-
-      const templateChannels = fixtureTemplate.channels
-      const updatedChannels = deriveBaseChannelsForMaster(fixtureTemplate, newMasterValue)
-
-      const castChannels = castToChannelType(fixtureTemplate.fixture, updatedChannels)
-      setLocalChannels({ ...castChannels })
-
-      const extras = deriveExtraChannelsForMaster(
-        fixtureTemplate.extraChannels,
-        templateChannels.masterDimmer,
-        newMasterValue,
-      )
-      setLocalExtraChannels(extras ?? null)
-
-      const updatedLight: DmxLight = {
-        ...light,
-        channels: { ...castChannels },
-      }
-      // Set/delete (not omit-on-spread): the spread copies the rig light's existing extraChannels,
-      // so we must explicitly drop them when the template now has none, or a stale key persists.
-      if (extras) updatedLight.extraChannels = extras
-      else delete updatedLight.extraChannels
-      onChange(updatedLight)
+  const handleMasterDimmerChange = (asked: number): boolean => {
+    if (!light || !localChannels) {
+      return false
     }
+    const fixtureTemplate = myLights.find((fixture) => fixture.id === light.fixtureId)
+    if (!fixtureTemplate) {
+      log.warn(`fixtureId (${light.fixtureId}) not found in myLights.`)
+      return false
+    }
+
+    const resolved = resolveMasterDimmer(fixtureTemplate, asked)
+    setMasterDimmerNotice(
+      resolved.cappedMessage ? { lightId: light.id, message: resolved.cappedMessage } : null,
+    )
+    setLocalChannels(resolved.layout.channels)
+    setLocalExtraChannels(resolved.extraChannels)
+
+    const updatedLight: DmxLight = { ...light, ...resolved.layout }
+    // Set/delete (not omit-on-spread): the spread copies the rig light's existing extraChannels,
+    // so we must explicitly drop them when the template now has none, or a stale key persists.
+    if (resolved.extraChannels) updatedLight.extraChannels = resolved.extraChannels
+    else delete updatedLight.extraChannels
+    onChange(updatedLight)
+    return resolved.master === asked
+  }
+
+  const writeConfig = (updatedConfig: FixtureConfig): void => {
+    if (!light) return
+    setLocalConfig(updatedConfig)
+    onChange({ ...light, config: updatedConfig })
+  }
+
+  const handleFlagChange = (key: FixtureConfigFlagField, checked: boolean): void => {
+    if (localConfig) writeConfig({ ...localConfig, [key]: checked })
   }
 
   /**
-   * Handles updates for any property in the config.
-   * For number fields, the value is parsed to a number.
-   * For boolean fields (invertPan / invertTilt / panDirectionCW), the value is taken from the checkbox.
+   * A number field arrives already held inside its bounds, and only once the user has finished
+   * with it, so an entry part way to a legal value is never written.
    */
-  const handleConfigChange = (key: keyof FixtureConfig, value: string | boolean) => {
-    if (light && localConfig) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- config value can be number or string
-      let updatedValue: any = value
-      if (key !== 'invertPan' && key !== 'invertTilt' && key !== 'panDirectionCW') {
-        const { min, max } = fixtureConfigFieldBounds(key, localConfig)
-        updatedValue = Math.max(min, Math.min(max, Math.round(Number(value))))
-      }
-      const updatedConfig = { ...localConfig, [key]: updatedValue }
-      setLocalConfig(updatedConfig)
-      const updatedLight: DmxLight = { ...light, config: updatedConfig }
-      onChange(updatedLight)
-    }
+  const handleNumberChange = (key: FixtureConfigNumberField, value: number): void => {
+    if (!localConfig) return
+    const { min, max } = fixtureConfigFieldBounds(key, localConfig)
+    const next = Number.isFinite(value)
+      ? Math.max(min, Math.min(max, Math.round(value)))
+      : localConfig[key]
+    writeConfig({ ...localConfig, [key]: next })
   }
 
   const toggleFiringDirection = (): void => {
@@ -260,32 +231,28 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
     const selectedFixture = myLights.find((fixture) => fixture.id === selectedFixtureId)
     if (!selectedFixture || !light) return
 
-    const templateChannels = selectedFixture.channels
     // Switching to a wider template can push the existing address past the universe, so re-cap it.
     const existingMasterDimmer = Math.min(
-      light.channels.masterDimmer,
+      anchorChannel(light),
       maxMasterDimmerForTemplate(selectedFixture),
     )
-    const recalculatedChannels = deriveBaseChannelsForMaster(selectedFixture, existingMasterDimmer)
-
-    const castChannels = castToChannelType(selectedFixture.fixture, recalculatedChannels)
-    setLocalChannels({ ...castChannels })
+    const layout = deriveChannelLayoutForMaster(selectedFixture, existingMasterDimmer)
+    setLocalChannels(layout.channels)
 
     const extras = deriveExtraChannelsForMaster(
       selectedFixture.extraChannels,
-      templateChannels.masterDimmer,
+      anchorChannel(selectedFixture),
       existingMasterDimmer,
     )
     setLocalExtraChannels(extras ?? null)
 
     const updatedLight: DmxLight = {
       ...light,
-      fixtureId: selectedFixture.id!,
-      fixture: selectedFixture.fixture,
+      ...layout,
+      fixtureId: selectedFixtureId,
       label: selectedFixture.label,
       name: selectedFixture.name,
       isStrobeEnabled: selectedFixture.isStrobeEnabled,
-      channels: { ...castChannels },
     }
     // Set/delete so switching to a template with no extras drops the previous template's extras.
     if (extras) updatedLight.extraChannels = extras
@@ -317,24 +284,43 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
     }
   }
 
+  // The speeds this light writes, its own or else its template's ({@link resolveStrobeValues}).
+  const strobeValues = light
+    ? resolveStrobeValues(
+        light,
+        myLights.find((fixture) => fixture.id === light.fixtureId),
+      )
+    : null
+
   /**
-   * Handles per-light overrides for a strobe speed slot. The fixture template provides defaults;
-   * setting a value here overrides for this light only.
+   * Sets one strobe speed for this light only. The light then keeps its own set of four, taking the
+   * speeds not typed from what it wrote before.
    */
-  const handleStrobeValueChange = (key: keyof StrobeChannelValues, raw: string) => {
-    if (!light) return
-    const parsed = Number(raw)
-    const clamped = Math.max(0, Math.min(255, Number.isFinite(parsed) ? Math.round(parsed) : 0))
-    const base = light.strobeValues ?? { ...DEFAULT_STROBE_CHANNEL_VALUES }
+  const handleStrobeValueChange = (key: keyof StrobeChannelValues, value: number) => {
+    if (!light || !strobeValues) return
     onChange({
       ...light,
-      strobeValues: { ...base, [key]: clamped },
+      strobeValues: { ...strobeValues, [key]: value },
     })
+  }
+
+  /** Drops this light's own strobe speeds, so it follows its template's again. */
+  const handleUseTemplateStrobeValues = (): void => {
+    if (!light) return
+    const updatedLight: DmxLight = { ...light }
+    delete updatedLight.strobeValues
+    onChange(updatedLight)
   }
 
   const isFixtureInMyLights = myLights.some((fixture) => fixture.id === light?.fixtureId)
 
-  const showCalibrate = !!light && !!rigId && !!light.id && light.fixture === FixtureTypes.RGBMH
+  // A saved moving head in a rig is what the calibration wizard opens for.
+  const calibration = light && isMovingHead(light) && light.id && rigId ? { light, rigId } : null
+  // The wizard aims the head through its pan and tilt channels, so it needs both.
+  const canCalibrate =
+    calibration !== null &&
+    isValidDmxChannel(calibration.light.channels.pan) &&
+    isValidDmxChannel(calibration.light.channels.tilt)
 
   let dragHandleButton: React.ReactNode = null
   if (dragHandle) {
@@ -353,7 +339,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
           e.stopPropagation()
         }}
         aria-label="Drag to reorder light"
-        className="absolute top-2 right-2 z-10 -translate-y-[6px] translate-x-[6px] p-1 cursor-grab active:cursor-grabbing text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 touch-none">
+        className="absolute top-2 right-2 z-10 translate-y-[-6px] translate-x-[6px] p-1 cursor-grab active:cursor-grabbing text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 touch-none">
         <BsArrowsMove aria-hidden />
       </button>
     )
@@ -362,7 +348,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
   return (
     <div
       onClick={onClick}
-      className={`relative flex flex-col flex-grow items-center space-y-2 p-4 max-w-[440px] rounded-lg shadow cursor-pointer 
+      className={`relative flex flex-col grow items-center space-y-2 p-4 max-w-[440px] rounded-lg shadow-sm cursor-pointer 
                   text-gray-800 dark:text-gray-200 
                   ${
                     isHighlighted
@@ -370,15 +356,15 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
                       : 'bg-gray-300 dark:bg-[#303548] hover:bg-gray-200 dark:hover:bg-[#40465a]'
                   }`}>
       {dragHandleButton}
-      {calibrationOpen && showCalibrate && light && rigId && (
+      {calibrationOpen && calibration && (
         <MovingHeadCalibrationWizard
-          key={light.id}
-          light={light}
-          rigId={rigId}
+          key={calibration.light.id}
+          light={calibration.light}
+          rigId={calibration.rigId}
           lightingConfig={lightingConfig}
           onClose={() => setCalibrationOpen(false)}
           onComplete={(updatedConfig) => {
-            onChange({ ...light, config: updatedConfig })
+            onChange({ ...calibration.light, config: updatedConfig })
           }}
         />
       )}
@@ -386,9 +372,9 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
       <select
         value={isFixtureInMyLights ? light?.fixtureId : myLights[0]?.id || ''}
         onChange={handleLightTypeChange}
-        className="p-2 border border-gray-300 dark:border-gray-700 rounded w-full text-black dark:text-white dark:bg-gray-700">
+        className="p-2 border border-gray-300 dark:border-gray-700 rounded-sm w-full text-black dark:text-white dark:bg-gray-700">
         {myLights.map((availableFixture) => (
-          <option key={availableFixture.id!} value={availableFixture.id!}>
+          <option key={availableFixture.id} value={availableFixture.id}>
             {availableFixture.name}
           </option>
         ))}
@@ -401,8 +387,8 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
 
       {/* Light Icon and Strobe Indicator */}
       <div className="flex items-center justify-center">
-        {light && <LightIcon type={light} />}
-        {light?.isStrobeEnabled && (
+        {light && <LightIcon type={light} asStrobe={inStrobeRow} />}
+        {light && strobesOnStrobeCues(light, lightingConfig.strobeType, inStrobeRow) && (
           <BsLightningFill size={24} className="text-yellow-500 dark:text-yellow-400 ml-2" />
         )}
       </div>
@@ -412,57 +398,21 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
 
       {/* Main Channels Configuration */}
       {light && localChannels && (
-        <div className="mt-2 w-full">
-          <ul className="text-sm space-y-1">
-            {sortBaseChannelEntries(Object.entries(localChannels)).map(([channelName, value]) => (
-              <li key={channelName} className="flex justify-between items-center">
-                <span className="capitalize">{getDisplayName(channelName)}:</span>
-                {channelName === 'masterDimmer' ? (
-                  <input
-                    type="number"
-                    min={1}
-                    max={maxMasterDimmer}
-                    value={value || 1}
-                    onChange={handleMasterDimmerChange}
-                    className="w-16 p-1 border border-gray-300 dark:border-gray-700 rounded text-black dark:text-white dark:bg-gray-700 text-right"
-                  />
-                ) : (
-                  <span>{value}</span>
-                )}
-              </li>
-            ))}
-            {masterDimmerNotice?.lightId === light.id && (
-              <li className="text-xs text-amber-600 dark:text-amber-400">
-                {masterDimmerNotice.message}
-              </li>
-            )}
-            {/* Added channels — read-only here (template-owned, offset-derived from masterDimmer). */}
-            {light &&
-              (localExtraChannels ?? []).map((extra, i) => (
-                <li key={`extra-${i}`} className="flex justify-between items-center">
-                  <span>
-                    {extraChannelDisplayLabel(
-                      { ...light, extraChannels: localExtraChannels ?? [] },
-                      i,
-                    )}
-                    :
-                  </span>
-                  <span>
-                    {extra.type === 'fixed'
-                      ? `${extra.channel} = ${extra.value ?? 0}`
-                      : extra.channel}
-                  </span>
-                </li>
-              ))}
-          </ul>
-        </div>
+        <RigLightChannelList
+          light={light}
+          channels={localChannels}
+          extraChannels={localExtraChannels ?? []}
+          notice={masterDimmerNotice?.lightId === light.id ? masterDimmerNotice.message : null}
+          labelFor={getDisplayName}
+          onAddressCommit={handleMasterDimmerChange}
+        />
       )}
 
       {/* Config Section */}
       {light && localConfig && (
         <div className="mt-2 w-full">
           <h3 className="text-lg font-bold">Config</h3>
-          {light.fixture === FixtureTypes.RGBMH && (
+          {isMovingHead(light) && (
             <>
               <p className="text-xs text-gray-600 dark:text-gray-200 mb-2">
                 Use the Calibrate button below to configure these fields interactively.
@@ -474,9 +424,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
             </>
           )}
           <ul className="text-sm space-y-1">
-            {Object.entries(localConfig).map(([key, value]) => {
-              // Determine input type based on value type.
-              const inputType = typeof value === 'boolean' ? 'checkbox' : 'number'
+            {FIXTURE_CONFIG_FIELDS.map((key) => {
               const isPanRangeDeg = key === 'panRangeDeg'
               const isTiltRangeDeg = key === 'tiltRangeDeg'
               const isPanStageDeg = key === 'panStageDeg'
@@ -486,51 +434,46 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
               return (
                 <li key={key} className="flex justify-between items-center">
                   <span className={noCapitalize ? '' : 'capitalize'}>{getDisplayName(key)}</span>
-                  {inputType === 'checkbox' ? (
+                  {isFixtureConfigFlagField(key) ? (
                     <input
                       type="checkbox"
-                      checked={value as boolean}
-                      onChange={(e) =>
-                        handleConfigChange(key as keyof FixtureConfig, e.target.checked)
-                      }
+                      checked={localConfig[key]}
+                      onChange={(e) => handleFlagChange(key, e.target.checked)}
                       className="ml-2"
                     />
                   ) : (
-                    <input
-                      type="number"
-                      min={fixtureConfigFieldBounds(key as keyof FixtureConfig, localConfig).min}
-                      max={fixtureConfigFieldBounds(key as keyof FixtureConfig, localConfig).max}
-                      value={value as number}
-                      onChange={(e) =>
-                        handleConfigChange(key as keyof FixtureConfig, e.target.value)
-                      }
-                      className="w-16 p-1 border border-gray-300 dark:border-gray-700 rounded text-black dark:text-white dark:bg-gray-700 text-right"
+                    <DraftNumberField
+                      aria-label={key}
+                      min={fixtureConfigFieldBounds(key, localConfig).min}
+                      max={fixtureConfigFieldBounds(key, localConfig).max}
+                      value={localConfig[key]}
+                      onCommit={(next) => handleNumberChange(key, next)}
+                      className="w-16 p-1 border border-gray-300 dark:border-gray-700 rounded-sm text-black dark:text-white dark:bg-gray-700 text-right"
                     />
                   )}
                 </li>
               )
             })}
-            {light.fixture === FixtureTypes.RGBMH &&
-              localConfig.invertPan === localConfig.invertTilt && (
-                <li className="flex flex-col items-stretch pt-1">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      toggleFiringDirection()
-                    }}
-                    className="text-xs px-2 py-1 rounded border border-gray-400 dark:border-gray-600 hover:bg-gray-200 dark:hover:bg-gray-600 w-full">
-                    {localConfig.invertPan && localConfig.invertTilt
-                      ? 'Down firing (invert pan + tilt)'
-                      : 'Up firing (normal pan + tilt)'}
-                  </button>
-                </li>
-              )}
+            {isMovingHead(light) && localConfig.invertPan === localConfig.invertTilt && (
+              <li className="flex flex-col items-stretch pt-1">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    toggleFiringDirection()
+                  }}
+                  className="text-xs px-2 py-1 rounded-sm border border-gray-400 dark:border-gray-600 hover:bg-gray-200 dark:hover:bg-gray-600 w-full">
+                  {localConfig.invertPan && localConfig.invertTilt
+                    ? 'Down firing (invert pan + tilt)'
+                    : 'Up firing (normal pan + tilt)'}
+                </button>
+              </li>
+            )}
           </ul>
         </div>
       )}
 
-      {showCalibrate && (
+      {calibration && (
         <div className="w-full mt-2">
           <button
             type="button"
@@ -538,17 +481,23 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
               e.stopPropagation()
               setCalibrationOpen(true)
             }}
-            className="text-sm px-2 py-2 rounded bg-blue-600 text-white hover:bg-blue-700 w-full">
+            disabled={!canCalibrate}
+            className="text-sm px-2 py-2 rounded-sm bg-blue-600 text-white hover:bg-blue-700 w-full disabled:bg-gray-400">
             Calibrate (live DMX)
           </button>
+          {!canCalibrate && (
+            <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
+              Calibration needs a DMX channel for Pan and Tilt.
+            </p>
+          )}
         </div>
       )}
 
       {/* Separator for moving head fixtures if present */}
-      {light?.fixture === FixtureTypes.RGBMH ? <hr /> : null}
+      {light && isMovingHead(light) ? <hr /> : null}
 
-      {/* Strobe Toggle */}
-      {light && (
+      {/* Strobe Toggle, for lights that can double as a strobe in this rig's strobe mode */}
+      {light && offersUseAsStrobe(light, lightingConfig.strobeType, inStrobeRow) && (
         <label className="flex items-center space-x-2 w-full mt-2">
           <input
             type="checkbox"
@@ -560,39 +509,47 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
         </label>
       )}
 
-      {/* Per-light strobe speed value overrides. Only shown for RGB-family fixtures whose template
-          has "Strobe Channel?" enabled — dedicated STROBE fixtures are a separate device class and
-          don't consume strobeValues. */}
+      {/* Per-light strobe speeds, for a light whose own strobe channel chops in this rig's strobe
+          mode. */}
       {light &&
-        light.isStrobeEnabled &&
-        light.fixture !== FixtureTypes.STROBE &&
-        typeof (light.channels as RgbDmxChannels).strobeChannel === 'number' && (
+        strobeValues &&
+        chopsOnStrobeCues(light, lightingConfig.strobeType, inStrobeRow) && (
           <div className="w-full mt-2 space-y-1">
             <h4 className="text-sm font-semibold">Strobe Speed Values</h4>
             <p className="text-xs text-gray-600 dark:text-gray-400">
-              DMX 0–255 written to the strobe channel for each cue speed. Override per light;
-              inherits from the fixture template when unset.
+              DMX 0-255 written to the strobe channel for each cue speed. These follow the fixture
+              template until you change one here, and then this light keeps its own set.
             </p>
             {STROBE_VALUE_FIELDS.map(({ key, label }) => {
-              const v = light.strobeValues?.[key] ?? DEFAULT_STROBE_CHANNEL_VALUES[key]
+              const v = strobeValues[key]
               return (
                 <div
                   key={key}
                   className="flex justify-between items-center"
                   onClick={(e) => e.stopPropagation()}>
-                  <span>{label}:</span>
-                  <input
-                    type="number"
+                  <label htmlFor={`${strobeFieldId}-${key}`}>{label}:</label>
+                  <DraftNumberField
+                    id={`${strobeFieldId}-${key}`}
                     min={0}
                     max={255}
                     value={v}
-                    onChange={(e) => handleStrobeValueChange(key, e.target.value)}
-                    onClick={(e) => e.stopPropagation()}
-                    className="w-16 p-1 border border-gray-300 dark:border-gray-700 rounded text-black dark:text-white dark:bg-gray-700 text-right"
+                    onCommit={(value) => handleStrobeValueChange(key, value)}
+                    className="w-16 p-1 border border-gray-300 dark:border-gray-700 rounded-sm text-black dark:text-white dark:bg-gray-700 text-right"
                   />
                 </div>
               )
             })}
+            {light.strobeValues !== undefined && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleUseTemplateStrobeValues()
+                }}
+                className="text-xs px-2 py-1 rounded-sm border border-gray-400 dark:border-gray-600 hover:bg-gray-200 dark:hover:bg-gray-600 w-full">
+                Use the template&apos;s values
+              </button>
+            )}
           </div>
         )}
     </div>

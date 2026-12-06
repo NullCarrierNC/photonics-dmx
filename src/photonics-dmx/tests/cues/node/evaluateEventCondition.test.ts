@@ -24,12 +24,6 @@ describe('evaluateEventCondition', () => {
     expect(evaluateEventCondition('yarg', 'measure', frame({ beat: 'Strong' }))).toBe(false)
   })
 
-  it('excludes Measure from half-beat', () => {
-    expect(evaluateEventCondition('yarg', 'half-beat', frame({ beat: 'Strong' }))).toBe(true)
-    expect(evaluateEventCondition('yarg', 'half-beat', frame({ beat: 'Weak' }))).toBe(true)
-    expect(evaluateEventCondition('yarg', 'half-beat', frame({ beat: 'Measure' }))).toBe(false)
-  })
-
   it('fires the generic keyframe on all three directions and each directional on its own', () => {
     for (const keyframe of ['First', 'Next', 'Previous'] as const) {
       expect(evaluateEventCondition('yarg', 'keyframe', frame({ keyframe }))).toBe(true)
@@ -69,6 +63,28 @@ describe('evaluateEventCondition', () => {
     expect(
       evaluateEventCondition('yarg', 'vocal-note-off', frame({ ...silent, previousFrame: silent })),
     ).toBe(false)
+  })
+
+  describe('star power', () => {
+    const fires = (data: CueData): string[] =>
+      [1, 2, 3, 4]
+        .flatMap((n) => [`star-power-${n}-on`, `star-power-${n}-off`])
+        .filter((event) => evaluateEventCondition('yarg', event, data))
+
+    it('fires each event the dispatch carries, an on and an off for one player included', () => {
+      expect(fires(frame({ starPowerEvents: ['star-power-1-on'] }))).toEqual(['star-power-1-on'])
+      expect(
+        fires(
+          frame({ starPowerEvents: ['star-power-2-on', 'star-power-2-off', 'star-power-4-on'] }),
+        ),
+      ).toEqual(['star-power-2-on', 'star-power-2-off', 'star-power-4-on'])
+    })
+
+    it('fires none for a dispatch that carries no events, whatever its players', () => {
+      const active = [{ amount: 255, isActive: true }]
+      expect(fires(frame({ playerStarPower: active, previousFrame: {} }))).toEqual([])
+      expect(fires(frame({ playerStarPower: active, starPowerEvents: [] }))).toEqual([])
+    })
   })
 
   it('edge-triggers led-N on and off against the previous frame', () => {
@@ -180,5 +196,7 @@ describe('evaluateEventCondition', () => {
     expect(evaluateEventCondition('yarg', 'cue-called', frame())).toBe(false)
     expect(evaluateEventCondition('yarg', 'none', frame())).toBe(false)
     expect(evaluateEventCondition('yarg', 'not-a-condition', frame())).toBe(false)
+    // half-beat was removed: nothing ever released a sequencer wait on it, only 'beat' does.
+    expect(evaluateEventCondition('yarg', 'half-beat', frame({ beat: 'Strong' }))).toBe(false)
   })
 })

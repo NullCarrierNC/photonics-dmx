@@ -7,7 +7,8 @@ import { jest } from '@jest/globals'
  * `getConsoleModeController()`, `getTestEffectRunner(domain)`, `getListenerLifecycle()` and
  * `getSenderLifecycle()`. The mocks in these suites are flat objects with jest.fn members named
  * after the old delegate methods; this maps each collaborator method back onto the flat member
- * (when the suite defined one, so its assertions keep observing calls) or a fresh jest.fn.
+ * (when the suite defined one, so its assertions keep observing calls) or a fresh jest.fn. A suite
+ * that sets no lifecycle phase runs as `running`.
  */
 export function withCollaboratorGetters<T extends Record<string, unknown>>(mock: T): T {
   const m = mock as Record<string, unknown>
@@ -17,8 +18,6 @@ export function withCollaboratorGetters<T extends Record<string, unknown>>(mock:
     m.getConsoleModeController = () => ({
       setOnConsoleEnter: flat('setOnConsoleEnter'),
       sendConsoleDmx: flat('sendConsoleDmx'),
-      updateConsoleChannel: flat('updateConsoleChannel'),
-      setConsoleHome: flat('setConsoleHome'),
       setConsoleFixtureConfig: flat('setConsoleFixtureConfig'),
     })
   }
@@ -28,8 +27,13 @@ export function withCollaboratorGetters<T extends Record<string, unknown>>(mock:
         ? {
             startTestEffect: flat('startRb3TestEffect'),
             setRb3LedState: flat('setRb3SimulationLedState'),
+            setStarPower: jest.fn(),
           }
-        : { startTestEffect: flat('startTestEffect'), setRb3LedState: jest.fn() }
+        : {
+            startTestEffect: flat('startTestEffect'),
+            setRb3LedState: jest.fn(),
+            setStarPower: flat('setStarPower'),
+          }
   }
   if (!('getListenerLifecycle' in m)) {
     m.getListenerLifecycle = () => ({
@@ -47,8 +51,16 @@ export function withCollaboratorGetters<T extends Record<string, unknown>>(mock:
         setActiveAudioMotionCueRef: flat('setActiveAudioMotionCueRef'),
         updateAudioConfig: flat('updateAudioConfig'),
         setBroadcastAudioMirror: flat('setAudioMirrorBroadcaster'),
+        setOpenCaptureWindow: flat('setOpenCaptureWindow'),
+        setCaptureContentsId: flat('setCaptureContentsId'),
       },
     })
+  }
+  if (!('runSimulation' in m)) {
+    m.runSimulation = (request: () => Promise<unknown>) => request()
+  }
+  if (!('getLifecyclePhase' in m)) {
+    m.getLifecyclePhase = () => 'running'
   }
   if (!('getSenderLifecycle' in m)) {
     m.getSenderLifecycle = () => ({

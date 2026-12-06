@@ -1,17 +1,17 @@
 {
-  "version": 1,
-  "cueVersion": 1,
+  "version": 2,
+  "cueVersion": 4,
   "mode": "rb3",
   "group": {
     "id": "rb3-stagekit-reversed",
     "name": "RB3 Stage Kit Reversed",
-    "description": "The Stage Kit mirrored with the LED ring reversed, so light 8 plays light 1 and light 1 plays light 8. Same colours and blending, opposite direction."
+    "description": "Stage Kit with the ring turned round, so LED 8 shows on light 1 and LED 1 on light 8. Chases run the other way."
   },
   "cues": [
     {
       "id": "cue-rb3-stagekit-reversed",
       "name": "Stage Kit Reversed",
-      "description": "The Stage Kit mirrored with the LED ring reversed, so light 8 plays light 1 and light 1 plays light 8. Same colours and blending, opposite direction.",
+      "description": "Stage Kit with the ring turned round, so chases run the other way.",
       "cueType": "RB3",
       "style": "primary",
       "kind": "lighting",
@@ -561,7 +561,7 @@
             "label": "Notes",
             "title": "Stage Kit, ring reversed",
             "style": "notes",
-            "note": "Renders the same effects as Stage Kit, but with the light order reversed. Instead of the lights acting as 1->8 they act as 8->1."
+            "note": "Same as Stage Kit with the light order turned round. LED 1 lands on light 8 and LED 8 on light 1."
           }
         ]
       },

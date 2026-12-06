@@ -1,0 +1,99 @@
+{
+  "name": "A par with no dimmer of its own carries the cue's brightness on its colour",
+  "rig": {
+    "templates": [
+      {
+        "id": "par-rgb",
+        "fixture": "rgb",
+        "label": "PAR RGB only",
+        "channels": {
+          "masterDimmer": 1,
+          "red": 1,
+          "green": 2,
+          "blue": 3
+        }
+      },
+      {
+        "id": "par-dimmer",
+        "fixture": "rgb",
+        "label": "PAR with dimmer",
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4
+        }
+      }
+    ],
+    "lights": [
+      {
+        "id": "R",
+        "template": "par-rgb",
+        "group": "front",
+        "address": 1
+      },
+      {
+        "id": "D",
+        "template": "par-dimmer",
+        "group": "front",
+        "address": 11
+      }
+    ]
+  },
+  "steps": [
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 600,
+      "mark": "medium"
+    },
+    {
+      "type": "yarg",
+      "cue": "Flare_Slow",
+      "durationMs": 600,
+      "mark": "high"
+    },
+    {
+      "type": "yarg",
+      "cue": "Blackout_Fast",
+      "durationMs": 600,
+      "mark": "dark"
+    }
+  ],
+  "channels": "1-3,11-14",
+  "t0": "mark:medium",
+  "expect": {
+    "states": [
+      {
+        "label": "blue at medium: the dimmer at medium on D, the blue at medium on R",
+        "ch": {
+          "1-2": 0,
+          "3": 100,
+          "11": 100,
+          "12-13": 0,
+          "14": 255
+        },
+        "holdMs": 500
+      },
+      {
+        "label": "white at high: the dimmer at high on D, every colour at high on R",
+        "ch": {
+          "1-3": 200,
+          "11": 200,
+          "12-14": 255
+        },
+        "atMs": 600,
+        "holdMs": 500
+      },
+      {
+        "label": "chart blackout cue: both dark",
+        "ch": {
+          "1-3": 0,
+          "11-14": 0
+        },
+        "atMs": 1200,
+        "holdMs": 500
+      }
+    ]
+  }
+}

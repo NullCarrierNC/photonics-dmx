@@ -1,0 +1,122 @@
+{
+  "name": "An RB3 strobe held on a 10 Hz output shows each half for one send",
+  "outputRateHz": 44,
+  "senderRatesHz": {
+    "sacn": 10
+  },
+  "rig": {
+    "strobeType": "AllCapable",
+    "templates": [
+      {
+        "id": "par",
+        "fixture": "rgb",
+        "label": "PAR",
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4
+        }
+      }
+    ],
+    "lights": [
+      {
+        "id": "A",
+        "template": "par",
+        "group": "front",
+        "address": 1,
+        "strobe": true
+      },
+      {
+        "id": "B",
+        "template": "par",
+        "group": "front",
+        "address": 5
+      }
+    ]
+  },
+  "steps": [
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "bank": "blue",
+          "leds": 255
+        }
+      ],
+      "durationMs": 400
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "fastest"
+        },
+        {
+          "atMs": 700,
+          "strobe": "off"
+        }
+      ],
+      "durationMs": 1100,
+      "mark": "strobe"
+    }
+  ],
+  "channels": "1-8",
+  "t0": "mark:strobe",
+  "expect": {
+    "states": [
+      {
+        "label": "the first flash lasts one send of the 10 Hz output",
+        "ch": {
+          "2-4": 255
+        },
+        "holdMs": 100
+      },
+      {
+        "label": "the first dark half lasts one send",
+        "ch": {
+          "2-3": 0,
+          "4": 255
+        },
+        "atMs": 110,
+        "holdMs": 100
+      },
+      {
+        "label": "the second flash lasts one send",
+        "ch": {
+          "2-4": 255
+        },
+        "atMs": 230,
+        "holdMs": 100
+      },
+      {
+        "label": "the second dark half lasts one send",
+        "ch": {
+          "2-3": 0,
+          "4": 255
+        },
+        "atMs": 330,
+        "holdMs": 100
+      },
+      {
+        "label": "the third flash lasts one send",
+        "ch": {
+          "2-4": 255
+        },
+        "atMs": 450,
+        "holdMs": 100
+      },
+      {
+        "label": "the third dark half lasts one send",
+        "ch": {
+          "2-3": 0,
+          "4": 255
+        },
+        "atMs": 550,
+        "holdMs": 100
+      }
+    ]
+  }
+}

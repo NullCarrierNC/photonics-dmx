@@ -2,6 +2,8 @@ import { RGBIO, Transition } from '../../types'
 import { LightTransitionController } from './LightTransitionController'
 import { ILayerManager, ISystemEffectsController } from './interfaces'
 import { createLogger } from '../../../shared/logger'
+import { BLACKOUT_LAYER } from '../../constants/nodeConstants'
+import { opaqueShown } from './lightBlending'
 const log = createLogger('SystemEffectsController')
 
 /**
@@ -12,13 +14,15 @@ export class SystemEffectsController implements ISystemEffectsController {
   private lightTransitionController: LightTransitionController
   private layerManager: ILayerManager
   private isBlackingOut: boolean = false
-  private _blackoutLayersUnder: number = 255
+  private _blackoutLayersUnder: number = BLACKOUT_LAYER
   /** Per-light fade timers of the in-flight blackout; cleared on cancel/dispose. */
   private pendingTimers: Set<NodeJS.Timeout> = new Set()
   /** Resolvers paired with {@link pendingTimers}, settled early on cancel so `blackout()` returns. */
   private pendingResolvers: Set<() => void> = new Set()
   /** Bumped at each blackout start; a continuation whose generation is stale must not touch state. */
   private generation = 0
+  /** Whether the running blackout has already reported a request it refused. */
+  private reportedRefusal = false
 
   // Callback for blackout completion events (both immediate and timed)
   private onBlackoutCompleteCallback: (() => void) | null = null
@@ -27,9 +31,13 @@ export class SystemEffectsController implements ISystemEffectsController {
    * @constructor
    * @param lightTransitionController The underlying transition controller
    * @param layerManager The layer manager instance
-   * @param timeoutManager The timeout manager
+   * @param stopMotion Stops the motion patterns, holding their aim, when a blackout's wipe lands
    */
-  constructor(lightTransitionController: LightTransitionController, layerManager: ILayerManager) {
+  constructor(
+    lightTransitionController: LightTransitionController,
+    layerManager: ILayerManager,
+    private readonly stopMotion: () => void = () => {},
+  ) {
     this.lightTransitionController = lightTransitionController
     this.layerManager = layerManager
   }
@@ -70,124 +78,50 @@ export class SystemEffectsController implements ISystemEffectsController {
    * Initiates a blackout effect that visually fades out all lights.
    * If called, we set isBlackingOut and schedule a transition on layer 255,
    * then clear all active effects after the fade completes.
-   * As it's on layer 255 with a high priority, it will override all other effects below,
-   * including strobe effects on layer 200.
+   * Layer 255 is the blackout's alone, so it overrides every cue's effects, the strobes included.
    *
    * @param duration The duration of the blackout fade in milliseconds.
    * @returns A promise that resolves when the blackout is complete.
    */
   public async blackout(duration: number): Promise<void> {
-    if (this.isBlackingOut) {
-      log.warn(`Blackout is already in progress. Ignoring the new blackout request.`)
+    if (duration === 0) {
+      // Dark now is what the caller asked for, so it takes over a fade rather than queueing behind
+      // one. The fade's terminal wipe is generation gated, and cancelling moves the generation on.
+      if (this.isBlackingOut) {
+        this.cancelBlackout()
+      }
+    } else if (this.isBlackingOut) {
+      // A cue streaming blackouts asks again on every frame, so the refusal is reported once for
+      // the run that refused it.
+      if (!this.reportedRefusal) {
+        this.reportedRefusal = true
+        log.warn('Blackout is already in progress. Ignoring this and any further requests.')
+      }
       return
     }
 
     if (duration === 0) {
-      // Clear all active effects and queues for all layers
-      const allLayers = this.layerManager.getAllLayers()
-      for (const layer of allLayers) {
-        this.layerManager.removeActiveEffect(layer, 'all')
-        this.layerManager.removeQueuedEffect(layer, 'all')
-      }
-      this.lightTransitionController.immediateBlackout()
-
-      // Trigger the immediate blackout callback if registered
-      if (this.onBlackoutCompleteCallback) {
-        this.onBlackoutCompleteCallback()
-      }
-
+      this.wipeToBlack()
       return
     }
 
     this.isBlackingOut = true
+    this.reportedRefusal = false
     const generation = ++this.generation
 
     log.info(`Initiating blackout for ${duration}ms.`)
 
     try {
-      const allLightIds = this.lightTransitionController.getAllLightIds()
-      if (allLightIds.length > 0) {
-        // Use maximum layer to override everything (including strobe on layer 200)
-        const blackoutLayer = 255
+      // Every light the rig publishes, which is the source the instant path takes through
+      // immediateBlackout.
+      const allLightIds = this.lightTransitionController.getLightStateManagerTrackedLights()
 
-        // Set transitions for all lights
-        const transitionPromises = allLightIds.map((lightId) => {
-          return new Promise<void>((resolve) => {
-            // Get current light state to check for existing pan/tilt values
-            const currentLightState = this.lightTransitionController.getFinalLightState(lightId)
-
-            // Create a base blackout color without pan/tilt
-            const blackoutColor: RGBIO = {
-              red: 0,
-              green: 0,
-              blue: 0,
-              intensity: 0,
-              opacity: 1.0,
-              blendMode: 'replace',
-            }
-
-            // Only preserve pan/tilt for fixtures that already have them
-            if (currentLightState && currentLightState.pan !== undefined) {
-              blackoutColor.pan = currentLightState.pan
-            }
-
-            if (currentLightState && currentLightState.tilt !== undefined) {
-              blackoutColor.tilt = currentLightState.tilt
-            }
-
-            // Create a blackout transition that only preserves existing pan/tilt values
-            const blackoutTransition: Transition = {
-              transform: {
-                color: blackoutColor,
-                easing: 'linear',
-                duration: duration,
-              },
-              layer: blackoutLayer,
-            }
-
-            this.lightTransitionController.setTransition(
-              lightId,
-              blackoutLayer,
-              this.lightTransitionController.getLightState(lightId, 0),
-              blackoutTransition.transform.color,
-              blackoutTransition.transform.duration,
-              blackoutTransition.transform.easing,
-            )
-            // Resolve after the transition duration (plus one frame time to ensure completion).
-            // Tracked so cancelBlackout/dispose can clear the timer and settle the promise early.
-            const timer = setTimeout(() => {
-              this.pendingTimers.delete(timer)
-              this.pendingResolvers.delete(resolve)
-              resolve()
-            }, duration + 16)
-            this.pendingTimers.add(timer)
-            this.pendingResolvers.add(resolve)
-          })
-        })
-
-        // Wait for all transitions to complete
-        await Promise.all(transitionPromises)
-
-        // A cancelled or superseded blackout must not run the terminal wipe: cancelBlackout has
-        // already removed the fade transitions, and whatever cue started since owns the lights now.
-        if (this.generation !== generation || !this.isBlackingOut) {
-          return
-        }
-
-        // Clear all effects and force black state
-        const allLayers = this.layerManager.getAllLayers()
-        for (const layer of allLayers) {
-          this.layerManager.removeActiveEffect(layer, 'all')
-          this.layerManager.removeQueuedEffect(layer, 'all')
-        }
-
-        // Force immediate black state for all lights while preserving pan/tilt
-        allLightIds.forEach((lightId) => {
-          // Get current state to check for existing pan/tilt values
-          const currentLightState = this.lightTransitionController.getFinalLightState(lightId)
-
-          // Create a base black state
-          const blackState: RGBIO = {
+      // Set transitions for all lights
+      const transitionPromises = allLightIds.map((lightId) => {
+        return new Promise<void>((resolve) => {
+          // The fade carries no pan or tilt, so the aim below it keeps blending and a moving head
+          // follows its motion through the fade.
+          const blackoutColor: RGBIO = {
             red: 0,
             green: 0,
             blue: 0,
@@ -196,32 +130,53 @@ export class SystemEffectsController implements ISystemEffectsController {
             blendMode: 'replace',
           }
 
-          // Only preserve pan/tilt for fixtures that already have them
-          if (currentLightState && currentLightState.pan !== undefined) {
-            blackState.pan = currentLightState.pan
+          const blackoutTransition: Transition = {
+            transform: {
+              color: blackoutColor,
+              easing: 'linear',
+              duration: duration,
+            },
+            layer: BLACKOUT_LAYER,
           }
 
-          if (currentLightState && currentLightState.tilt !== undefined) {
-            blackState.tilt = currentLightState.tilt
-          }
-
+          // The fade starts from the colour the light shows, every layer blended, drawn opaque over
+          // the layers below, so it dims from what is on screen.
+          const showing =
+            this.lightTransitionController.getFinalLightState(lightId) ??
+            this.lightTransitionController.getLightState(lightId, 0)
           this.lightTransitionController.setTransition(
             lightId,
-            0, // Use base layer
-            undefined, // No start state needed for immediate effect
-            blackState,
-            0, // Instant
-            'linear',
+            BLACKOUT_LAYER,
+            opaqueShown(showing),
+            blackoutTransition.transform.color,
+            blackoutTransition.transform.duration,
+            blackoutTransition.transform.easing,
           )
+          // Resolve after the transition duration (plus one frame time to ensure completion).
+          // Tracked so cancelBlackout/dispose can clear the timer and settle the promise early.
+          const timer = setTimeout(() => {
+            this.pendingTimers.delete(timer)
+            this.pendingResolvers.delete(resolve)
+            resolve()
+          }, duration + 16)
+          this.pendingTimers.add(timer)
+          this.pendingResolvers.add(resolve)
         })
+      })
 
-        // The terminal wipe cleared every layer's effects, so lay a held overlay back down before
+      // Wait for all transitions to complete
+      await Promise.all(transitionPromises)
 
-        // Trigger the callback after timed blackout completes as well
-        if (this.onBlackoutCompleteCallback) {
-          this.onBlackoutCompleteCallback()
-        }
+      // A cancelled or superseded blackout must not run the terminal wipe: cancelBlackout has
+      // already removed the fade transitions, and whatever cue started since owns the lights now.
+      if (this.generation !== generation || !this.isBlackingOut) {
+        return
       }
+
+      // The same wipe as an instant blackout. Deleting the effects alone would leave their layer
+      // states in the transition controller (a primary cue keeps its effects up when it stops), and
+      // they would reappear the moment the fade's own layer-255 black was gone.
+      this.wipeToBlack()
     } catch (error) {
       log.error('An error occurred during blackout:', error)
     } finally {
@@ -242,10 +197,26 @@ export class SystemEffectsController implements ISystemEffectsController {
     if (this.isBlackingOut) {
       log.warn('Cancelling in-progress blackout.')
       this.isBlackingOut = false
+      // The fade's continuation checks the generation as well as the flag, so move it on here and
+      // whatever follows the cancel cannot be wiped by the fade it replaced.
+      this.generation++
       this.clearPendingBlackout()
-      this.lightTransitionController.removeTransitionsByLayer(255)
-      // The overlay lives above 255 so the sweep leaves it, but re-assert anyway: a cancel resumes
+      this.lightTransitionController.removeTransitionsByLayer(BLACKOUT_LAYER)
     }
+  }
+
+  /**
+   * Drops every effect, queue and layer state and publishes black, keeping each moving head's
+   * pan/tilt, and stops the motion patterns. Ends both the instant blackout and a completed fade.
+   */
+  private wipeToBlack(): void {
+    // Every queue goes, including one on a layer whose effects all ended in the frame whose
+    // completion waiter raised this wipe.
+    this.layerManager.clearAllActiveEffects()
+    this.layerManager.clearAllQueuedEffects()
+    this.lightTransitionController.immediateBlackout()
+    this.stopMotion()
+    this.onBlackoutCompleteCallback?.()
   }
 
   /**

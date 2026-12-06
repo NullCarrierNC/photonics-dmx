@@ -10,10 +10,11 @@ import type {
   NetNodeCueDefinition,
   YargEffectDefinition,
 } from '../../../../cues/types/nodeCueTypes'
-import { CueType, defaultCueData, type CueData } from '../../../../cues'
+import { CueType, defaultCueData, type CueData } from '../../../../cues/types/cueTypes'
 import type { ILightingController } from '../../../../controllers/sequencer/interfaces'
 import type { DmxLightManager } from '../../../../controllers/DmxLightManager'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
+import { UnknownValueWarnings } from '../../../../cues/node/runtime/valueResolver'
 
 const makeAction = (id: string, colorName: string, durationMs: number, layer: number): ActionNode =>
   ({
@@ -46,12 +47,10 @@ const makeMockSequencer = (): jest.Mocked<ILightingController> =>
     addEffect: jest.fn(),
     replaceEffect: jest.fn(),
     setEffect: jest.fn(),
-    addEffectWithCallback: jest.fn(),
-    setEffectWithCallback: jest.fn(),
     addEffectUnblockedName: jest.fn().mockReturnValue(true),
     setEffectUnblockedName: jest.fn().mockReturnValue(true),
-    addEffectUnblockedNameWithCallback: jest.fn(),
-    setEffectUnblockedNameWithCallback: jest.fn(),
+    addEffectUnblockedNameWithCallback: jest.fn().mockReturnValue(true),
+    setEffectUnblockedNameWithCallback: jest.fn().mockReturnValue(true),
     removeEffectCallback: jest.fn(),
     removeEffect: jest.fn(),
     cancelPanTiltClear: jest.fn(),
@@ -183,9 +182,9 @@ describe('Chain extraction parity between cue and effect engines', () => {
       effectSequencer,
       effectLightManager,
       noopRuntimeBroadcaster(),
-      {},
+      new Map(),
       cueData(),
-      { callerMode: 'yarg' },
+      { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
     )
 
     await effectEngine.triggerEffect(cueData())

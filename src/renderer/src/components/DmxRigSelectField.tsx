@@ -9,6 +9,8 @@ export interface DmxRigSelectFieldProps {
   className?: string
   selectClassName?: string
   disabled?: boolean
+  /** Shown while no rig is selected, so picking the first rig is still a change. */
+  placeholder?: string
 }
 
 /** Labelled rig dropdown for pages that already hold the rig list. */
@@ -19,8 +21,9 @@ export function DmxRigSelectField({
   onChange,
   showInactiveSuffix = false,
   className = 'mb-6',
-  selectClassName = 'border border-gray-300 dark:border-gray-600 rounded px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white min-w-[220px]',
+  selectClassName = 'border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white min-w-[220px]',
   disabled = false,
+  placeholder,
 }: DmxRigSelectFieldProps): JSX.Element {
   const empty = rigs.length === 0
 
@@ -37,12 +40,19 @@ export function DmxRigSelectField({
         {empty ? (
           <option value="">No rigs</option>
         ) : (
-          rigs.map((rig) => (
-            <option key={rig.id} value={rig.id}>
-              {rig.name}
-              {showInactiveSuffix && !rig.active ? ' (inactive)' : ''}
-            </option>
-          ))
+          <>
+            {placeholder && !selectedRigId && (
+              <option value="" disabled>
+                {placeholder}
+              </option>
+            )}
+            {rigs.map((rig) => (
+              <option key={rig.id} value={rig.id}>
+                {rig.name}
+                {showInactiveSuffix && !rig.active ? ' (inactive)' : ''}
+              </option>
+            ))}
+          </>
         )}
       </select>
     </div>

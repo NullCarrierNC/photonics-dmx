@@ -1,0 +1,140 @@
+{
+  "name": "A channel renumbered in the DMX Console goes dark on Art-Net",
+  "files": {
+    "prefs.json": {},
+    "lights.json": {
+      "lights": [
+        {
+          "id": "tpl-par",
+          "position": 0,
+          "fixture": "rgb",
+          "label": "PAR",
+          "name": "PAR",
+          "isStrobeEnabled": false,
+          "channels": {
+            "masterDimmer": 1,
+            "red": 2,
+            "green": 3,
+            "blue": 4
+          }
+        }
+      ]
+    },
+    "dmxRigs.json": {
+      "schemaVersion": 8,
+      "rigs": [
+        {
+          "id": "rig-a",
+          "name": "Rig A",
+          "active": true,
+          "outputs": ["artnet"],
+          "config": {
+            "numLights": 1,
+            "lightLayout": {
+              "id": "front",
+              "label": "Front only"
+            },
+            "strobeType": "None",
+            "frontLights": [
+              {
+                "id": "A",
+                "fixtureId": "tpl-par",
+                "position": 1,
+                "fixture": "rgb",
+                "label": "PAR",
+                "name": "PAR",
+                "isStrobeEnabled": false,
+                "group": "front",
+                "universe": 1,
+                "mount": "floor",
+                "channels": {
+                  "masterDimmer": 1,
+                  "red": 2,
+                  "green": 3,
+                  "blue": 4
+                }
+              }
+            ],
+            "backLights": [],
+            "strobeLights": []
+          }
+        }
+      ]
+    }
+  },
+  "senders": {
+    "artnet": 1
+  },
+  "steps": [
+    {
+      "type": "console",
+      "rig": "rig-a",
+      "buffer": {},
+      "durationMs": 200
+    },
+    {
+      "type": "console",
+      "rig": "rig-a",
+      "buffer": {
+        "1": 255,
+        "2": 255
+      },
+      "durationMs": 300,
+      "mark": "set"
+    },
+    {
+      "type": "console",
+      "rig": "rig-a",
+      "buffer": {
+        "1": 255,
+        "3": 255
+      },
+      "durationMs": 300,
+      "mark": "renumber"
+    },
+    {
+      "type": "console",
+      "rig": "rig-a",
+      "buffer": {
+        "1": 255,
+        "3": 200
+      },
+      "durationMs": 300
+    }
+  ],
+  "channels": "1-8",
+  "t0": "mark:renumber",
+  "expect": {
+    "universe": 1,
+    "states": [
+      {
+        "label": "red on channel 2",
+        "ch": {
+          "1-2": 255,
+          "3-4": 0
+        },
+        "atMs": -300,
+        "holdMs": 250
+      },
+      {
+        "label": "red moved to channel 3, channel 2 dark",
+        "ch": {
+          "1": 255,
+          "2": 0,
+          "3": 255,
+          "4": 0
+        },
+        "atMs": 0,
+        "holdMs": 250
+      },
+      {
+        "label": "channel 2 stays dark through a later edit",
+        "always": {
+          "2": 0
+        },
+        "fromMs": 0,
+        "toMs": 600
+      }
+    ]
+  }
+}

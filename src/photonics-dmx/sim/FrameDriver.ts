@@ -3,14 +3,15 @@ import {
   CueType,
   DrumNoteType,
   InstrumentNoteType,
-  StrobeState,
   defaultCueData,
   isStrobeCueType,
   ledAggregateMask,
+  strobeStateOf,
 } from '../cues/types/cueTypes'
 import type { CueHandler } from '../cueHandlers/CueHandler'
 import type { NetCueMode } from '../cues/types/nodeCueTypes'
 import type { LedBanks, VenueSize } from './types'
+import { NO_STAR_POWER, starPowerFields, type StarPowerPlayers } from './starPowerFrame'
 
 /** Live, persistent frame state shared across dispatched frames. */
 export interface FrameState {
@@ -23,6 +24,8 @@ export interface FrameState {
   ledBanks?: LedBanks
   /** RB3 only: whether the fog machine is running. */
   fogState?: boolean
+  /** YARG only: whether each player in the song has star power active. */
+  starPower?: StarPowerPlayers
 }
 
 const LED_BANK_ORDER = ['red', 'green', 'blue', 'yellow'] as const
@@ -37,34 +40,54 @@ export interface FrameTransient {
   keysNotes?: InstrumentNoteType[]
 }
 
-const STROBE_STATE_BY_CUE: Partial<Record<CueType, StrobeState>> = {
-  [CueType.Strobe_Slow]: 'Strobe_Slow',
-  [CueType.Strobe_Medium]: 'Strobe_Medium',
-  [CueType.Strobe_Fast]: 'Strobe_Fast',
-  [CueType.Strobe_Fastest]: 'Strobe_Fastest',
+/** What the simulator's run loop drives, whatever the cue domain. */
+export interface SimDriver {
+  /** Send one frame built from the live state plus this frame's transient signals. */
+  dispatch(transient?: FrameTransient): Promise<void>
+  /** Stop every running cue, so the next frame starts the next cue fresh. */
+  stopCues(): void
+  shutdown(): void
 }
 
 /**
  * Synthesises one {@link CueData} frame from the live {@link FrameState} plus a per-frame
  * {@link FrameTransient}, then dispatches it to the {@link CueHandler} in the same order
- * as {@link YargNetworkListener.processCueData}: beat/measure -> keyframe -> primary cue ->
- * strobe slot -> instrument notes -> vocal note edge.
+ * as {@link YargNetworkListener.processCueData}: primary cue or strobe slot -> star power ->
+ * beat/measure -> keyframe -> instrument notes -> vocal note edge. Every frame goes to the star
+ * power slot as the listener's does, unless the cue under test is the star power cue, whose own
+ * dispatch is that frame's.
  *
  * Frames carry `trackMode: 'simulated'` + `simulationCueGroup`, pinning cue resolution to the
- * library under test (see {@link CueRegistry.getCueImplementationFromGroup}).
+ * library under test (see {@link CueRegistry.getCueImplementationFromGroup}). A `tracked` driver
+ * sends them as live input does, so the handler runs its motion cue too, and the caller pins the
+ * registry to the library instead.
  */
-export class FrameDriver {
+export class FrameDriver implements SimDriver {
   constructor(
     private readonly handler: CueHandler,
     private readonly getState: () => FrameState,
     private readonly simulationCueGroup: string,
     private readonly domain: NetCueMode = 'yarg',
+    private readonly tracked = false,
   ) {}
 
   public async dispatch(transient: FrameTransient = {}): Promise<void> {
     const state = this.getState()
     const cueIsStrobe = isStrobeCueType(state.cue)
     const frame = this.buildFrame(state, transient, cueIsStrobe)
+
+    // A strobe cue rides the dedicated strobe slot; everything else is a primary/secondary
+    // look. Strobe_Off carries no implementation (handled internally by the handler). The
+    // frame's timing events follow the cue without waiting on it, matching the listener.
+    const cueDispatched =
+      !cueIsStrobe || state.cue !== CueType.Strobe_Off
+        ? this.handler.handleCue(state.cue, frame)
+        : Promise.resolve()
+
+    const starPowerDispatched =
+      state.cue !== CueType.StarPower
+        ? this.handler.handleCue(CueType.StarPower, frame)
+        : Promise.resolve()
 
     if (transient.beat === 'Strong') {
       this.handler.handleBeat()
@@ -83,14 +106,8 @@ export class FrameDriver {
         this.handler.handleKeyframePrevious()
         break
     }
-
-    // A strobe cue rides the dedicated strobe slot; everything else is a primary/secondary
-    // look. Strobe_Off carries no implementation (handled internally by the handler).
-    if (!cueIsStrobe) {
-      await this.handler.handleCue(state.cue, frame)
-    } else if (state.cue !== CueType.Strobe_Off) {
-      await this.handler.handleCue(state.cue, frame)
-    }
+    await cueDispatched
+    await starPowerDispatched
 
     for (const note of frame.drumNotes) {
       if (note !== DrumNoteType.None) {
@@ -116,9 +133,17 @@ export class FrameDriver {
     this.handler.handleVocalNote(frame)
   }
 
+  public stopCues(): void {
+    this.handler.stopActiveCue()
+  }
+
+  public shutdown(): void {
+    this.handler.shutdown()
+  }
+
   private buildFrame(state: FrameState, transient: FrameTransient, cueIsStrobe: boolean): CueData {
     if (this.domain === 'rb3') {
-      return this.buildRb3Frame(state, transient, cueIsStrobe)
+      return this.buildRb3Frame(state, transient)
     }
     return {
       ...defaultCueData,
@@ -138,11 +163,12 @@ export class FrameDriver {
       harmony1Note: 0,
       harmony2Note: 0,
       lightingCue: cueIsStrobe ? CueType.NoCue : state.cue,
-      strobeState: cueIsStrobe ? STROBE_STATE_BY_CUE[state.cue] ?? 'Strobe_Off' : 'Strobe_Off',
+      strobeState: strobeStateOf(state.cue),
       beat: transient.beat ?? 'Off',
       keyframe: transient.keyframe ?? 'Off',
       bonusEffect: false,
-      trackMode: 'simulated',
+      ...starPowerFields(state.starPower ?? NO_STAR_POWER),
+      trackMode: this.tracked ? 'tracked' : 'simulated',
       simulationCueGroup: this.simulationCueGroup,
     }
   }
@@ -153,11 +179,7 @@ export class FrameDriver {
    * red/green/blue/yellow order, which is the deterministic stand-in for the processor's
    * most-recently-updated colour.
    */
-  private buildRb3Frame(
-    state: FrameState,
-    transient: FrameTransient,
-    cueIsStrobe: boolean,
-  ): CueData {
+  private buildRb3Frame(state: FrameState, transient: FrameTransient): CueData {
     const banks = state.ledBanks ?? { red: 0, green: 0, blue: 0, yellow: 0 }
     const aggregate = ledAggregateMask({ ledBanks: banks })
     const positions: number[] = []
@@ -171,13 +193,13 @@ export class FrameDriver {
       beatsPerMinute: state.bpm,
       lightingCue: CueType.RB3,
       fogState: state.fogState ?? false,
-      strobeState: cueIsStrobe ? STROBE_STATE_BY_CUE[state.cue] ?? 'Strobe_Off' : 'Strobe_Off',
+      strobeState: strobeStateOf(state.cue),
       ledBanks: banks,
       ledColor: LED_BANK_ORDER.find((colour) => banks[colour] !== 0) ?? 'off',
       ledPositions: positions,
       beat: transient.beat ?? 'Off',
       keyframe: transient.keyframe ?? 'Off',
-      trackMode: 'simulated',
+      trackMode: this.tracked ? 'tracked' : 'simulated',
       simulationCueGroup: this.simulationCueGroup,
     }
   }

@@ -111,6 +111,7 @@ function normalizeAudioEventForSave(
       ...(e.outputs != null && { outputs: e.outputs }),
       ...(e.threshold != null && { threshold: e.threshold }),
       ...(e.cooldownMs != null && { cooldownMs: e.cooldownMs }),
+      ...(e.executionPolicy != null && { executionPolicy: e.executionPolicy }),
     }
   }
   return event
@@ -278,6 +279,7 @@ export type NodeGraphPayloads = {
   notes: NotesNode[]
 }
 
+/** Reads the canvas back into the nodes, connections and positions a definition stores. */
 function flowToNodesAndConnections(
   nodes: EditorNode[],
   edges: Edge[],
@@ -404,10 +406,10 @@ const updateDocumentFromFlow = (
   // The flow canvas is mode-agnostic, so `payload.events` is the net-or-audio union rather than one
   // family's array, and the rebuilt cue matches neither branch. A canvas only holds the events of
   // the cue loaded into it, so the family is whatever `currentCueDefinition` already was.
-  return replaceCueInFile(editorDoc.file as NodeCueFile, updatedCue.id, updatedCue as CueDefinition)
+  return replaceCueInFile(editorDoc.file, updatedCue.id, updatedCue as CueDefinition)
 }
 
-export { cueToFlow, updateDocumentFromFlow }
+export { cueToFlow, flowToNodesAndConnections, updateDocumentFromFlow }
 
 // ============================================================================
 // Effect Transform Functions
@@ -466,11 +468,7 @@ const updateEffectDocumentFromFlow = (
   }
   // Same mode-agnostic canvas payload as updateDocumentFromFlow, so the family is whatever
   // `currentEffectDefinition` already was.
-  return replaceEffectInFile(
-    editorDoc.file as EffectFile,
-    updatedEffect.id,
-    updatedEffect as EffectDefinition,
-  )
+  return replaceEffectInFile(editorDoc.file, updatedEffect.id, updatedEffect as EffectDefinition)
 }
 
 export { effectToFlow, updateEffectDocumentFromFlow }

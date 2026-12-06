@@ -1,7 +1,22 @@
 import equal from 'fast-deep-equal'
-import type { DmxFixture, DmxLight, DmxRig } from '../types'
-import { migrateFixtureSchema, migrateLightingConfiguration } from './lightingConfigMigration'
+import {
+  FixtureTypes,
+  isCustomFixture,
+  isSavedFixture,
+  type DmxFixture,
+  type DmxLight,
+  type DmxRig,
+} from '../types'
 import { isStorableBrightnessScale } from './brightnessScaling'
+import {
+  loadDmxFixture,
+  parseFixtureList,
+  rigLightLoader,
+  storedLightIdMint,
+  type FixtureFault,
+} from './fixtureParsing'
+import { isPlainObject } from '../../shared/plainObject'
+import { CURRENT_RIGS_SCHEMA_VERSION } from './lightingConfigMigration'
 
 /**
  * Pure, process-agnostic core for exporting, importing, and duplicating rigs. No Electron / IO so
@@ -14,13 +29,26 @@ import { isStorableBrightnessScale } from './brightnessScaling'
  * reusing templates the user already has instead of duplicating them.
  */
 
-export const RIG_EXPORT_FORMAT_VERSION = 1
+/** The format every build reads. A rig exports at it unless it holds what a later format marks. */
+const RIG_EXPORT_BASE_FORMAT_VERSION = 1
+/**
+ * Marks a rig that holds an added dimmer channel or a single channel light. A build that reads
+ * format 1 alone refuses the file.
+ */
+const RIG_EXPORT_DIMMER_FORMAT_VERSION = 2
+/**
+ * The newest format this build reads and writes. Format 3 marks a rig that holds a custom light,
+ * which a build that reads up to format 2 refuses in the same way.
+ */
+export const RIG_EXPORT_FORMAT_VERSION = 3
 export const RIG_EXPORT_TYPE = 'photonics-rig'
 
 /** Self-contained, portable representation of a rig plus the templates its lights reference. */
 export interface RigExportFile {
   formatVersion: number
   type: typeof RIG_EXPORT_TYPE
+  /** The rigs schema the exporting build's rig is stored at. */
+  rigsSchemaVersion: number
   /** `outputs` (machine-specific wire senders) stripped; `active` normalized to true. */
   rig: DmxRig
   /** Only the templates referenced by the rig's lights, deduped by id. */
@@ -31,10 +59,6 @@ const defaultMakeId = (): string => globalThis.crypto.randomUUID()
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /** Compare two templates ignoring instance-only fields (`id`, `position`); JSON-normalized so an
@@ -73,7 +97,7 @@ export function mapLightsToNewIdsForSave(
   makeId: () => string = defaultMakeId,
 ): DmxLight[] {
   return lights.map((light) => {
-    const originalId = light.id ?? makeId()
+    const originalId = light.id
     if (!idMap[originalId]) {
       idMap[originalId] = makeId()
     }
@@ -110,9 +134,7 @@ export function collectReferencedTemplates(
   rig: DmxRig,
   allTemplates: DmxFixture[],
 ): { templates: DmxFixture[]; missingFixtureIds: string[] } {
-  const byId = new Map(
-    allTemplates.filter((t) => t.id != null).map((t) => [t.id as string, t] as const),
-  )
+  const byId = new Map(allTemplates.filter(isSavedFixture).map((t) => [t.id, t] as const))
   const seen = new Set<string>()
   const missing = new Set<string>()
   const templates: DmxFixture[] = []
@@ -135,8 +157,24 @@ export function collectReferencedTemplates(
 }
 
 /**
+ * The lowest format that marks everything `fixtures` hold: 3 for a custom light, 2 for an added
+ * dimmer channel or a single channel light, and the base format otherwise.
+ */
+function exportFormatFor(fixtures: readonly DmxFixture[]): number {
+  if (fixtures.some(isCustomFixture)) return RIG_EXPORT_FORMAT_VERSION
+  const holdsDimmerFormat = fixtures.some(
+    (f) =>
+      f.fixture === FixtureTypes.SINGLE ||
+      (f.extraChannels ?? []).some((extra) => extra.type === 'dimmer'),
+  )
+  return holdsDimmerFormat ? RIG_EXPORT_DIMMER_FORMAT_VERSION : RIG_EXPORT_BASE_FORMAT_VERSION
+}
+
+/**
  * Build the portable export file for `rig`, bundling only the templates its lights reference. Strips
- * the machine-specific `outputs` and normalizes `active` to true so the imported rig is usable.
+ * the machine-specific `outputs` and normalizes `active` to true so the imported rig is usable. The
+ * file is at the lowest format that marks what its lights and bundled templates hold
+ * ({@link exportFormatFor}).
  */
 export function buildRigExportFile(rig: DmxRig, allTemplates: DmxFixture[]): RigExportFile {
   const { templates } = collectReferencedTemplates(rig, allTemplates)
@@ -144,80 +182,112 @@ export function buildRigExportFile(rig: DmxRig, allTemplates: DmxFixture[]): Rig
   delete rigClone.outputs
   rigClone.active = true
   return {
-    formatVersion: RIG_EXPORT_FORMAT_VERSION,
+    formatVersion: exportFormatFor([...allRigLights(rig), ...templates]),
     type: RIG_EXPORT_TYPE,
+    rigsSchemaVersion: CURRENT_RIGS_SCHEMA_VERSION,
     rig: rigClone,
     templates: clone(templates),
   }
 }
 
+/** A rig export file as read, before its rig and templates are checked. */
+export interface RigExportEnvelope {
+  formatVersion: number
+  /** Absent from files exported by builds that did not stamp it. */
+  rigsSchemaVersion?: number
+  rig: Record<string, unknown>
+  templates: unknown[]
+}
+
+const isSchemaVersion = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0
+
 /**
- * Structural / envelope validation of a parsed rig-export file. Authoritative field validation of
- * `rig` and `templates` runs in the main-process handler via the shared input validators; this only
- * guards the envelope so the file is safe to hand to those validators and the dedup core.
+ * Structural / envelope validation of a parsed rig-export file. The templates and rig lights are
+ * loaded by {@link loadRigExportFixtures}, and the rig itself by the main-process input validators.
  */
 export function validateRigExportFile(
   parsed: unknown,
-): { ok: true; value: RigExportFile } | { ok: false; error: string } {
+): { ok: true; value: RigExportEnvelope } | { ok: false; error: string } {
   if (!isPlainObject(parsed)) {
     return { ok: false, error: 'File is not a valid rig export (expected a JSON object).' }
   }
   if (parsed.type !== RIG_EXPORT_TYPE) {
     return { ok: false, error: 'This file is not a Photonics rig export.' }
   }
-  if (typeof parsed.formatVersion !== 'number' || !Number.isFinite(parsed.formatVersion)) {
+  const { formatVersion, rigsSchemaVersion, rig, templates } = parsed
+  if (typeof formatVersion !== 'number' || !Number.isFinite(formatVersion)) {
     return { ok: false, error: 'Rig export is missing a valid formatVersion.' }
   }
-  if (parsed.formatVersion > RIG_EXPORT_FORMAT_VERSION) {
+  if (formatVersion > RIG_EXPORT_FORMAT_VERSION) {
     return { ok: false, error: 'This rig file was created by a newer version of the app.' }
   }
-  if (!isPlainObject(parsed.rig)) {
+  if (rigsSchemaVersion !== undefined && !isSchemaVersion(rigsSchemaVersion)) {
+    return { ok: false, error: 'Rig export has an invalid rigsSchemaVersion.' }
+  }
+  if (!isPlainObject(rig)) {
     return { ok: false, error: 'Rig export is missing its rig data.' }
   }
-  if (!Array.isArray(parsed.templates)) {
+  if (!Array.isArray(templates)) {
     return { ok: false, error: 'Rig export is missing its templates list.' }
   }
-  for (let i = 0; i < parsed.templates.length; i++) {
-    const t = parsed.templates[i]
+  for (let i = 0; i < templates.length; i++) {
+    const t: unknown = templates[i]
     if (!isPlainObject(t) || typeof t.id !== 'string' || t.id.trim().length === 0) {
       return { ok: false, error: `templates[${i}] must have a non-empty string id.` }
     }
   }
-  return { ok: true, value: parsed as unknown as RigExportFile }
+  const schema = rigsSchemaVersion === undefined ? {} : { rigsSchemaVersion }
+  return { ok: true, value: { formatVersion, ...schema, rig, templates } }
 }
 
 /**
- * Brings an imported rig file's fixtures onto the current fixture schema, in place of the version
- * the file was written with. A file exported by an older build can name fixture types this build has
- * collapsed (`rgbw`/`rgbw/mh`, `rgb/s`/`rgbw/s`), and the import validators check against the
- * current type list — so without this an old rig file would be rejected as invalid rather than
- * upgraded. Returns the same references when nothing needed migrating.
- *
- * The legacy `front-back` layout rename is skipped for the same reason it is skipped elsewhere: that
- * was a one-time v1 rig migration, and a file naming `front-back` today means the current semantic.
+ * Loads an imported file's templates and rig lights, in whichever build's fixture schema the file
+ * was written, collecting the repairs in `faults`. A rig light reads as the fixture type of the
+ * file's template it names. A file holding a fixture of a type no build wrote is refused.
  */
-export function migrateRigExportFixtures(file: RigExportFile): RigExportFile {
-  const { config, changed: rigChanged } = migrateLightingConfiguration(file.rig.config, {
-    skipLegacyRename: true,
-  })
+export function loadRigExportFixtures(
+  file: RigExportEnvelope,
+  faults: string[],
+): RigExportFixtures {
+  const found: FixtureFault[] = []
+  const loaded = loadRigFixtures(file, found)
+  faults.push(...found.map((fault) => fault.message))
+  return loaded
+}
 
-  let templatesChanged = false
-  const templates = file.templates.map((t) => {
-    const result = migrateFixtureSchema(t)
-    if (result.changed) {
-      templatesChanged = true
+type RigExportFixtures =
+  | { ok: true; rig: Record<string, unknown>; templates: DmxFixture[] }
+  | { ok: false; error: string }
+
+function loadRigFixtures(file: RigExportEnvelope, faults: FixtureFault[]): RigExportFixtures {
+  const templates = parseFixtureList(file.templates, 'templates', loadDmxFixture, faults)
+  if (!templates.ok) {
+    return templates
+  }
+  const config = file.rig.config
+  if (!isPlainObject(config)) {
+    return { ok: true, rig: file.rig, templates: templates.value }
+  }
+  const loadedConfig: Record<string, unknown> = { ...config }
+  const load = rigLightLoader(templates.value)
+  const mintFor = storedLightIdMint()
+  for (const list of ['frontLights', 'backLights', 'strobeLights'] as const) {
+    const lights = config[list]
+    if (!Array.isArray(lights)) continue
+    const mintId = mintFor(list)
+    const loaded = parseFixtureList(
+      lights,
+      `rig.config.${list}`,
+      (raw, at, report) => load(raw, at, report, mintId),
+      faults,
+    )
+    if (!loaded.ok) {
+      return loaded
     }
-    return result.fixture
-  })
-
-  if (!rigChanged && !templatesChanged) {
-    return file
+    loadedConfig[list] = loaded.value
   }
-  return {
-    ...file,
-    rig: rigChanged ? { ...file.rig, config } : file.rig,
-    templates: templatesChanged ? templates : file.templates,
-  }
+  return { ok: true, rig: { ...file.rig, config: loadedConfig }, templates: templates.value }
 }
 
 /**
@@ -237,9 +307,7 @@ export function reconcileImportedTemplates(
   opts: { makeId?: () => string } = {},
 ): { templatesToAdd: DmxFixture[]; fixtureIdMap: Record<string, string>; reusedCount: number } {
   const makeId = opts.makeId ?? defaultMakeId
-  const existingById = new Map(
-    existing.filter((t) => t.id != null).map((t) => [t.id as string, t] as const),
-  )
+  const existingById = new Map(existing.filter(isSavedFixture).map((t) => [t.id, t] as const))
   // Content-match pool grows with templates we add, so two equal imported templates collapse to one.
   const matchPool: DmxFixture[] = [...existing]
 

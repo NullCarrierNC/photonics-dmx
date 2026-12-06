@@ -12,6 +12,7 @@ export type { ValidationResult } from './validation/primitives'
 export {
   isPlainObject,
   isNonEmptyString,
+  validateHost,
   validateNumberInRange,
   validateStringUnion,
   validateOptionalStringArray,
@@ -27,30 +28,52 @@ export {
   validateCueGroupSelectionMode,
   validateStageKitPriority,
   validateCueType,
+  validateTestEffectPayload,
+  validateSimulationContextPayload,
+  validateInstrumentNotePayload,
+  validateStarPowerPayload,
   validateAudioCueType,
   validateCueRefPayload,
   validateDisabledCuesMap,
+  validatePreferredCueList,
+  validateCueDomain,
+  validateCueGroupWeightsPayload,
 } from './validation/cueValidation'
 
 export {
   validateSenderId,
   validateRigMirrorFlag,
   validateRigOutputs,
-  validateHost,
+  validateSerialDevicePath,
   validateSenderEnablePayload,
+  validateStoredArtNetConfig,
+  validateStoredSacnConfig,
+  validateMasterOutputPayload,
 } from './validation/senderValidation'
 
 export {
   validateLightingConfiguration,
   validateDmxRigPayload,
   validateDmxFixturesArray,
+  validateRigId,
 } from './validation/fixtureValidation'
 
-export { validatePathUnderAllowedRoots } from './validation/pathValidation'
+export {
+  validateNodeCueSavePayload,
+  validateEffectSavePayload,
+  validateCueTypesPayload,
+  validateCueFilePath,
+  validateCueFileCheckPayload,
+  validateImportPickMode,
+} from './validation/cueFileValidation'
+
+export { validateOpenablePath, validatePathUnderAllowedRoots } from './validation/pathValidation'
 
 export { validatePreferencesPayload } from './validation/prefsValidation'
+export { validateDmxAccessoriesPayload } from './validation/accessoryValidation'
+export { validatePreferencesSave } from './validation/prefsSaveValidation'
 
 export {
   validateAudioConfigPayload,
   validateAudioGameModePayload,
-} from './validation/audioValidation'
+} from '../../shared/audioValidation'

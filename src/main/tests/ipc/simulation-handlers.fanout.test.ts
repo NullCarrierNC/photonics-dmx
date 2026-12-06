@@ -6,22 +6,24 @@
  *  - SIMULATE_INSTRUMENT_NOTE routes through the fanout's per-instrument methods.
  *  - START_YARG/AUDIO_MOTION_CUE_SIMULATION executes the cue once per chain with that
  *    chain's (sequencer, lightManager) pair.
- *  - STOP_MOTION_CUE_SIMULATION clears pan/tilt on every chain via the fanout.
+ *  - STOP_MOTION_CUE_SIMULATION after a simulation clears pan/tilt on every chain via the fanout.
  */
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { withCollaboratorGetters } from './managerFacades'
 
 jest.mock('../../utils/windowUtils', () => ({
   sendToAllWindows: jest.fn(),
 }))
 
-import { setupSimulationHandlers } from '../../ipc/simulation-handlers'
+import { setupSimulationHandlers, type SimulationHost } from '../../ipc/simulation-handlers'
 import { LIGHT } from '../../../shared/ipcChannels'
 import { ChainFanout } from '../../../photonics-dmx/controllers/ChainFanout'
 import { MotionCueSimulator } from '../../controllers/MotionCueSimulator'
 import { CueRegistry } from '../../../photonics-dmx/cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../../photonics-dmx/cues/registries/AudioCueRegistry'
+import { CueStyle } from '../../../photonics-dmx/cues/interfaces/INetCue'
+import type { OutputSenderStateSnapshot } from '../../controllers/SenderLifecycleController'
 import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 type Handler = (...args: unknown[]) => Promise<unknown> | unknown
 
@@ -34,7 +36,7 @@ interface FakeIpcMain {
 function makeIpcMain(): FakeIpcMain {
   const handlers = new Map<string, Handler>()
   const handle = jest.fn((channel: string, h: Handler) => {
-    handlers.set(channel, h)
+    handlers.set(channel, calledFromRenderer(h))
   })
   return {
     handle: handle as unknown as jest.Mock,
@@ -77,24 +79,9 @@ describe('simulation IPC handlers fan out to every active rig chain', () => {
   let chains: RigChain[]
   let fanout: ChainFanout
   let ipc: FakeIpcMain
-  let controllerManager: {
-    setOnConsoleEnter: jest.Mock
-    setOnSimulationPreempt: jest.Mock
-    ensureChainsHaveHandlersForSimulation: jest.Mock
-    getChainFanout: () => ChainFanout
-    getMotionCueSimulator: () => MotionCueSimulator
-    getIsInitialized: () => boolean
-    getIsRb3Enabled: () => boolean
-    getDmxPublisher: () => null
-    getVenueFrameProcessor: () => { getVenuePostProcessing: () => 'Default' }
-    init: jest.Mock
-  }
-  // Cast for setupSimulationHandlers' parameter type — the IPC handlers exercise only a
-  // narrow ControllerManager surface; the stub is intentionally minimal.
-  const asControllerManager = (
-    cm: typeof controllerManager,
-  ): Parameters<typeof setupSimulationHandlers>[1] =>
-    cm as unknown as Parameters<typeof setupSimulationHandlers>[1]
+  let ensureChainsHaveHandlersForSimulation: jest.Mock<
+    SimulationHost['ensureChainsHaveHandlersForSimulation']
+  >
 
   beforeEach(() => {
     yargRegistry = CueRegistry.getInstance()
@@ -106,19 +93,39 @@ describe('simulation IPC handlers fan out to every active rig chain', () => {
     fanout.setChains(chains)
     ipc = makeIpcMain()
     const motionCueSimulator = new MotionCueSimulator({ getChainFanout: () => fanout })
-    controllerManager = withCollaboratorGetters({
-      setOnConsoleEnter: jest.fn(),
-      setOnSimulationPreempt: jest.fn(),
-      ensureChainsHaveHandlersForSimulation: jest.fn(),
-      getChainFanout: () => fanout,
+    ensureChainsHaveHandlersForSimulation = jest.fn()
+    const controllerManager: SimulationHost = {
       getMotionCueSimulator: () => motionCueSimulator,
-      getIsInitialized: () => true,
+      addSimulationParticipant: jest.fn<SimulationHost['addSimulationParticipant']>(),
+      addOnControllerRestart: jest.fn<SimulationHost['addOnControllerRestart']>(),
+      preemptSimulation: jest.fn<SimulationHost['preemptSimulation']>(),
+      runSimulation: (request) => request(),
       getIsRb3Enabled: () => false,
-      getDmxPublisher: () => null,
-      getVenueFrameProcessor: () => ({ getVenuePostProcessing: () => 'Default' }),
-      init: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
-    })
-    setupSimulationHandlers(ipc as never, asControllerManager(controllerManager))
+      getIsYargEnabled: () => false,
+      getIsAudioEnabled: () => false,
+      getLifecyclePhase: () => 'running',
+      getIsInitialized: () => true,
+      init: jest.fn<SimulationHost['init']>().mockResolvedValue(undefined),
+      stopTestEffect: jest.fn<SimulationHost['stopTestEffect']>().mockResolvedValue(undefined),
+      ensureChainsHaveHandlersForSimulation,
+      getChainFanout: () => fanout,
+      getConsoleModeController: () => ({ setOnConsoleEnter: jest.fn() }),
+      getVenueFrameProcessor: () => ({
+        getVenuePostProcessing: () => 'Default',
+        setVenuePostProcessing: jest.fn(),
+      }),
+      getTestEffectRunner: () => ({
+        startTestEffect: jest.fn(),
+        setRb3LedState: jest.fn(),
+        setStarPower: jest.fn(),
+      }),
+      getListenerLifecycle: () => ({ yargRb3: { getRb3Mode: () => 'none' } }),
+      getSenderLifecycle: () => ({
+        getOutputSenderStatus: jest.fn<() => OutputSenderStateSnapshot>(),
+        getSendersNotReachingNetwork: jest.fn(() => ({})),
+      }),
+    }
+    setupSimulationHandlers(ipc as never, controllerManager)
   })
 
   afterEach(() => {
@@ -131,7 +138,7 @@ describe('simulation IPC handlers fan out to every active rig chain', () => {
     await handler({}, undefined)
     expect(chains[0].sequencer.onBeat).toHaveBeenCalledTimes(1)
     expect(chains[1].sequencer.onBeat).toHaveBeenCalledTimes(1)
-    expect(controllerManager.ensureChainsHaveHandlersForSimulation).toHaveBeenCalledTimes(1)
+    expect(ensureChainsHaveHandlersForSimulation).toHaveBeenCalledTimes(1)
   })
 
   it('SIMULATE_KEYFRAME calls onKeyframe on the fanout', async () => {
@@ -229,7 +236,23 @@ describe('simulation IPC handlers fan out to every active rig chain', () => {
     )
   })
 
-  it('STOP_MOTION_CUE_SIMULATION schedules pan/tilt clear on every chain', async () => {
+  it('STOP_MOTION_CUE_SIMULATION after a simulation schedules pan/tilt clear on every chain', async () => {
+    yargRegistry.registerGroup({
+      id: TEST_GROUP,
+      name: 'sim',
+      description: '',
+      cues: new Map(),
+      motionCues: new Map([
+        [
+          'm1',
+          { id: 'm1', cueId: 'm1', style: CueStyle.Primary, execute: () => {}, retire: () => {} },
+        ],
+      ]),
+    })
+    await ipc.getHandler(LIGHT.START_YARG_MOTION_CUE_SIMULATION)!(
+      {},
+      { groupId: TEST_GROUP, cueId: 'm1' },
+    )
     const handler = ipc.getHandler(LIGHT.STOP_MOTION_CUE_SIMULATION)!
     await handler({})
     expect(chains[0].sequencer.schedulePanTiltClear).toHaveBeenCalledTimes(1)

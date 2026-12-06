@@ -1,12 +1,20 @@
 import { DEFAULT_PREFERENCES, type AppPreferences } from './configurationDefaults'
+import { applyLegacySenderFlatToNested, LEGACY_FLAT_SENDER_PREF_KEYS } from './legacySenderFlatKeys'
+import { isPlainObject } from '../../shared/plainObject'
+import { DEFAULT_BRIGHTNESS_LEVELS } from '../../shared/brightnessLevels'
+import { isRb3SwitchTimerBound } from '../../shared/rb3SwitchTimer'
+import {
+  clampCueConsistencyWindowMs,
+  isCueConsistencyWindowMs,
+} from '../../shared/cueConsistencyWindow'
 import {
   CUE_DOMAINS,
   type CueDomain,
   type CueDomainPrefs,
   type CueDomainSelectionMode,
   createDefaultCueDomainPrefs,
-  createDefaultCueDomains,
   mergePartialCueDomains,
+  YARG_CUES_SHIPPED_OFF,
 } from './cueDomainTypes'
 
 /** Top-level keys from v3 and earlier that moved into `cueDomains` (do not copy through as top-level). */
@@ -32,78 +40,6 @@ export const LEGACY_FLAT_CUE_PREF_KEYS = new Set<string>([
   'activeYargMotionCueRef',
   'cueGroupSelectionMode',
 ])
-
-/** v2 flat USB sender fields — merged into `enttecProConfig` / `openDmxConfig` (never left top-level in v4). */
-export const LEGACY_FLAT_SENDER_PREF_KEYS = new Set<string>([
-  'enttecProPort',
-  'openDmxPort',
-  'openDmxSpeed',
-])
-
-/**
- * Merges legacy flat Enttec / OpenDMX port fields from `src` into nested config on `out`.
- * Does not copy `enttecProPort` / `openDmxPort` / `openDmxSpeed` to the return value; callers
- * use this after excluding those keys from top-level `pick` merge, or to fix straggler v4 files.
- */
-export function applyLegacySenderFlatToNested(
-  src: Record<string, unknown>,
-  out: AppPreferences,
-): AppPreferences {
-  const defaultEnttec: NonNullable<AppPreferences['enttecProConfig']> = {
-    port: DEFAULT_PREFERENCES.enttecProConfig!.port,
-  }
-  const defaultOpen: NonNullable<AppPreferences['openDmxConfig']> = {
-    port: DEFAULT_PREFERENCES.openDmxConfig!.port,
-    dmxSpeed: DEFAULT_PREFERENCES.openDmxConfig!.dmxSpeed,
-  }
-
-  const next: AppPreferences = { ...out }
-
-  const enttec = next.enttecProConfig
-  if (!enttec) {
-    const port = typeof src.enttecProPort === 'string' ? src.enttecProPort : ''
-    next.enttecProConfig = { ...defaultEnttec, port }
-  } else if (typeof enttec.port !== 'string') {
-    const legacyPort = typeof src.enttecProPort === 'string' ? src.enttecProPort : ''
-    next.enttecProConfig = {
-      ...defaultEnttec,
-      ...enttec,
-      port: typeof enttec.port === 'string' ? enttec.port : legacyPort,
-    }
-  } else if (
-    enttec.port === '' &&
-    typeof src.enttecProPort === 'string' &&
-    src.enttecProPort.length > 0
-  ) {
-    next.enttecProConfig = { ...enttec, port: src.enttecProPort }
-  }
-
-  const legacyDmxPort = src.openDmxPort
-  const legacySpeed = src.openDmxSpeed
-  const o = next.openDmxConfig
-    ? { ...next.openDmxConfig }
-    : { port: defaultOpen.port, dmxSpeed: defaultOpen.dmxSpeed }
-  if (typeof o.port !== 'string') {
-    o.port = typeof legacyDmxPort === 'string' ? legacyDmxPort : defaultOpen.port
-  } else if (o.port === '' && typeof legacyDmxPort === 'string' && legacyDmxPort.length > 0) {
-    o.port = legacyDmxPort
-  }
-  if (typeof o.dmxSpeed !== 'number' || Number.isNaN(o.dmxSpeed)) {
-    o.dmxSpeed =
-      typeof legacySpeed === 'number' && !Number.isNaN(legacySpeed)
-        ? Math.round(legacySpeed)
-        : defaultOpen.dmxSpeed
-  } else if (
-    o.dmxSpeed === defaultOpen.dmxSpeed &&
-    typeof legacySpeed === 'number' &&
-    !Number.isNaN(legacySpeed)
-  ) {
-    o.dmxSpeed = Math.round(legacySpeed)
-  }
-  next.openDmxConfig = o
-
-  return next
-}
 
 function isStringArray(v: unknown): v is string[] {
   return Array.isArray(v) && v.every((x) => typeof x === 'string')
@@ -153,6 +89,24 @@ function safeActiveRef(v: unknown): { groupId: string; cueId: string } | null | 
   return undefined
 }
 
+/**
+ * A domain's defaults without the consistency window, which files before settings version 14 kept
+ * at the top level. The steps before v14 seed domains from these, so the v14 step finds a window
+ * only in a domain the file itself stored one in.
+ */
+function domainDefaultsBeforeV14(domain: CueDomain): CueDomainPrefs {
+  const { consistencyWindowMs: _window, ...defaults } = createDefaultCueDomainPrefs(domain)
+  return defaults
+}
+
+/** Every domain's defaults as {@link domainDefaultsBeforeV14} gives them. */
+function domainsBeforeV14(): Record<CueDomain, CueDomainPrefs> {
+  return Object.fromEntries(CUE_DOMAINS.map((d) => [d, domainDefaultsBeforeV14(d)])) as Record<
+    CueDomain,
+    CueDomainPrefs
+  >
+}
+
 function mergeOneDomain(def: CueDomainPrefs, raw: unknown): CueDomainPrefs {
   if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) {
     return def
@@ -173,7 +127,7 @@ function mergeOneDomain(def: CueDomainPrefs, raw: unknown): CueDomainPrefs {
     next = { ...next, knownGroups: known }
   }
   if (isRecordStringArrays(disabled)) {
-    next = { ...next, disabledCues: { ...def.disabledCues, ...disabled } }
+    next = { ...next, disabledCues: { ...disabled } }
   }
   if (sm === 'oncePerSong' || sm === 'perCueChange' || sm === 'withinSong' || sm === 'none') {
     next = { ...next, selectionMode: sm }
@@ -199,7 +153,7 @@ function mergeOneDomain(def: CueDomainPrefs, raw: unknown): CueDomainPrefs {
  */
 export function migratePrefsV3ToV4(legacy: unknown, defaults: AppPreferences): AppPreferences {
   if (legacy == null || typeof legacy !== 'object' || Array.isArray(legacy)) {
-    return { ...defaults, cueDomains: { ...createDefaultCueDomains() } }
+    return { ...defaults, cueDomains: domainsBeforeV14() }
   }
   const src = legacy as Record<string, unknown>
   const out: AppPreferences = applyLegacySenderFlatToNested(src, {
@@ -207,7 +161,7 @@ export function migratePrefsV3ToV4(legacy: unknown, defaults: AppPreferences): A
     ...pickNonLegacyTopLevel(src),
   })
 
-  const defaultDomains = createDefaultCueDomains()
+  const defaultDomains = domainsBeforeV14()
   let cueDomains: Record<CueDomain, CueDomainPrefs> = { ...defaultDomains }
 
   const fromNested = src.cueDomains
@@ -235,7 +189,7 @@ export function migratePrefsV3ToV4(legacy: unknown, defaults: AppPreferences): A
 /**
  * Settings whose shipped defaults changed in v5. Existing prefs carried over from earlier
  * versions are bumped to these values once (when the file is below v5); every other field is
- * preserved. New installs never run this — they start at v5 with the current DEFAULT_PREFERENCES.
+ * preserved. New installs never run this: they start at v5 with the current DEFAULT_PREFERENCES.
  *
  * This is a deliberate one-time overwrite of these specific fields, including any value the user
  * had previously set for them; it is not a general "reset to defaults".
@@ -259,7 +213,7 @@ export function migratePrefsV4ToV5(legacy: unknown, defaults: AppPreferences): A
     typeof base.cueDomains === 'object' &&
     !Array.isArray(base.cueDomains)
       ? base.cueDomains
-      : createDefaultCueDomains()
+      : domainsBeforeV14()
   out.cueDomains = mergePartialCueDomains(currentDomains, {
     yargMotion: { probabilityPercent: defaults.cueDomains.yargMotion.probabilityPercent },
     audioMotion: { probabilityPercent: defaults.cueDomains.audioMotion.probabilityPercent },
@@ -270,7 +224,7 @@ export function migratePrefsV4ToV5(legacy: unknown, defaults: AppPreferences): A
 
 /**
  * Seeds cue-domain entries added after v5 (`rb3`, `rb3Motion`) when a stored prefs.json predates
- * them. Every other field is preserved untouched. New installs never run this — they start at the
+ * them. Every other field is preserved untouched. New installs never run this: they start at the
  * current version with the full DEFAULT_PREFERENCES.
  */
 export function migratePrefsV5ToV6(legacy: unknown, defaults: AppPreferences): AppPreferences {
@@ -284,34 +238,197 @@ export function migratePrefsV5ToV6(legacy: unknown, defaults: AppPreferences): A
     typeof base.cueDomains === 'object' &&
     !Array.isArray(base.cueDomains)
       ? base.cueDomains
-      : createDefaultCueDomains()
+      : domainsBeforeV14()
 
   // normalizeCueDomains defaults any missing domain (including rb3 / rb3Motion) via its
-  // `?? createDefaultCueDomainPrefs(d)` fallback, so no separate seeding pass is needed here.
+  // `?? domainDefaultsBeforeV14(d)` fallback, so no separate seeding pass is needed here.
   return normalizeCueDomains({ ...base, cueDomains: currentDomains })
 }
 
 /**
- * Load-time repair: seed any cue-domain entry that a same-version prefs.json predates (a domain
- * added to `CUE_DOMAINS` after the file was written) so the AJV `required: [...CUE_DOMAINS]` check
- * can't fail and trip corrupt-recovery. Returns the same object when every domain is already
- * present (no persist), otherwise a shallow copy with the missing domains defaulted. A malformed
- * `cueDomains` is left untouched so a wholly-corrupt file still falls through to validation.
+ * Moves every existing install onto RB3 cue mode, the default from v7. A one-time overwrite,
+ * including a direct mode the user chose. Every other field is preserved, and data that is not an
+ * object is left for validation to reject. New installs never run this, as they start at the
+ * current version with the full DEFAULT_PREFERENCES.
  */
-export function seedMissingCueDomains(prefs: AppPreferences): AppPreferences {
-  const domains = prefs?.cueDomains as Record<string, unknown> | undefined
-  if (domains == null || typeof domains !== 'object' || Array.isArray(domains)) {
+export function migratePrefsV6ToV7<T>(prefs: T): T {
+  if (!isPlainObject(prefs)) {
     return prefs
   }
-  const missing = CUE_DOMAINS.filter((d) => domains[d] == null)
-  if (missing.length === 0) {
+  return { ...prefs, rb3Prefs: { ...(prefs.rb3Prefs ?? {}), processingMode: 'cue' } }
+}
+
+/** The consistency window every build shipped as its default until settings version 9. */
+const RETIRED_CUE_CONSISTENCY_WINDOW_MS = 10000
+
+/**
+ * Moves a consistency window still at the retired default onto the current one. A one-time
+ * overwrite, so any other stored window stays, and data that is not an object is left for
+ * validation to reject.
+ */
+export function migratePrefsV8ToV9<T>(prefs: T): T {
+  if (!isPlainObject(prefs) || prefs.cueConsistencyWindow !== RETIRED_CUE_CONSISTENCY_WINDOW_MS) {
     return prefs
   }
-  const seeded = { ...(domains as Record<CueDomain, CueDomainPrefs>) }
-  for (const d of missing) {
-    seeded[d] = createDefaultCueDomainPrefs(d)
+  return { ...prefs, cueConsistencyWindow: DEFAULT_PREFERENCES.cueConsistencyWindow }
+}
+
+/** The YARG cue max lifetime every build shipped as its default until settings version 10. */
+const RETIRED_YARG_CUE_MAX_LIFETIME_MS = 0
+
+/**
+ * Moves a YARG cue max lifetime still at the retired off value onto the current default. A one-time
+ * overwrite, so any other stored lifetime stays, and data that is not an object is left for
+ * validation to reject.
+ */
+export function migratePrefsV9ToV10<T>(prefs: T): T {
+  if (!isPlainObject(prefs) || prefs.yargCueMaxLifetimeMs !== RETIRED_YARG_CUE_MAX_LIFETIME_MS) {
+    return prefs
   }
-  return { ...prefs, cueDomains: seeded }
+  return { ...prefs, yargCueMaxLifetimeMs: DEFAULT_PREFERENCES.yargCueMaxLifetimeMs }
+}
+
+/** The High brightness every build shipped as its default until settings version 11. */
+const RETIRED_HIGH_BRIGHTNESS = 180
+
+/**
+ * Moves a High brightness still at the retired default onto the current one, or onto the stored Max
+ * when that is lower, so High never lights above the strobes. A Max that is not a number leaves the
+ * current default for the load repair to settle. A one-time overwrite, so any other stored High and
+ * every other level stay, and data that is not an object, or a brightness that is not one, is left
+ * for the load repair and validation to handle.
+ */
+export function migratePrefsV10ToV11<T>(prefs: T): T {
+  if (
+    !isPlainObject(prefs) ||
+    !isPlainObject(prefs.brightness) ||
+    prefs.brightness.high !== RETIRED_HIGH_BRIGHTNESS
+  ) {
+    return prefs
+  }
+  const storedMax: unknown = prefs.brightness.max
+  const high =
+    typeof storedMax === 'number' && Number.isFinite(storedMax)
+      ? Math.min(DEFAULT_BRIGHTNESS_LEVELS.high, storedMax)
+      : DEFAULT_BRIGHTNESS_LEVELS.high
+  return { ...prefs, brightness: { ...prefs.brightness, high } }
+}
+
+/**
+ * Gives a stored file the `effectDebounce` and `complex` settings v0.7.0-alpha.7 requires, at their
+ * defaults where the file lacks one or holds one of a type that release refuses. Every other field
+ * stays, and data that is not an object is left for validation to reject.
+ */
+export function migratePrefsV11ToV12<T>(prefs: T): T {
+  if (!isPlainObject(prefs)) {
+    return prefs
+  }
+  return {
+    ...prefs,
+    effectDebounce:
+      typeof prefs.effectDebounce === 'number'
+        ? prefs.effectDebounce
+        : DEFAULT_PREFERENCES.effectDebounce,
+    complex: typeof prefs.complex === 'boolean' ? prefs.complex : DEFAULT_PREFERENCES.complex,
+  }
+}
+
+/**
+ * Turns off the cues each bundled YARG library ships off, adding them to the group's stored list
+ * once and keeping every cue already listed. A one-time step, so a cue ticked back on later stays
+ * on. Every other domain stays, and data that is not an object, down to the YARG disabled-cue map,
+ * is left for the load repair and validation to handle.
+ */
+export function migratePrefsV12ToV13<T>(prefs: T): T {
+  if (
+    !isPlainObject(prefs) ||
+    !isPlainObject(prefs.cueDomains) ||
+    !isPlainObject(prefs.cueDomains.yarg) ||
+    !isPlainObject(prefs.cueDomains.yarg.disabledCues)
+  ) {
+    return prefs
+  }
+  const stored = prefs.cueDomains.yarg.disabledCues
+  const disabledCues: Record<string, unknown> = { ...stored }
+  for (const [groupId, cueTypes] of Object.entries(YARG_CUES_SHIPPED_OFF)) {
+    const listed: unknown = stored[groupId]
+    const kept = Array.isArray(listed) ? listed : []
+    disabledCues[groupId] = [...kept, ...cueTypes.filter((cueType) => !kept.includes(cueType))]
+  }
+  return {
+    ...prefs,
+    cueDomains: { ...prefs.cueDomains, yarg: { ...prefs.cueDomains.yarg, disabledCues } },
+  }
+}
+
+/**
+ * Gives the RB3 lighting domain its own switch-timer range, copied from the RB3 motion range that
+ * timed group rotation before settings version 14, so rotation keeps its timing. Fills only a
+ * lighting domain storing neither bound, and copies only a motion range whose bounds are both
+ * 1-600 s, put in order.
+ */
+function copyRb3MotionRangeToLighting<T extends Record<string, unknown>>(prefs: T): T {
+  const domains = prefs.cueDomains
+  if (!isPlainObject(domains) || !isPlainObject(domains.rb3) || !isPlainObject(domains.rb3Motion)) {
+    return prefs
+  }
+  const rb3 = domains.rb3
+  if (rb3.cueDurationMin !== undefined || rb3.cueDurationMax !== undefined) {
+    return prefs
+  }
+  const storedMin = domains.rb3Motion.cueDurationMin
+  const storedMax = domains.rb3Motion.cueDurationMax
+  if (!isRb3SwitchTimerBound(storedMin) || !isRb3SwitchTimerBound(storedMax)) {
+    return prefs
+  }
+  return {
+    ...prefs,
+    cueDomains: {
+      ...domains,
+      rb3: {
+        ...rb3,
+        cueDurationMin: Math.min(storedMin, storedMax),
+        cueDurationMax: Math.max(storedMin, storedMax),
+      },
+    },
+  }
+}
+
+/**
+ * Gives the YARG lighting domain its own consistency window, copied from the top-level window the
+ * YARG registry read before settings version 14. Fills only a domain storing no window, and copies
+ * only a top-level window of 0 to 300000 ms. No other domain gets one. The top-level key stays in
+ * the file for v0.7.0-alpha.7, which requires it.
+ */
+function copyConsistencyWindowToYarg<T extends Record<string, unknown>>(prefs: T): T {
+  const stored = prefs.cueConsistencyWindow
+  const domains = prefs.cueDomains
+  if (
+    !isCueConsistencyWindowMs(stored) ||
+    !isPlainObject(domains) ||
+    !isPlainObject(domains.yarg) ||
+    domains.yarg.consistencyWindowMs !== undefined
+  ) {
+    return prefs
+  }
+  const windowMs = clampCueConsistencyWindowMs(stored)
+  return {
+    ...prefs,
+    cueDomains: { ...domains, yarg: { ...domains.yarg, consistencyWindowMs: windowMs } },
+  }
+}
+
+/**
+ * Gives the RB3 lighting domain its own switch-timer range and the YARG lighting domain its own
+ * consistency window, copied from where they were stored before settings version 14. Anything the
+ * copies skip is left for the load repair and the defaults, and every other domain and setting
+ * stays as stored.
+ */
+export function migratePrefsV13ToV14<T>(prefs: T): T {
+  if (!isPlainObject(prefs)) {
+    return prefs
+  }
+  return copyConsistencyWindowToYarg(copyRb3MotionRangeToLighting(prefs))
 }
 
 function pickNonLegacyTopLevel(src: Record<string, unknown>): Partial<AppPreferences> {
@@ -328,15 +445,6 @@ function pickNonLegacyTopLevel(src: Record<string, unknown>): Partial<AppPrefere
   return o as Partial<AppPreferences>
 }
 
-export function hasStraySenderFlatKeys(legacy: Record<string, unknown>): boolean {
-  for (const k of LEGACY_FLAT_SENDER_PREF_KEYS) {
-    if (k in legacy) {
-      return true
-    }
-  }
-  return false
-}
-
 function buildFromFlatV3IfNeeded(
   src: Record<string, unknown>,
   base: Record<CueDomain, CueDomainPrefs>,
@@ -347,7 +455,7 @@ function buildFromFlatV3IfNeeded(
 
   const d = { ...base }
 
-  const yargDefaults = createDefaultCueDomainPrefs('yarg')
+  const yargDefaults = domainDefaultsBeforeV14('yarg')
   d.yarg = {
     ...yargDefaults,
     ...d.yarg,
@@ -363,7 +471,7 @@ function buildFromFlatV3IfNeeded(
     selectionMode: safeYargLightingMode(src.cueGroupSelectionMode) ?? d.yarg.selectionMode,
   }
 
-  const audioDefaults = createDefaultCueDomainPrefs('audio')
+  const audioDefaults = domainDefaultsBeforeV14('audio')
   d.audio = {
     ...audioDefaults,
     ...d.audio,
@@ -378,7 +486,7 @@ function buildFromFlatV3IfNeeded(
       : d.audio.disabledCues,
   }
 
-  const yargMotionDefaults = createDefaultCueDomainPrefs('yargMotion')
+  const yargMotionDefaults = domainDefaultsBeforeV14('yargMotion')
   const minHold =
     typeof src.motionCueMinimumHoldMs === 'number' && !Number.isNaN(src.motionCueMinimumHoldMs)
       ? Math.max(0, Math.min(600000, Math.round(src.motionCueMinimumHoldMs as number)))
@@ -408,7 +516,7 @@ function buildFromFlatV3IfNeeded(
     })(),
   }
 
-  const audioMotionDefaults = createDefaultCueDomainPrefs('audioMotion')
+  const audioMotionDefaults = domainDefaultsBeforeV14('audioMotion')
   d.audioMotion = {
     ...audioMotionDefaults,
     ...d.audioMotion,
@@ -446,18 +554,19 @@ function hasAnyFlatV3Key(src: Record<string, unknown>): boolean {
   return false
 }
 
-const MOTION_DOMAINS: readonly CueDomain[] = ['yargMotion', 'audioMotion', 'rb3Motion']
+/** The domains that store a switch-timer range: the motion domains and the RB3 lighting domain. */
+const SWITCH_TIMER_DOMAINS: readonly CueDomain[] = ['rb3', 'yargMotion', 'audioMotion', 'rb3Motion']
 
 function normalizeCueDomains(prefs: AppPreferences): AppPreferences {
   const m = mergePartialCueDomains(prefs.cueDomains, {})
   for (const d of CUE_DOMAINS) {
-    const c = m[d] ?? createDefaultCueDomainPrefs(d)
+    const c = m[d] ?? domainDefaultsBeforeV14(d)
     const normalized = {
       ...c,
       disabledCues: c.disabledCues && typeof c.disabledCues === 'object' ? c.disabledCues : {},
     }
-    // Backfill the switch-timer range on motion domains for installs that predate it.
-    if (MOTION_DOMAINS.includes(d)) {
+    // Backfill the switch-timer range for installs that predate it.
+    if (SWITCH_TIMER_DOMAINS.includes(d)) {
       const defaults = createDefaultCueDomainPrefs(d)
       normalized.cueDurationMin = normalized.cueDurationMin ?? defaults.cueDurationMin
       normalized.cueDurationMax = normalized.cueDurationMax ?? defaults.cueDurationMax

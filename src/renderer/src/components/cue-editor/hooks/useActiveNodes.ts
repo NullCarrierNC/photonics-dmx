@@ -1,26 +1,38 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RENDERER_RECEIVE } from '../../../../../shared/ipcChannels'
 import { addIpcListener, removeIpcListener } from '../../../utils/ipcHelpers'
+import { watchNodeExecution } from '../../../ipcApi'
+import type { NodeExecutionPayload } from '../../../../../shared/ipc/eventTypes'
+import { createLogger } from '../../../../../shared/logger'
+
+const log = createLogger('useActiveNodes')
 
 const MIN_HIGHLIGHT_MS = 300
 
-type NodeExecutionPayload = {
-  type: 'activated' | 'deactivated'
-  cueId: string
-  nodeId: string
-  timestamp: number
+/**
+ * Opens (`true`) or closes this window's watch. A refused or failed watch costs only the
+ * highlighting, so it is logged.
+ */
+function setWatching(watching: boolean): void {
+  watchNodeExecution(watching)
+    .then((result) => {
+      if (!result.success) log.warn('Node execution watch refused', result.error)
+    })
+    .catch((error: unknown) => log.error('Node execution watch failed', error))
 }
 
 /**
  * Tracks which nodes are currently executing for active-node highlighting.
- * Listens to node-cues:node-execution IPC, filters by current graph (cue or effect id),
- * and enforces a minimum highlight duration (`MIN_HIGHLIGHT_MS`) so fast logic nodes stay visible.
+ * Watches node execution while a graph is open, filters each batch by the current graph (cue or
+ * effect id), and enforces a minimum highlight duration (`MIN_HIGHLIGHT_MS`) so fast logic nodes
+ * stay visible.
  */
 export function useActiveNodes(currentGraphId: string | null): Set<string> {
   const [activeNodeIds, setActiveNodeIds] = useState<Set<string>>(() => new Set())
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
   const rafRef = useRef<number | null>(null)
   const pendingRef = useRef<Map<string, 'activated' | 'deactivated'>>(new Map())
+  const graphIdRef = useRef(currentGraphId)
 
   const flushPending = useCallback(() => {
     rafRef.current = null
@@ -40,9 +52,9 @@ export function useActiveNodes(currentGraphId: string | null): Set<string> {
     })
   }, [])
 
-  const handleNodeExecution = useCallback(
+  const handleNodeVisit = useCallback(
     (payload: NodeExecutionPayload) => {
-      if (!payload || payload.cueId !== currentGraphId) return
+      if (payload.cueId !== graphIdRef.current) return
 
       const { type, nodeId } = payload
 
@@ -67,22 +79,38 @@ export function useActiveNodes(currentGraphId: string | null): Set<string> {
         timersRef.current.set(nodeId, timer)
       }
     },
-    [currentGraphId, flushPending],
+    [flushPending],
   )
+
+  const handleNodeExecution = useCallback(
+    (batch: NodeExecutionPayload[]) => {
+      for (const payload of batch) handleNodeVisit(payload)
+    },
+    [handleNodeVisit],
+  )
+
+  const watching = currentGraphId !== null
+  useEffect(() => {
+    if (!watching) return undefined
+    setWatching(true)
+    return () => setWatching(false)
+  }, [watching])
 
   useEffect(() => {
     addIpcListener(RENDERER_RECEIVE.NODE_EXECUTION, handleNodeExecution)
     return () => removeIpcListener(RENDERER_RECEIVE.NODE_EXECUTION, handleNodeExecution)
   }, [handleNodeExecution])
 
-  useEffect(() => {
-    if (!currentGraphId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset when graph unmounts
-      setActiveNodeIds(new Set())
-      for (const t of timersRef.current.values()) clearTimeout(t)
-      timersRef.current.clear()
-      pendingRef.current.clear()
-    }
+  // A graph opened, switched to or closed starts with nothing lit, and the timers and queued
+  // changes of the one before it go. This runs as the change commits, so every node reported from
+  // then on is checked against the new graph.
+  useLayoutEffect(() => {
+    graphIdRef.current = currentGraphId
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset when the graph changes
+    setActiveNodeIds((prev) => (prev.size === 0 ? prev : new Set()))
+    for (const t of timersRef.current.values()) clearTimeout(t)
+    timersRef.current.clear()
+    pendingRef.current.clear()
   }, [currentGraphId])
 
   useEffect(() => {

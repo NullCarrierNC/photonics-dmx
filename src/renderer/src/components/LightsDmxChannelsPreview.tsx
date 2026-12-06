@@ -4,6 +4,7 @@ import {
   extraChannelDisplayLabel,
   findSharedChannelNumbersInConfig,
   sortBaseChannelEntries,
+  UNUSED_CHANNEL_LABEL,
 } from './lightChannelDisplay'
 import { fixtureDmxValuesEqual } from './fixtureDmxValues'
 
@@ -54,8 +55,19 @@ const LightChannelsCard = React.memo(function LightChannelsCard({
     [light],
   )
 
-  /** Bracketed DMX address in the label; styled smaller so live values do not shift the row. */
+  /**
+   * Bracketed DMX address in the label, styled smaller so live values do not shift the row. A
+   * channel at 0 has no address and reads as not used.
+   */
   const renderChannelAddress = (channelNumber: number) => {
+    if (channelNumber === 0) {
+      return (
+        <span className="text-xs italic text-gray-500 dark:text-gray-400">
+          {' '}
+          ({UNUSED_CHANNEL_LABEL.toLowerCase()})
+        </span>
+      )
+    }
     const shared = sharedChannels.has(channelNumber)
     return (
       <span
@@ -72,11 +84,12 @@ const LightChannelsCard = React.memo(function LightChannelsCard({
     )
   }
 
-  /** Live DMX value for one channel address. */
-  const renderChannelValue = (channelNumber: number) => <span>{dmxValues[channelNumber] || 0}</span>
+  /** Live DMX value for one channel address, and nothing for a channel with none. */
+  const renderChannelValue = (channelNumber: number) =>
+    channelNumber === 0 ? null : <span>{dmxValues[channelNumber] || 0}</span>
 
   return (
-    <div className="p-4 border rounded-lg shadow mb-4">
+    <div className="p-4 border rounded-lg shadow-sm mb-4">
       <h3 className="text-lg font-semibold mb-2 text-gray-800 dark:text-gray-200">
         {light.name} (#{light.position})
       </h3>

@@ -15,6 +15,8 @@ import { ControllerGraph } from '../../controllers/ControllerGraph'
 import type { ControllerGraphDeps } from '../../controllers/ControllerGraph'
 import { ChainFanout } from '../../controllers/ChainFanout'
 import { VenueFrameProcessor } from '../../../photonics-dmx/controllers/VenueFrameProcessor'
+import { MasterOutputState } from '../../../photonics-dmx/controllers/MasterOutputState'
+import { OutputFaultHold } from '../../../photonics-dmx/controllers/OutputFaultHold'
 import type { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
 import { CueHandler } from '../../../photonics-dmx/cueHandlers/CueHandler'
 import { RigChain } from '../../../photonics-dmx/controllers/RigChain'
@@ -27,7 +29,11 @@ function makeChainStub(rigId: string, isPrimary: boolean): RigChain {
     rigId,
     isPrimary,
     dmxLightManager: {} as DmxLightManager,
-    sequencer: {} as Sequencer,
+    sequencer: {
+      onMotionPatternsCleared: () => () => {},
+      onEffectApplied: () => () => {},
+      onSongEvent: () => () => {},
+    } as unknown as Sequencer,
     cueHandlers: {
       yarg: null,
       rb3: null,
@@ -70,9 +76,14 @@ function makeGraph(
   } as unknown as ConfigurationManager
   const deps: ControllerGraphDeps = {
     getConfig: () => config,
+    isRb3Enabled: () => false,
+    isYargEnabled: () => false,
+    isAudioEnabled: () => false,
     getSenderManager: jest.fn() as unknown as ControllerGraphDeps['getSenderManager'],
     chainFanout: new ChainFanout(),
     venueFrameProcessor: new VenueFrameProcessor(),
+    masterOutput: new MasterOutputState(),
+    faultHold: new OutputFaultHold(),
   }
   const graph = new ControllerGraph(deps)
   Object.assign(graph as unknown as Record<string, unknown>, { rigChains: chains })
@@ -136,8 +147,7 @@ describe.each<NetCueMode>(['yarg', 'rb3'])(
 
       cm.ensureChainsHaveHandlersForSimulation(domain)
 
-      const handler = a.cueHandlers[domain] as unknown as { motionEnabled: boolean }
-      expect(handler.motionEnabled).toBe(false)
+      expect(a.cueHandlers[domain]!.getMotionCoordinator().isMotionEnabled()).toBe(false)
     })
 
     it('no-ops on an empty rigChains list', () => {

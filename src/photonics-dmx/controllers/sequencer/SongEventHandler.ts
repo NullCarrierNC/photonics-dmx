@@ -1,6 +1,12 @@
-import { performance } from 'perf_hooks'
-import { ISongEventHandler, ILayerManager, ITransitionEngine } from './interfaces'
+import { monotonicNowMs } from '../../../shared/time'
+import {
+  ISongEventHandler,
+  ILayerManager,
+  ITransitionEngine,
+  SongEventCondition,
+} from './interfaces'
 import { InstrumentNoteType, DrumNoteType } from '../../cues/types/cueTypes'
+import { countHoldEvent, countWaitEvent, type PrepareTransition } from './waitUntil'
 
 /**
  * @class EventHandler
@@ -10,6 +16,7 @@ import { InstrumentNoteType, DrumNoteType } from '../../cues/types/cueTypes'
 export class SongEventHandler implements ISongEventHandler {
   private layerManager: ILayerManager
   private transitionEngine: ITransitionEngine
+  private readonly handledListeners = new Set<(eventType: SongEventCondition) => void>()
 
   /**
    * @constructor
@@ -185,66 +192,24 @@ export class SongEventHandler implements ISongEventHandler {
   }
 
   /**
+   * Calls `listener` with each event this handler acts on, once the effects waiting on it have
+   * started or moved on. An event that arrives while every transition is being cleared moves no
+   * effect and reaches no listener. Returns the unsubscribe.
+   */
+  public onEventHandled(listener: (eventType: SongEventCondition) => void): () => void {
+    this.handledListeners.add(listener)
+    return () => {
+      this.handledListeners.delete(listener)
+    }
+  }
+
+  /**
    * Handles external events to progress effects.
    *
    * @param eventType The type of event
    */
-  public handleEvent(
-    eventType:
-      | 'beat'
-      | 'measure'
-      | 'keyframe'
-      | 'keyframe-first'
-      | 'keyframe-next'
-      | 'keyframe-previous'
-      | 'drum-kick'
-      | 'drum-red'
-      | 'drum-yellow'
-      | 'drum-blue'
-      | 'drum-green'
-      | 'drum-yellow-cymbal'
-      | 'drum-blue-cymbal'
-      | 'drum-green-cymbal'
-      | 'guitar-open'
-      | 'guitar-green'
-      | 'guitar-red'
-      | 'guitar-yellow'
-      | 'guitar-blue'
-      | 'guitar-orange'
-      | 'bass-open'
-      | 'bass-green'
-      | 'bass-red'
-      | 'bass-yellow'
-      | 'bass-blue'
-      | 'bass-orange'
-      | 'keys-open'
-      | 'keys-green'
-      | 'keys-red'
-      | 'keys-yellow'
-      | 'keys-blue'
-      | 'keys-orange'
-      | 'vocal-note'
-      | 'vocal-note-off'
-      | 'led-1'
-      | 'led-2'
-      | 'led-3'
-      | 'led-4'
-      | 'led-5'
-      | 'led-6'
-      | 'led-7'
-      | 'led-8'
-      | 'led-1-off'
-      | 'led-2-off'
-      | 'led-3-off'
-      | 'led-4-off'
-      | 'led-5-off'
-      | 'led-6-off'
-      | 'led-7-off'
-      | 'led-8-off'
-      | 'fog-on'
-      | 'fog-off',
-  ): void {
-    const currentTime = performance.now()
+  public handleEvent(eventType: SongEventCondition): void {
+    const currentTime = monotonicNowMs()
 
     // Guard against processing while transitions are being globally cleared
     const ltc = this.transitionEngine.getLightTransitionController()
@@ -259,90 +224,31 @@ export class SongEventHandler implements ISongEventHandler {
     // decides what actually finished rather than each landing site here.
     let released = false
 
+    const publishedFrames = ltc.getPublishedFrameCount()
+    const prepare: PrepareTransition = (effect, next, time) =>
+      this.transitionEngine.prepareTransition(effect, next, time)
+
+    // One event starts a transition or ends its hold, never both, so a hold on the event it
+    // waited for lasts until the next one.
     this.layerManager.getActiveEffects().forEach((layerMap, _layer) => {
       layerMap.forEach((activeEffect, _lightId) => {
         const currentTransition = activeEffect.transitions[activeEffect.currentTransitionIndex]
         if (!currentTransition) return
 
-        // Handle waitForCondition with count-based logic
         if (
           activeEffect.state === 'waitingFor' &&
           currentTransition.waitForCondition === eventType
         ) {
-          // Check if we need to decrement the count
-          if (
-            currentTransition.waitForConditionCount !== undefined &&
-            currentTransition.waitForConditionCount > 0
-          ) {
-            currentTransition.waitForConditionCount--
-
-            // If count reaches 0, start the transition
-            if (currentTransition.waitForConditionCount === 0) {
-              this.transitionEngine.startTransition(activeEffect, currentTransition, currentTime)
-              released = true
-            }
-          } else if (currentTransition.waitForConditionCount === 0) {
-            // Count is explicitly 0: start transition immediately (no event like beat or keyframe consumed)
-            this.transitionEngine.startTransition(activeEffect, currentTransition, currentTime)
-            released = true
-          } else {
-            // No count specified, start transition immediately
-            this.transitionEngine.startTransition(activeEffect, currentTransition, currentTime)
-            released = true
-          }
-        }
-
-        // Handle waitUntilCondition with count-based logic
-        if (
+          if (!countWaitEvent(activeEffect, currentTransition.waitForConditionCount)) return
+          this.transitionEngine.startTransition(activeEffect, currentTransition, currentTime)
+          released = true
+        } else if (
           activeEffect.state === 'waitingUntil' &&
           currentTransition.waitUntilCondition === eventType
         ) {
-          // Check if we need to decrement the count
           if (
-            currentTransition.waitUntilConditionCount !== undefined &&
-            currentTransition.waitUntilConditionCount > 0
+            countHoldEvent(activeEffect, currentTransition, currentTime, publishedFrames, prepare)
           ) {
-            currentTransition.waitUntilConditionCount--
-
-            // If count reaches 0, move to next transition
-            if (currentTransition.waitUntilConditionCount === 0) {
-              // Move to the next transition and immediately prepare it
-              activeEffect.currentTransitionIndex += 1
-
-              // Check if there's another transition and prepare it immediately
-              if (activeEffect.currentTransitionIndex < activeEffect.transitions.length) {
-                const nextTransition = activeEffect.transitions[activeEffect.currentTransitionIndex]
-                activeEffect.state = 'idle'
-                this.transitionEngine.prepareTransition(activeEffect, nextTransition, currentTime)
-              } else {
-                // If no more transitions, just set to idle
-                activeEffect.state = 'idle'
-              }
-              released = true
-            }
-          } else if (currentTransition.waitUntilConditionCount === 0) {
-            // Count is explicitly 0: advance immediately (no beat consumed)
-            activeEffect.currentTransitionIndex += 1
-
-            if (activeEffect.currentTransitionIndex < activeEffect.transitions.length) {
-              const nextTransition = activeEffect.transitions[activeEffect.currentTransitionIndex]
-              activeEffect.state = 'idle'
-              this.transitionEngine.prepareTransition(activeEffect, nextTransition, currentTime)
-            } else {
-              activeEffect.state = 'idle'
-            }
-            released = true
-          } else {
-            // No count specified, move to next transition immediately
-            activeEffect.currentTransitionIndex += 1
-
-            if (activeEffect.currentTransitionIndex < activeEffect.transitions.length) {
-              const nextTransition = activeEffect.transitions[activeEffect.currentTransitionIndex]
-              activeEffect.state = 'idle'
-              this.transitionEngine.prepareTransition(activeEffect, nextTransition, currentTime)
-            } else {
-              activeEffect.state = 'idle'
-            }
             released = true
           }
         }
@@ -352,5 +258,6 @@ export class SongEventHandler implements ISongEventHandler {
     if (released) {
       this.transitionEngine.reapCompletedEffects()
     }
+    for (const listener of Array.from(this.handledListeners)) listener(eventType)
   }
 }

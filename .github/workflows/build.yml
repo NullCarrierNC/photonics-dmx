@@ -1,9 +1,14 @@
 name: Build packages
 
-# Manual packaging smoke: verify electron-builder can complete per platform.
+# Packaging smoke, weekly and by hand: electron-builder completes per platform and the packaged app starts.
+# GitHub runs the weekly schedule on the default branch only. To package development, run it by hand
+# with `gh workflow run build.yml --ref development`.
 # Pushing version tags also runs `.github/workflows/release.yml` (macOS + Windows installers only; Linux is not part of that release).
+# The weekly run is what builds the Linux package of the default branch, since no release does.
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 1'
 
 permissions:
   contents: read
@@ -21,12 +26,15 @@ jobs:
           - os: windows-latest
             build: npm run build:win
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.x
           cache: npm
@@ -34,5 +42,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: No signing credential is set
+        run: node tools/package-unsigned.mjs --check
+
       - name: Build
         run: ${{ matrix.build }}
+
+      - name: Check the package carries only what ships
+        run: npm run package:check
+
+      - name: Start the packaged app and check it answers
+        run: npm run package:smoke
+        timeout-minutes: 5

@@ -3,36 +3,24 @@ import {
   ListenerCoordinator,
   type ListenerCoordinatorDeps,
 } from '../../controllers/ListenerCoordinator'
-import { DmxLightManager } from '../../../photonics-dmx/controllers/DmxLightManager'
-import { ILightingController } from '../../../photonics-dmx/controllers/sequencer/interfaces'
+import { fourLightManager } from '../helpers/fourLightRig'
 import { ChainFanout } from '../../../photonics-dmx/controllers/ChainFanout'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
 import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { withCapturedLogEntries } from '../captureLogSink'
+import { fakeLightingController } from '../../../photonics-dmx/tests/helpers/fakeLightingController'
 
-const mockBind = jest.fn((_port: number, callback: () => void) => {
-  callback()
+jest.mock('dgram', () => {
+  const { FakeUdpSocket } = jest.requireActual<
+    typeof import('../../../photonics-dmx/tests/helpers/fakeUdpSocket')
+  >('../../../photonics-dmx/tests/helpers/fakeUdpSocket')
+  return { createSocket: jest.fn(() => new FakeUdpSocket()) }
 })
-const mockClose = jest.fn((callback?: () => void) => {
-  if (callback) callback()
-})
-const mockOn = jest.fn()
-
-jest.mock('dgram', () => ({
-  createSocket: jest.fn(() => ({
-    bind: mockBind,
-    close: mockClose,
-    on: mockOn,
-  })),
-}))
 
 function makeDeps(): ListenerCoordinatorDeps & { sendToAllWindows: jest.Mock } {
-  const effects = {
-    removeAllEffects: jest.fn(),
-    blackout: jest.fn<() => Promise<void>>().mockImplementation(() => Promise.resolve()),
-  } as unknown as ILightingController
-  const dmx = {} as DmxLightManager
+  const effects = fakeLightingController()
+  const dmx = fourLightManager()
   const fakeChain = {
     rigId: 'stub',
     isPrimary: true,
@@ -62,16 +50,33 @@ function makeDeps(): ListenerCoordinatorDeps & { sendToAllWindows: jest.Mock } {
     getRb3MotionCueMinimumHoldMs: () => 5000,
     getRb3MotionCueProbabilityPercent: () => 100,
     getRb3MotionCueDurationRangeSec: () => ({ min: 5, max: 20 }),
+    getRb3LightingSwitchRangeSec: () => ({ min: 5, max: 20 }),
     getRb3RotationEnabled: () => true,
     getFallbackCueTimeMs: () => 20000,
+    getCueMaxLifetimeMs: () => 0,
     setVenuePostProcessing: jest.fn(),
     sendSenderError: jest.fn(),
     sendToAllWindows,
     runtimeBroadcaster: noopRuntimeBroadcaster(),
+    getLiveInput: () => null,
     setCueHandlerRef: jest.fn(),
     setRb3CueHandlerRef: jest.fn(),
     getRb3ProcessingMode: () => 'direct',
   }
+}
+
+type EmittingListener = { emit: (event: string, payload?: unknown) => void }
+
+/** A listener a coordinator is running, to emit its events from. */
+function listenerOf(
+  lc: ListenerCoordinator,
+  which: 'yargListener' | 'rb3eListener',
+): EmittingListener {
+  return (lc as unknown as Record<typeof which, EmittingListener>)[which]
+}
+
+function yargListenerOf(lc: ListenerCoordinator): EmittingListener {
+  return listenerOf(lc, 'yargListener')
 }
 
 describe('ListenerCoordinator YARG warning forwarding', () => {
@@ -80,10 +85,8 @@ describe('ListenerCoordinator YARG warning forwarding', () => {
     const lc = new ListenerCoordinator(deps)
     await lc.enableYargInternal()
 
-    const listener = (
-      lc as unknown as { yargListener: { emit: (event: string, payload: unknown) => void } }
-    ).yargListener
-    expect(listener).toBeTruthy()
+    const listener = yargListenerOf(lc)
+    expect(listener).toEqual(expect.objectContaining({ emit: expect.any(Function) }))
 
     const payload = {
       type: 'datagram-version-newer',
@@ -115,5 +118,77 @@ describe('ListenerCoordinator YARG warning forwarding', () => {
     ).toBe(false)
 
     await lc.disableYarg()
+  })
+})
+
+/** The warnings the coordinator last told every window about. */
+function lastWarnings(deps: { sendToAllWindows: jest.Mock }): unknown {
+  const sent = deps.sendToAllWindows.mock.calls.filter(
+    (call) => call[0] === RENDERER_RECEIVE.PACKET_FORMAT_WARNINGS,
+  )
+  return sent.at(-1)?.[1]
+}
+
+describe('ListenerCoordinator packet format warnings', () => {
+  it('tells every window which YARG datagram version it cannot read', async () => {
+    const deps = makeDeps()
+    const lc = new ListenerCoordinator(deps)
+    await lc.enableYargInternal()
+    const listener = yargListenerOf(lc)
+
+    listener.emit('packet-format-unrecognised', { datagramVersion: 7 })
+    expect(lastWarnings(deps)).toEqual([{ source: 'yarg', datagramVersion: 7 }])
+    listener.emit('packet-format-unrecognised', {})
+    expect(lastWarnings(deps)).toEqual([{ source: 'yarg' }])
+
+    await lc.disableYarg()
+  })
+
+  it('holds the warnings it raised for a window that asks later', async () => {
+    const deps = makeDeps()
+    const lc = new ListenerCoordinator(deps)
+    await lc.enableYargInternal()
+
+    yargListenerOf(lc).emit('packet-format-unrecognised', { datagramVersion: 7 })
+
+    expect(lc.getPacketFormatWarnings()).toEqual([{ source: 'yarg', datagramVersion: 7 }])
+    await lc.disableYarg()
+    expect(lc.getPacketFormatWarnings()).toEqual([])
+  })
+
+  it('withdraws the YARG warning once the stream reads again', async () => {
+    const deps = makeDeps()
+    const lc = new ListenerCoordinator(deps)
+    await lc.enableYargInternal()
+    const listener = yargListenerOf(lc)
+
+    listener.emit('packet-format-unrecognised', { datagramVersion: 7 })
+    listener.emit('packet-format-readable')
+
+    expect(lastWarnings(deps)).toEqual([])
+    await lc.disableYarg()
+  })
+
+  it('withdraws the YARG warning when YARG is turned off', async () => {
+    const deps = makeDeps()
+    const lc = new ListenerCoordinator(deps)
+    await lc.enableYargInternal()
+    yargListenerOf(lc).emit('packet-format-unrecognised', { datagramVersion: 7 })
+
+    await lc.disableYarg()
+
+    expect(lastWarnings(deps)).toEqual([])
+  })
+
+  it('withdraws the RB3E warning when RB3 is turned off', async () => {
+    const deps = makeDeps()
+    const lc = new ListenerCoordinator(deps)
+    await lc.enableRb3Internal()
+    listenerOf(lc, 'rb3eListener').emit('packet-format-unrecognised', {})
+    expect(lastWarnings(deps)).toEqual([{ source: 'rb3e' }])
+
+    await lc.disableRb3()
+
+    expect(lastWarnings(deps)).toEqual([])
   })
 })

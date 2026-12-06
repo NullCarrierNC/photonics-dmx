@@ -1,0 +1,145 @@
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
+
+jest.mock('dgram', () => {
+  const { FakeUdpSocket } = jest.requireActual<typeof import('../helpers/fakeUdpSocket')>(
+    '../helpers/fakeUdpSocket',
+  )
+  return { createSocket: (options: unknown) => new FakeUdpSocket(options) }
+})
+
+import { Rb3eNetworkListener } from '../../listeners/RB3/Rb3eNetworkListener'
+import { resetLogConfiguration, setLogSink } from '../../../shared/logger'
+import { Rb3ePacketType, Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
+import type { StageKitData } from '../../listeners/RB3/rb3eTypes'
+import { buildGameStatePacket, buildRb3ePacket, buildStageKitPacket } from '../helpers/rb3ePacket'
+import { fakeSockets, type FakeUdpSocket } from '../helpers/fakeUdpSocket'
+
+describe('Rb3eNetworkListener events', () => {
+  let sock: FakeUdpSocket
+  let listener: Rb3eNetworkListener
+
+  beforeEach(async () => {
+    listener = new Rb3eNetworkListener()
+    await listener.start()
+    sock = fakeSockets.at(-1)!
+  })
+
+  afterEach(async () => {
+    await listener.stop()
+    fakeSockets.splice(0)
+  })
+
+  it('emits a StageKit datagram each time it arrives', () => {
+    let count = 0
+    listener.on('stagekit:data', () => {
+      count++
+    })
+    const packet = buildStageKitPacket(0x0f, Rb3RightChannel.RedLeds)
+
+    sock.emit('message', packet)
+    sock.emit('message', packet)
+
+    expect(count).toBe(2)
+  })
+
+  it('reports every datagram it reads as a packet from the game', () => {
+    const packets = jest.fn()
+    listener.on('rb3e:packet', packets)
+
+    sock.emit('message', buildRb3ePacket(Rb3ePacketType.EVENT_SCORE, Buffer.alloc(21)))
+    sock.emit('message', buildStageKitPacket(0x0f, Rb3RightChannel.RedLeds))
+    sock.emit('message', Buffer.from('XXXX0000'))
+
+    expect(packets).toHaveBeenCalledTimes(2)
+  })
+
+  it('starts the song after a menu with the fog off', () => {
+    const stageKit: StageKitData[] = []
+    listener.on('stagekit:data', (data: StageKitData) => stageKit.push(data))
+    sock.emit('message', buildStageKitPacket(0, Rb3RightChannel.FogOn))
+    sock.emit('message', buildStageKitPacket(0, Rb3RightChannel.StrobeFast))
+
+    sock.emit('message', buildGameStatePacket(false))
+    sock.emit('message', buildStageKitPacket(0x0f, Rb3RightChannel.RedLeds))
+
+    expect(stageKit.at(-1)?.fog).toBe(false)
+  })
+
+  describe('unrecognised packet format', () => {
+    function badMagic(i: number): Buffer {
+      return Buffer.from(`XXXX${String(i).padStart(4, '0')}`)
+    }
+
+    it('warns once after a run of rejected datagrams', () => {
+      const onFormat = jest.fn()
+      listener.on('packet-format-unrecognised', onFormat)
+
+      for (let i = 0; i < 40; i++) sock.emit('message', badMagic(i))
+
+      expect(onFormat).toHaveBeenCalledTimes(1)
+    })
+
+    it('logs each rejection reason once', () => {
+      const warnings: string[] = []
+      setLogSink((entry) => {
+        if (entry.level === 'warn') warnings.push(entry.message)
+      })
+      try {
+        for (let i = 0; i < 30; i++) sock.emit('message', badMagic(i))
+      } finally {
+        resetLogConfiguration()
+      }
+
+      expect(warnings).toHaveLength(1)
+    })
+
+    it('does not count event types this build does not know', () => {
+      const onFormat = jest.fn()
+      listener.on('packet-format-unrecognised', onFormat)
+
+      for (let i = 0; i < 40; i++) sock.emit('message', buildRb3ePacket(250))
+
+      expect(onFormat).not.toHaveBeenCalled()
+    })
+
+    it('warns after a run of datagrams on a protocol version this build does not read', () => {
+      const onFormat = jest.fn()
+      const stageKit: StageKitData[] = []
+      listener.on('packet-format-unrecognised', onFormat)
+      listener.on('stagekit:data', (data: StageKitData) => stageKit.push(data))
+      const payload = Buffer.from([0xff, Rb3RightChannel.RedLeds, 0, 0])
+
+      for (let i = 0; i < 40; i++) {
+        sock.emit(
+          'message',
+          buildRb3ePacket(Rb3ePacketType.EVENT_STAGEKIT, payload, { protocolVersion: 99 }),
+        )
+      }
+
+      expect(onFormat).toHaveBeenCalledTimes(1)
+      expect(stageKit).toEqual([])
+    })
+
+    it('announces the stream readable on the first accepted datagram after a warning', () => {
+      const onReadable = jest.fn()
+      listener.on('packet-format-readable', onReadable)
+
+      for (let i = 0; i < 40; i++) sock.emit('message', badMagic(i))
+      expect(onReadable).not.toHaveBeenCalled()
+      sock.emit('message', buildGameStatePacket(false))
+      sock.emit('message', buildGameStatePacket(false))
+
+      expect(onReadable).toHaveBeenCalledTimes(1)
+    })
+
+    it('stays quiet while datagrams are accepted', () => {
+      const onFormat = jest.fn()
+      listener.on('packet-format-unrecognised', onFormat)
+
+      sock.emit('message', buildGameStatePacket(false))
+      for (let i = 0; i < 40; i++) sock.emit('message', badMagic(i))
+
+      expect(onFormat).not.toHaveBeenCalled()
+    })
+  })
+})

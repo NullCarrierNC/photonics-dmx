@@ -1,0 +1,31 @@
+Auto-generated: each bundled cue and effect file, a digest of its content without cueVersion, and its cueVersion.
+A content change needs a higher cueVersion. Rewrite with `npm run cue-version:manifest -- --write` in the commit that makes it.
+resources/defaults/node-data/cues/audio/audio-70s-light-organs.json d43ed57b60031f41 7
+resources/defaults/node-data/cues/audio/audio-disco.json 8423c6445588abe4 7
+resources/defaults/node-data/cues/audio/audio-motion-default.json 9cdfcf844ebb4890 10
+resources/defaults/node-data/cues/audio/audio-rock.json 44443e9c94c02fd2 6
+resources/defaults/node-data/cues/audio/audio-stagekit.json e438d07da3217259 13
+resources/defaults/node-data/cues/rb3/rb3-bloom.json 0aecd18c6e5ce821 4
+resources/defaults/node-data/cues/rb3/rb3-glow.json 980d9a274b732410 4
+resources/defaults/node-data/cues/rb3/rb3-mirror-blended.json 16fd710b394118f7 4
+resources/defaults/node-data/cues/rb3/rb3-mirror.json 4e6d4a557d808525 5
+resources/defaults/node-data/cues/rb3/rb3-motion-default.json fbe0541966a4a72d 7
+resources/defaults/node-data/cues/rb3/rb3-stagekit-reversed.json cf2e5fae0fd1a651 4
+resources/defaults/node-data/cues/rb3/rb3-stagekit-wash.json cfde18eca1050833 4
+resources/defaults/node-data/cues/rb3/rb3-stagekit.json 48714ae84b0bc496 17
+resources/defaults/node-data/cues/rb3/rb3-trail.json 17cf27352a402e95 5
+resources/defaults/node-data/cues/yarg/stage-kit-alt-1.json 7309c815157b0ed1 4
+resources/defaults/node-data/cues/yarg/yarg-fade.json 5ccc820d8a307e64 15
+resources/defaults/node-data/cues/yarg/yarg-motion-default.json 83050c655b0a7e72 10
+resources/defaults/node-data/cues/yarg/yarg-stagekit.json e508eb6097bf2480 35
+resources/defaults/node-data/cues/yarg/yarg-sweeps.json 5f529f5b78cf982a 11
+resources/defaults/node-data/cues/yarg/yarg-symmetry.json 2cee86998c53d332 10
+resources/defaults/node-data/cues/yarg/yarg-wash.json f7e24a2de475d33d 9
+resources/defaults/node-data/effects/audio/audio-core-effects.json f5d727f702734b20 4
+resources/defaults/node-data/effects/audio/audio-stagekit-effects.json d5841fc205607cf6 5
+resources/defaults/node-data/effects/yarg/yarg-core-effects.json 1e12a3dbb1bc73cd 11
+resources/defaults/node-data/effects/yarg/yarg-fade-effects.json 94376b43eaf55e6f 6
+resources/defaults/node-data/effects/yarg/yarg-stagekit-effects.json 9ee83050b1937751 10
+resources/defaults/node-data/effects/yarg/yarg-sweeps-effects.json a8bf417db6d90121 8
+resources/defaults/node-data/effects/yarg/yarg-symmetry-effects.json ac6d7596a74a3fdf 5
+resources/defaults/node-data/effects/yarg/yarg-wash-effects.json b3e0b06d1b2b1480 6

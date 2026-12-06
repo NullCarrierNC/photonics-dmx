@@ -1,22 +1,39 @@
-import { RGBIO, Transition, BlendMode } from '../../types'
-import { BLEND_MODE_OPTIONS } from '../../constants/options'
-
-import { getEasingFunction } from '../../easing'
-
+import { RGBIO, Transition } from '../../types'
+import {
+  addCanShow,
+  addedOver,
+  blendWithOpacity,
+  opaqueBlack,
+  transparentColor,
+} from './lightBlending'
+import { copyAims, drawsColour, dropAims, mergeLayers, restoreLayers } from './positionLayers'
+import { emergencyStateReset, validateAllStates } from './transitionHealth'
+import { stepTransition, turnTransition } from './transitionStep'
 import { LightStateManager } from './LightStateManager'
 import type { FrameContext } from './interfaces'
 import { createLogger } from '../../../shared/logger'
+import { monotonicNowMs } from '../../../shared/time'
 const log = createLogger('LightTransitionController')
 
 /**
  * Holds data for each layer's transition on a specific light.
  */
-type TransitionData = {
+export type TransitionData = {
   layer: number
   startState: RGBIO
   endState: RGBIO
   startTime: number
   transition: Transition // transform info, etc.
+  /**
+   * What an add end shows over the layers below, for a fade that draws in its start's mode. It
+   * heads for this and lands on the end state.
+   */
+  shownEnd?: RGBIO
+  /**
+   * Where along its easing curve the fade was when a retarget turned it, with the start state the
+   * colour it showed then. The rest of the curve carries it from there to the end state.
+   */
+  turnedAt?: number
 }
 
 /**
@@ -37,6 +54,14 @@ export class LightTransitionController {
    * Tracks the per-layer interpolated colour for each light.
    */
   private _currentLayerStates: Map<string, Map<number, RGBIO>>
+  /**
+   * The colour each light showed when a set replaced the look, held until the next frame. The new
+   * look's transitions start from it (see {@link getLightState}), and a light the new look has not
+   * drawn by the end of that frame goes dark then.
+   */
+  private _heldLook = new Map<string, RGBIO>()
+  /** The layers of each light that a set kept drawing over its held look. */
+  private _heldOver = new Map<string, ReadonlySet<number>>()
   /** Whether every published colour is forced dark. See {@link setOcclusionHeld}. */
   private _occlusionHeld: boolean = false
 
@@ -44,6 +69,16 @@ export class LightTransitionController {
    * Guards against state mutations while a global clear is running.
    */
   private _clearingTransitions = false
+  /**
+   * Whether the current fault episode has already been reported.
+   *
+   * Keyed on nothing, because the catch wraps the whole frame body and has no per-light value in
+   * scope, so this is the boolean form Clock's overrun watchdog uses rather than the per-entity
+   * sets the publisher keeps.
+   */
+  private _faultReported = false
+  /** How many frames have published. See {@link getPublishedFrameCount}. */
+  private _publishedFrames = 0
 
   // Monitoring fields
   private lastStateValidation: number = 0
@@ -69,6 +104,8 @@ export class LightTransitionController {
    * @param duration The duration of the transition in milliseconds
    * @param easing The easing function to use
    * @param initialState Optional override for the start state (useful for continuing from last state)
+   * @param startTime When the fade began, which is earlier than now for a step that follows one
+   *   ending between frames
    */
   public setTransition(
     lightId: string,
@@ -78,6 +115,7 @@ export class LightTransitionController {
     duration: number,
     easing: string,
     initialState?: RGBIO,
+    startTime: number = monotonicNowMs(),
   ): void {
     // CRITICAL: Reject new transitions if we're in the middle of clearing
     // This prevents race conditions where events trigger new transitions during cleanup
@@ -107,16 +145,66 @@ export class LightTransitionController {
       if (currentState) {
         effectiveStartState = { ...currentState }
       } else {
-        // Create a default black RGBIP
-        effectiveStartState = {
-          red: 0,
-          green: 0,
-          blue: 0,
-          intensity: 0,
-          opacity: 0.0,
-          blendMode: 'replace',
-        }
+        effectiveStartState = transparentColor()
       }
+    }
+    // A move to a transparent colour, such as a position change, draws no colour. On a layer with
+    // nothing of its own it starts transparent too, keeping only the pan and tilt, so it never
+    // paints the look held over a set on top of what the new cue draws below it.
+    if (
+      endState.opacity === 0 &&
+      this._heldLook.has(lightId) &&
+      !this._currentLayerStates.get(lightId)?.has(layer)
+    ) {
+      effectiveStartState.opacity = 0
+    }
+    // A layer that shows nothing fades in its own end colour, so only the opacity ramps. A replace
+    // over lit layers fades from what the light shows, as it hides them from its first frame.
+    if (effectiveStartState.opacity === 0) {
+      const below =
+        (endState.blendMode ?? 'replace') === 'replace' && (endState.opacity ?? 1) > 0
+          ? this.blendBelow(lightId, layer, startTime)
+          : null
+      const shown = below ? blendWithOpacity(below, effectiveStartState) : endState
+      const { red, green, blue, intensity } = shown
+      Object.assign(effectiveStartState, { red, green, blue, intensity })
+      if (below) Object.assign(effectiveStartState, { opacity: 1, blendMode: 'replace' })
+    }
+    // A layer that fades in another blend mode starts from what it shows over the lit layers
+    // below, at full opacity, so the light moves on from where it is. It starts in the end's mode
+    // when that mode can draw it, an add end as the part above the layers below. A start darker
+    // than the layers below on any channel keeps its own mode, and the fade heads for what the add
+    // end shows and lands in add.
+    const startOpacity = effectiveStartState.opacity ?? 1
+    const endMode = endState.blendMode ?? 'replace'
+    let shownEnd: RGBIO | undefined
+    if (
+      startOpacity > 0 &&
+      (endState.opacity ?? 1) > 0 &&
+      (effectiveStartState.blendMode ?? 'replace') !== endMode
+    ) {
+      const below = this.blendBelow(lightId, layer, startTime)
+      if (below) {
+        const shown = blendWithOpacity(below, effectiveStartState)
+        const endDraws = endMode !== 'add' || addCanShow(below, shown)
+        const drawn = endDraws && endMode === 'add' ? addedOver(below, shown) : shown
+        const { red, green, blue, intensity } = drawn
+        Object.assign(effectiveStartState, { red, green, blue, intensity, opacity: 1 })
+        if (endDraws) effectiveStartState.blendMode = endMode
+        else shownEnd = blendWithOpacity(below, endState)
+      }
+    }
+    // A replace layer at part opacity hides the layers below and shows its colour scaled by that
+    // opacity. A fade of it to transparent in any blend mode starts from that shown colour at full
+    // opacity, so it crossfades into the layers below from where the light is.
+    if (
+      (effectiveStartState.blendMode ?? 'replace') === 'replace' &&
+      startOpacity > 0 &&
+      startOpacity < 1 &&
+      endState.opacity === 0
+    ) {
+      const { red, green, blue, intensity } = blendWithOpacity(opaqueBlack(), effectiveStartState)
+      Object.assign(effectiveStartState, { red, green, blue, intensity, opacity: 1 })
     }
 
     // Prepare transition data
@@ -124,7 +212,8 @@ export class LightTransitionController {
       layer,
       startState: effectiveStartState,
       endState: { ...endState },
-      startTime: performance.now(),
+      startTime,
+      shownEnd,
       transition: {
         transform: {
           color: endState,
@@ -145,6 +234,40 @@ export class LightTransitionController {
     this._currentLayerStates.get(lightId)!.set(layer, { ...effectiveStartState })
   }
 
+  /** The colour a light's layers under `layer` blend to now, or null when they show nothing. */
+  public lookBelow(lightId: string, layer: number): RGBIO | null {
+    return this.blendBelow(lightId, layer, monotonicNowMs())
+  }
+
+  /**
+   * The colour a light's layers under `layer` blend to at `time`, or null when they show nothing.
+   * A layer with a transition in flight is read where that transition is at `time`.
+   */
+  private blendBelow(lightId: string, layer: number, time: number): RGBIO | null {
+    const transitions = this._transitionsByLight.get(lightId)
+    const below = Array.from(this._currentLayerStates.get(lightId) ?? [])
+      .filter(([at]) => at < layer)
+      .sort(([a], [b]) => a - b)
+      .map(([at, state]) => {
+        const inFlight = transitions?.get(at)
+        return inFlight ? stepTransition(inFlight, time).state : state
+      })
+    const shown = below.reduce((out, state) => blendWithOpacity(out, state), transparentColor())
+    const lit = shown.red + shown.green + shown.blue + shown.intensity > 0
+    return lit ? shown : null
+  }
+
+  /**
+   * Points the transition in flight on a light's layer at a new end colour, turning it as
+   * {@link turnTransition} does. Returns false when nothing is in flight there, when the fade has
+   * reached its end, or when it heads for what its add end shows over the layers below.
+   */
+  public retargetTransition(lightId: string, layer: number, endState: RGBIO): boolean {
+    const data = this._transitionsByLight.get(lightId)?.get(layer)
+    if (!data || data.shownEnd) return false
+    return turnTransition(data, endState, monotonicNowMs())
+  }
+
   /**
    * Removes all transitions for the specified layer from all lights.
    * This stops any animations on that layer.
@@ -161,23 +284,17 @@ export class LightTransitionController {
   }
 
   /**
-   * Gets all unique layers that have transitions
+   * Clears every transition. By default every light goes black and is published at once. With
+   * `holdLook`, the lights keep showing the previous look until the next frame, which the look that
+   * replaces it draws over, so a cue change never passes through black. A set replaces the look and
+   * not the aim, so `holdLook` keeps position-only layers and the moves heading to one.
+   * @param over With `holdLook`, the layers of each light drawn over the look. They run on, and the
+   *   look held for the light is what its other layers show
    */
-  public getAllTransitionLayers(): number[] {
-    const layers = new Set<number>()
-    for (const layerMap of this._transitionsByLight.values()) {
-      for (const layer of layerMap.keys()) {
-        layers.add(layer)
-      }
-    }
-    return Array.from(layers).sort((a, b) => a - b)
-  }
-
-  /**
-   * Clears ALL transitions and resets all lights to black
-   * This is a nuclear option used when switching cues
-   */
-  public clearAllTransitions(): void {
+  public clearAllTransitions(
+    holdLook = false,
+    over: ReadonlyMap<string, ReadonlySet<number>> = new Map(),
+  ): void {
     // Set the clearing flag to prevent new transitions from being added
     this._clearingTransitions = true
 
@@ -190,20 +307,35 @@ export class LightTransitionController {
       this._transitionsByLight.forEach((_v, id) => idSet.add(id))
       this._currentLayerStates.forEach((_v, id) => idSet.add(id))
       const allLightIds = Array.from(idSet)
+      const aims = holdLook ? copyAims(this._currentLayerStates, this._transitionsByLight) : null
+      const overlays = holdLook ? this.copyOverlays(over) : null
 
       // Clear all transitions
       this._transitionsByLight.clear()
       this._currentLayerStates.clear()
+      this._heldLook.clear()
+      this._heldOver.clear()
+
+      if (aims && overlays) {
+        restoreLayers(this._currentLayerStates, aims.states)
+        restoreLayers(this._transitionsByLight, aims.transitions)
+        for (const lightId of allLightIds) {
+          const showing =
+            overlays.lookUnder.get(lightId) ?? this._lightStateManager.getLightState(lightId)
+          if (showing) {
+            // Colour only, so a new colour layer never carries the old aim over a position layer.
+            const { pan: _pan, tilt: _tilt, ...color } = showing
+            this._heldLook.set(lightId, color)
+          }
+        }
+        mergeLayers(this._currentLayerStates, overlays.states)
+        mergeLayers(this._transitionsByLight, overlays.transitions)
+        over.forEach((layers, lightId) => this._heldOver.set(lightId, layers))
+        return
+      }
 
       // Reset all lights to black
-      const blackState: RGBIO = {
-        red: 0,
-        green: 0,
-        blue: 0,
-        intensity: 0,
-        opacity: 1.0,
-        blendMode: 'replace',
-      }
+      const blackState = opaqueBlack()
 
       allLightIds.forEach((lightId) => {
         this._lightStateManager.setLightState(lightId, blackState)
@@ -214,14 +346,43 @@ export class LightTransitionController {
       // Publish the black states immediately
       this._lightStateManager.publishLightStates()
     } finally {
-      // Release the clearing flag
+      // Released here rather than by the caller, so the callbacks removeAllEffects cancels next
+      // can submit the cue that follows.
       this._clearingTransitions = false
     }
   }
 
   /**
-   * Removes a specific layer from the given light.
-   * Immediately recalculates and publishes the new color state.
+   * The `over` layers of each light, copied out of the controller's maps, and the colour each of
+   * those lights' other layers show.
+   */
+  private copyOverlays(over: ReadonlyMap<string, ReadonlySet<number>>): {
+    states: Map<string, Map<number, RGBIO>>
+    transitions: Map<string, Map<number, TransitionData>>
+    lookUnder: Map<string, RGBIO>
+  } {
+    const states = new Map<string, Map<number, RGBIO>>()
+    const transitions = new Map<string, Map<number, TransitionData>>()
+    const lookUnder = new Map<string, RGBIO>()
+    for (const [lightId, layers] of over) {
+      const lightStates = this._currentLayerStates.get(lightId) ?? new Map<number, RGBIO>()
+      const lightTransitions = this._transitionsByLight.get(lightId)
+      const under = new Map<number, RGBIO>()
+      for (const [layer, state] of lightStates) {
+        if (!layers.has(layer)) under.set(layer, state)
+      }
+      lookUnder.set(lightId, this.blendLayers(under))
+      states.set(lightId, new Map([...lightStates].filter(([layer]) => layers.has(layer))))
+      transitions.set(
+        lightId,
+        new Map([...(lightTransitions ?? [])].filter(([layer]) => layers.has(layer))),
+      )
+    }
+    return { states, transitions, lookUnder }
+  }
+
+  /**
+   * Removes a specific layer from the given light and re-blends it. The next frame publishes it.
    */
   public removeLightLayer(lightId: string, layer: number): void {
     const layerMap = this._transitionsByLight.get(lightId)
@@ -244,17 +405,16 @@ export class LightTransitionController {
       }
     }
 
-    // Force immediate recalculation and publication of the final color
-    // This ensures the light updates immediately rather than waiting for the next update cycle
-    this.calculateFinalColorForLight(lightId)
-    //  this._lightStateManager.publishLightStates();
+    this.blendAndSetFinalColor(lightId)
   }
 
   /**
    * Strips pan/tilt from every layer state so merged output omits them and DmxPublisher
-   * can fall back to fixture panHome/tiltHome. Invoked on the frame after motion cues stop.
+   * can fall back to fixture panHome/tiltHome. A layer that only aims goes altogether, with any
+   * move heading to one. Invoked on the frame after motion cues stop.
    */
   public clearPanTilt(): void {
+    dropAims(this._currentLayerStates, this._transitionsByLight)
     for (const [lightId, layerMap] of this._currentLayerStates) {
       for (const [layer, state] of layerMap) {
         const next: RGBIO = { ...state }
@@ -262,7 +422,7 @@ export class LightTransitionController {
         delete next.tilt
         layerMap.set(layer, next)
       }
-      this.calculateFinalColorForLight(lightId)
+      this.blendAndSetFinalColor(lightId)
     }
   }
 
@@ -281,7 +441,7 @@ export class LightTransitionController {
   }
 
   /**
-   * Removes generator-driven layer state and republishes merged output.
+   * Removes generator-driven layer state and re-blends the light. The next frame publishes it.
    */
   public removeGeneratorLayer(lightId: string, layer: number): void {
     const currentLayerMap = this._currentLayerStates.get(lightId)
@@ -292,34 +452,25 @@ export class LightTransitionController {
     if (currentLayerMap.size === 0) {
       this._currentLayerStates.delete(lightId)
     }
-    this.calculateFinalColorForLight(lightId)
-    this._lightStateManager.publishLightStates()
+    this.blendAndSetFinalColor(lightId)
   }
 
   /**
-   * Removes all transitions for the given lights entirely.
+   * Returns the last interpolated color for the specified (light, layer). A light with nothing on
+   * that layer gives the held look after a set replaced it, until the new look draws a colour on
+   * it, and transparent otherwise. With `useHeldLook` false an empty layer is always transparent,
+   * for a transition that starts after the held frame has gone.
    */
-  public removeLights(lightIds: string[]): void {
-    lightIds.forEach((id) => {
-      this._transitionsByLight.delete(id)
-      this._currentLayerStates.delete(id)
-    })
-  }
-
-  /**
-   * Returns the last interpolated color for the specified (light, layer).
-   * If not found, returns a transparent (all 0) color instead of null.
-   */
-  public getLightState(lightId: string, layer: number): RGBIO {
-    const layerMap = this._currentLayerStates.get(lightId)
-    if (!layerMap) {
-      return this.transparentColor()
+  public getLightState(lightId: string, layer: number, useHeldLook = true): RGBIO {
+    const c = this._currentLayerStates.get(lightId)?.get(layer)
+    if (c) {
+      return c
     }
-    const c = layerMap.get(layer)
-    if (!c) {
-      return this.transparentColor()
-    }
-    return c
+    const layers = this._currentLayerStates.get(lightId)
+    const over = this._heldOver.get(lightId)
+    const look = over ? new Map([...(layers ?? [])].filter(([at]) => !over.has(at))) : layers
+    const held = useHeldLook && !drawsColour(look) ? this._heldLook.get(lightId) : undefined
+    return held ? { ...held } : transparentColor()
   }
 
   /**
@@ -330,11 +481,17 @@ export class LightTransitionController {
   }
 
   /**
-   * Clears all transitions and merges, immediately forcing black states.
+   * Clears all transitions and merges, immediately forcing black states. Position-only layers and
+   * the moves heading to one stay, so the heads hold their aim.
    */
   public immediateBlackout(): void {
+    const aims = copyAims(this._currentLayerStates, this._transitionsByLight)
     this._transitionsByLight.clear()
     this._currentLayerStates.clear()
+    this._heldLook.clear()
+    this._heldOver.clear()
+    restoreLayers(this._currentLayerStates, aims.states)
+    restoreLayers(this._transitionsByLight, aims.transitions)
 
     // Immediately push black to all known lights
     const allLightIds = this._lightStateManager.getTrackedLightIds()
@@ -342,15 +499,8 @@ export class LightTransitionController {
       // Get the current state to check if it has pan/tilt values
       const currentState = this._lightStateManager.getLightState(lightId)
 
-      // Create a black state, only including pan/tilt if fixture uses them
-      const blackState: RGBIO = {
-        red: 0,
-        green: 0,
-        blue: 0,
-        intensity: 0,
-        opacity: 0.0,
-        blendMode: 'replace',
-      }
+      // A per-light black, since the pan/tilt below is written onto it.
+      const blackState = transparentColor()
 
       // Check if this fixture has pan/tilt
       if (currentState && (currentState.pan !== undefined || currentState.tilt !== undefined)) {
@@ -403,12 +553,11 @@ export class LightTransitionController {
     }
 
     try {
-      const now = frame?.frameStartTime ?? performance.now()
+      const now = frame?.frameStartTime ?? monotonicNowMs()
 
-      // Periodic state validation and cleanup
+      // Periodic state validation
       if (now - this.lastStateValidation > this.VALIDATION_INTERVAL) {
-        this.validateAllStates()
-        this.cleanupOrphanedTransitions()
+        validateAllStates(this._currentLayerStates, this._lightStateManager)
         this.lastStateValidation = now
       }
 
@@ -416,65 +565,15 @@ export class LightTransitionController {
       // All calculations use the SAME 'now' timestamp
       const allLayerStates = new Map<string, Map<number, RGBIO>>()
       const layersToRemove: Array<{ lightId: string; layer: number }> = []
-      const lightsToRemove: string[] = []
-      const transitionUpdates: Array<{ lightId: string; layer: number; startState: RGBIO }> = []
 
       this._transitionsByLight.forEach((layerTransitions, lightId) => {
         const layerStates = new Map<number, RGBIO>()
         const layersToRemoveForLight = new Set<number>()
 
         layerTransitions.forEach((transitionData, layer) => {
-          const { startState, endState, startTime, transition } = transitionData
-
-          // Calculate elapsed time using the shared 'now' timestamp
-          const elapsed = now - startTime
-          const duration = transition.transform.duration
-          const progress = duration > 0 ? Math.min(elapsed / duration, 1) : 1
-
-          // Get the easing function
-          const easing = transition.transform.easing
-          const easedProgress = this.getEasingValue(progress, easing)
-
-          // Interpolate the state
-          const newState: RGBIO = {
-            red: this.interpolate(startState.red, endState.red, easedProgress),
-            green: this.interpolate(startState.green, endState.green, easedProgress),
-            blue: this.interpolate(startState.blue, endState.blue, easedProgress),
-            intensity: this.interpolate(startState.intensity, endState.intensity, easedProgress),
-            opacity: this.interpolateFloat(
-              startState.opacity ?? 1.0,
-              endState.opacity ?? 1.0,
-              easedProgress,
-            ),
-            blendMode: endState.blendMode,
-          }
-
-          // Handle optional properties
-          if (startState.pan !== undefined || endState.pan !== undefined) {
-            const startPan = startState.pan ?? endState.pan ?? 0
-            const endPan = endState.pan ?? startState.pan ?? 0
-            newState.pan = this.interpolate(startPan, endPan, easedProgress)
-          }
-
-          if (startState.tilt !== undefined || endState.tilt !== undefined) {
-            const startTilt = startState.tilt ?? endState.tilt ?? 0
-            const endTilt = endState.tilt ?? startState.tilt ?? 0
-            newState.tilt = this.interpolate(startTilt, endTilt, easedProgress)
-          }
-
-          // Validate and correct the state
-          const correctedState = this.validateAndCorrectLightState(lightId, newState)
-          layerStates.set(layer, correctedState)
-
-          // If transition is complete, mark for removal. progress is Math.min(elapsed/duration, 1),
-          // so it hits exactly 1 the frame elapsed reaches the duration — complete there and let the
-          // fade run its full length to the exact end colour (the 0.999 epsilon predated the clamp).
-          if (progress >= 1) {
-            transitionUpdates.push({
-              lightId,
-              layer,
-              startState: { ...endState },
-            })
+          const { state, complete } = stepTransition(transitionData, now)
+          layerStates.set(layer, state)
+          if (complete) {
             layersToRemoveForLight.add(layer)
           }
         })
@@ -487,11 +586,6 @@ export class LightTransitionController {
         // Collect layers to remove
         for (const layer of layersToRemoveForLight) {
           layersToRemove.push({ lightId, layer })
-        }
-
-        // Check if this light should be completely removed
-        if (layersToRemoveForLight.size === layerTransitions.size) {
-          lightsToRemove.push(lightId)
         }
       })
 
@@ -506,22 +600,18 @@ export class LightTransitionController {
         })
       })
 
-      // Apply transition updates for completed transitions
-      transitionUpdates.forEach(({ lightId, layer, startState }) => {
-        const layerTransitions = this._transitionsByLight.get(lightId)
-        if (layerTransitions) {
-          const transitionData = layerTransitions.get(layer)
-          if (transitionData) {
-            transitionData.startState = startState
-          }
-        }
-      })
-
       // Phase 3: Blend ALL layers for ALL lights that have ANY layer state
       // Use _currentLayerStates instead of allLayerStates to include waiting transitions
       this._currentLayerStates.forEach((layerStates, lightId) => {
         this.blendAndSetFinalColor(lightId, layerStates)
       })
+      for (const lightId of this._heldLook.keys()) {
+        if (!this._currentLayerStates.has(lightId)) {
+          this._lightStateManager.setLightState(lightId, opaqueBlack())
+        }
+      }
+      this._heldLook.clear()
+      this._heldOver.clear()
 
       // Phase 4: Clean up completed transitions
       layersToRemove.forEach(({ lightId, layer }) => {
@@ -533,201 +623,67 @@ export class LightTransitionController {
           }
         }
       })
-
-      lightsToRemove.forEach((lightId) => {
-        this._transitionsByLight.delete(lightId)
-      })
+      // A frame that got all the way through means the fault is over, so the next one reports.
+      this._faultReported = false
     } catch (error) {
-      log.error('Critical error in transition processing:', error)
-      this.emergencyStateReset()
+      // Once per fault episode. The catch runs every frame, and the file log has a daily byte cap
+      // to spend, so a sustained fault gets one line rather than a hundred a second. Clock latches
+      // a faulting tick callback the same way.
+      if (!this._faultReported) {
+        this._faultReported = true
+        log.error('Critical error in transition processing:', error)
+      }
+      emergencyStateReset(
+        this._lightStateManager,
+        this._transitionsByLight,
+        this._currentLayerStates,
+      )
     }
 
     // Phase 5: Publish all buffered light state updates atomically
     this._lightStateManager.publishLightStates()
+    this._publishedFrames += 1
   }
 
   /**
-   * Blends all layers for a light and sets the final color
-   * @param lightId The ID of the light
-   * @param layerStates Map of layer numbers to their interpolated states
+   * How many frames have published. A transition held until a beat or measure records this, so
+   * one arriving in the frame the transition began in leaves the hold in place.
    */
-  private blendAndSetFinalColor(lightId: string, layerStates: Map<number, RGBIO>): void {
-    const transparentColor = this.transparentColor()
-    const blackColor: RGBIO = {
-      red: 0,
-      green: 0,
-      blue: 0,
-      intensity: 0,
-      opacity: 1.0,
-      blendMode: 'replace',
+  public getPublishedFrameCount(): number {
+    return this._publishedFrames
+  }
+
+  /**
+   * Blends a light's layers lowest first and sets the merged colour on the light state manager. A
+   * light with no layers goes hard black.
+   *
+   * @param lightId The ID of the light
+   * @param layerStates The light's layer states, defaulting to the ones held for it.
+   */
+  private blendAndSetFinalColor(lightId: string, layerStates?: Map<number, RGBIO>): void {
+    // Batched by the light state manager.
+    this._lightStateManager.setLightState(
+      lightId,
+      this.blendLayers(layerStates ?? this._currentLayerStates.get(lightId)),
+    )
+  }
+
+  /** The colour layer states blend to, lowest first, with hard black for none. */
+  private blendLayers(states: Map<number, RGBIO> | undefined): RGBIO {
+    if (!states || states.size === 0) {
+      return opaqueBlack()
     }
 
-    // If no layers, force hard black output
-    if (layerStates.size === 0) {
-      this._lightStateManager.setLightState(lightId, blackColor)
-      return
-    }
-
-    let finalColor: RGBIO = transparentColor
+    let finalColor: RGBIO = transparentColor()
 
     // Convert Map to array, sort by layer number, then blend
-    const sortedLayers = Array.from(layerStates.entries()).sort(
-      ([layerA], [layerB]) => layerA - layerB,
-    )
+    const sortedLayers = Array.from(states.entries()).sort(([layerA], [layerB]) => layerA - layerB)
 
     for (const [_, layerColor] of sortedLayers) {
-      finalColor = this.blendWithOpacity(finalColor, layerColor)
+      finalColor = blendWithOpacity(finalColor, layerColor)
     }
 
-    // Update the light state manager (will be batched). Occlusion is applied here as well as in
-    // calculateFinalColorForLight: this is the per-frame path, so skipping it would let the very
-    // next tick republish the unoccluded blend.
-    this._lightStateManager.setLightState(lightId, this.applyOcclusion(finalColor))
-  }
-
-  /**
-   * Helper method to get the easing function value
-   */
-  private getEasingValue(progress: number, easingName: string): number {
-    // Use the centralized getEasingFunction helper
-    const easingFn = getEasingFunction(easingName)
-    return easingFn(progress)
-  }
-
-  /**
-   * Interpolate between start and end values based on progress
-   */
-  private interpolate(start: number, end: number, t: number): number {
-    // Using Math.max to ensure the result is never negative
-    return Math.max(0, Math.round(start + (end - start) * t))
-  }
-
-  /** Interpolate 0–1 float channels (e.g. opacity) without integer rounding */
-  private interpolateFloat(start: number, end: number, t: number): number {
-    const v = start + (end - start) * t
-    return Math.max(0, Math.min(1, v))
-  }
-
-  /**
-   * Blends colors using opacity and blend modes
-   */
-  private blendWithOpacity(current: RGBIO, newState: RGBIO): RGBIO {
-    const opacity = newState.opacity ?? 1.0
-    const blendMode = newState.blendMode ?? 'replace'
-
-    const out: RGBIO = {
-      red: 0,
-      green: 0,
-      blue: 0,
-      intensity: 0,
-      opacity: 1.0, // Final result should always be fully opaque
-      blendMode: blendMode,
-    }
-
-    // Apply blend mode per channel
-    switch (blendMode) {
-      case 'add':
-        if (opacity <= 0.0) {
-          // Transparent layer - show underlying color
-          out.red = current.red
-          out.green = current.green
-          out.blue = current.blue
-          out.intensity = current.intensity
-        } else if (opacity >= 1.0) {
-          // Fully opaque - add colors together
-          out.red = Math.min(255, current.red + newState.red)
-          out.green = Math.min(255, current.green + newState.green)
-          out.blue = Math.min(255, current.blue + newState.blue)
-          out.intensity = Math.min(255, current.intensity + newState.intensity)
-        } else {
-          // Partial opacity - add the scaled color to the underlying color
-          out.red = Math.min(255, current.red + Math.round(newState.red * opacity))
-          out.green = Math.min(255, current.green + Math.round(newState.green * opacity))
-          out.blue = Math.min(255, current.blue + Math.round(newState.blue * opacity))
-          out.intensity = Math.min(
-            255,
-            current.intensity + Math.round(newState.intensity * opacity),
-          )
-        }
-        break
-
-      case 'mix': {
-        // Alpha crossfade: interpolate between the underlying composited colour and this
-        // layer's colour by opacity. opacity 0 → underlying, 1 → this layer, between →
-        // a smooth blend of the two (a true colour crossfade, not a fade up from black).
-        const a = Math.max(0, Math.min(1, opacity))
-        out.red = Math.round(current.red * (1 - a) + newState.red * a)
-        out.green = Math.round(current.green * (1 - a) + newState.green * a)
-        out.blue = Math.round(current.blue * (1 - a) + newState.blue * a)
-        out.intensity = Math.round(current.intensity * (1 - a) + newState.intensity * a)
-        break
-      }
-
-      case 'replace':
-      default:
-        // Replace (and the fallback for any unrecognised mode): opacity controls the
-        // intensity of the replacement colour.
-        // 0.0 = transparent (show underlying); 1.0 = full replacement; 0.5 = half intensity.
-        if (opacity <= 0.0) {
-          out.red = current.red
-          out.green = current.green
-          out.blue = current.blue
-          out.intensity = current.intensity
-        } else {
-          out.red = Math.round(newState.red * opacity)
-          out.green = Math.round(newState.green * opacity)
-          out.blue = Math.round(newState.blue * opacity)
-          out.intensity = Math.round(newState.intensity * opacity)
-        }
-        break
-    }
-
-    // Handle optional properties: carry forward from the lower layer when the incoming layer omits them
-    out.pan = newState.pan !== undefined ? newState.pan : current.pan
-    out.tilt = newState.tilt !== undefined ? newState.tilt : current.tilt
-
-    return out
-  }
-
-  /**
-   * Returns a "transparent" color with all channels = 0.
-   */
-  private transparentColor(): RGBIO {
-    return {
-      red: 0,
-      green: 0,
-      blue: 0,
-      intensity: 0,
-      opacity: 0.0,
-      blendMode: 'replace',
-    }
-  }
-
-  /**
-   * Clears all transitions, final colors, etc.
-   */
-  public resetLightStates(): void {
-    // Force all lights to black state first
-    const allLightIds = this._lightStateManager.getTrackedLightIds()
-    const blackState: RGBIO = {
-      red: 0,
-      green: 0,
-      blue: 0,
-      intensity: 0,
-      opacity: 1.0,
-      blendMode: 'replace',
-    }
-
-    allLightIds.forEach((lightId) => {
-      this._lightStateManager.setLightState(lightId, blackState)
-    })
-
-    // Then clear all internal state
-    this._transitionsByLight.clear()
-    this._currentLayerStates.clear()
-
-    // Ensure the black state is published
-    //this._lightStateManager.publishLightStates();
+    return this.applyOcclusion(finalColor)
   }
 
   /**
@@ -736,76 +692,19 @@ export class LightTransitionController {
   public shutdown(): void {
     this._transitionsByLight.clear()
     this._currentLayerStates.clear()
+    this._heldLook.clear()
+    this._heldOver.clear()
     log.info('LightTransitionController has been shut down.')
   }
 
-  /**
-   * Gets the final light state from the LightStateManager
-   * This is the fully merged/flattened state of all layers
-   *
-   * @param lightId The ID of the light to get the state for
-   * @returns The final light state or null if not found
-   */
+  /** The light's colour with every layer blended, or null for a light the manager does not track. */
   public getFinalLightState(lightId: string): RGBIO | null {
     return this._lightStateManager.getLightState(lightId)
   }
 
-  /**
-   * Gets all tracked light IDs directly from the LightStateManager
-   * Helpful for debugging when no lights appear in the table
-   *
-   * @returns Array of light IDs tracked by the LightStateManager
-   */
+  /** Every light id the LightStateManager holds a colour for. */
   public getLightStateManagerTrackedLights(): string[] {
     return this._lightStateManager.getTrackedLightIds()
-  }
-
-  /**
-   * Calculates the final color for a light by blending all active layers
-   * @param lightId The ID of the light to calculate for
-   * @returns The calculated final color
-   */
-  private calculateFinalColorForLight(lightId: string): RGBIO {
-    const transparentColor = this.transparentColor()
-    const blackColor: RGBIO = {
-      red: 0,
-      green: 0,
-      blue: 0,
-      intensity: 0,
-      opacity: 1.0,
-      blendMode: 'replace',
-    }
-
-    if (!this._currentLayerStates.has(lightId)) {
-      this._lightStateManager.setLightState(lightId, blackColor)
-      return blackColor
-    }
-
-    const layerStates = this._currentLayerStates.get(lightId)!
-
-    // If no layers remain for this light, force hard black output
-    if (layerStates.size === 0) {
-      this._lightStateManager.setLightState(lightId, blackColor)
-      return blackColor
-    }
-
-    let finalColor: RGBIO = transparentColor
-
-    // Convert Map to array, sort by layer number, then process
-    const sortedLayers = Array.from(layerStates.entries()).sort(
-      ([layerA], [layerB]) => layerA - layerB,
-    )
-
-    for (const [_, layerColor] of sortedLayers) {
-      finalColor = this.blendWithOpacity(finalColor, layerColor)
-    }
-
-    finalColor = this.applyOcclusion(finalColor)
-
-    // Update the light state manager
-    this._lightStateManager.setLightState(lightId, finalColor)
-
-    return finalColor
   }
 
   /**
@@ -835,7 +734,7 @@ export class LightTransitionController {
     }
     this._occlusionHeld = on
     for (const lightId of this._lightStateManager.getTrackedLightIds()) {
-      this.calculateFinalColorForLight(lightId)
+      this.blendAndSetFinalColor(lightId)
     }
     this._lightStateManager.publishLightStates()
   }
@@ -843,140 +742,5 @@ export class LightTransitionController {
   /** Whether the occlusion is currently held. */
   public isOcclusionHeld(): boolean {
     return this._occlusionHeld
-  }
-
-  /**
-   * Get the current system time for debugging timing issues
-   */
-  public getCurrentSystemTime(): number {
-    return performance.now()
-  }
-
-  /**
-   * Validates and corrects a light state to ensure all required properties exist and are valid
-   * @param _lightId The ID of the light (unused for now, but kept for future extensibility)
-   * @param state The state to validate and correct
-   * @returns The corrected state
-   */
-  private validateAndCorrectLightState(_lightId: string, state: RGBIO): RGBIO {
-    // Ensure all required properties exist and are valid
-    const corrected = { ...state }
-
-    // Clamp RGB values to valid range (0-255)
-    corrected.red = Math.max(0, Math.min(255, corrected.red ?? 0))
-    corrected.green = Math.max(0, Math.min(255, corrected.green ?? 0))
-    corrected.blue = Math.max(0, Math.min(255, corrected.blue ?? 0))
-    corrected.intensity = Math.max(0, Math.min(255, corrected.intensity ?? 0))
-    corrected.opacity = Math.max(0, Math.min(1, corrected.opacity ?? 1))
-
-    // Ensure blend mode is valid
-    if (!BLEND_MODE_OPTIONS.includes(corrected.blendMode as BlendMode)) {
-      corrected.blendMode = 'replace'
-    }
-
-    // Validate optional pan/tilt values (normalised 0–100 % of fixture range)
-    if (corrected.pan !== undefined) {
-      corrected.pan = Math.max(0, Math.min(100, corrected.pan))
-    }
-    if (corrected.tilt !== undefined) {
-      corrected.tilt = Math.max(0, Math.min(100, corrected.tilt))
-    }
-
-    return corrected
-  }
-
-  /**
-   * Validates all current light states and corrects any invalid values
-   */
-  private validateAllStates(): void {
-    for (const [lightId, layerMap] of this._currentLayerStates.entries()) {
-      for (const [layer, state] of layerMap.entries()) {
-        const corrected = this.validateAndCorrectLightState(lightId, state)
-        if (JSON.stringify(state) !== JSON.stringify(corrected)) {
-          const position = this.getLightPosition(lightId)
-          log.warn(
-            `Corrected invalid state for light ${lightId} (position ${position}), layer ${layer}`,
-          )
-          layerMap.set(layer, corrected)
-        }
-      }
-    }
-  }
-
-  /**
-   * Cleans up orphaned transitions that have been running too long
-   */
-  private cleanupOrphanedTransitions(): void {
-    const currentTime = performance.now()
-    // Absolute floor for the orphan cutoff; a longer transition gets a proportionally longer grace
-    // so a legitimate multi-second fade isn't reaped mid-fade.
-    const minTransitionAge = 5000
-
-    for (const [lightId, layerMap] of this._transitionsByLight.entries()) {
-      for (const [layer, transitionData] of layerMap.entries()) {
-        const duration = transitionData.transition.transform.duration
-        const maxTransitionAge = Math.max(minTransitionAge, duration * 1.5)
-        if (currentTime - transitionData.startTime > maxTransitionAge) {
-          const position = this.getLightPosition(lightId)
-          log.warn(
-            `Removing orphaned transition for light ${lightId} (position ${position}), layer ${layer}`,
-          )
-          layerMap.delete(layer)
-
-          // Clean up empty layer maps
-          if (layerMap.size === 0) {
-            this._transitionsByLight.delete(lightId)
-          }
-        }
-      }
-    }
-  }
-
-  /**
-   * Gets the 1-based position of a light in the tracked lights array
-   * @param lightId The light identifier (e.g., "front-1", "back-2")
-   * @returns The 1-based position in the lights array or 0 if not found
-   */
-  private getLightPosition(lightId: string): number {
-    const trackedLightIds = this._lightStateManager.getTrackedLightIds()
-    const index = trackedLightIds.indexOf(lightId)
-    return index !== -1 ? index + 1 : 0
-  }
-
-  /**
-   * Emergency state reset for critical error recovery
-   */
-  private emergencyStateReset(): void {
-    log.error('LightTransitionController: Performing emergency state reset')
-
-    // Force all lights to black state first
-    const allLightIds = this._lightStateManager.getTrackedLightIds()
-    const blackState: RGBIO = {
-      red: 0,
-      green: 0,
-      blue: 0,
-      intensity: 0,
-      opacity: 1.0,
-      blendMode: 'replace',
-    }
-
-    allLightIds.forEach((lightId) => {
-      this._lightStateManager.setLightState(lightId, blackState)
-    })
-
-    // Clear all internal state
-    this._transitionsByLight.clear()
-    this._currentLayerStates.clear()
-
-    // Ensure the black state is published
-    // this._lightStateManager.publishLightStates();
-  }
-
-  /**
-   * Get the current time from the system
-   * Uses performance.now() for high precision timing
-   */
-  public getCurrentTime(): number {
-    return performance.now()
   }
 }

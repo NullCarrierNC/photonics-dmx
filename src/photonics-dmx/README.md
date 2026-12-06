@@ -1,6 +1,6 @@
 # Photonics DMX - Core
 
-This comprises the core Photonics DMX Sequencer. In the future this will be broken out as its own package.
+This comprises the core Photonics DMX Sequencer.
 
 ## Common Terminology
 
@@ -9,11 +9,11 @@ If you see the term `light` this is the virtual representation used within the l
 
 ## Architecture Overview
 
-1. `Listeners`: listen for game data over the network. Specific implementations for YARG and RB3E. When a lighting cue is received the matching runtime or processor is called.
-2. `Processors`: handle game events and convert them to lighting effects. YARG uses node cue processing while RB3E uses direct StageKit-to-DMX processing.
+1. `Listeners`: listen for game data over the network. Specific implementations for YARG and RB3E, alongside the audio listener that derives its data from signal analysis. When a lighting cue is received the matching runtime or processor is called.
+2. `Processors`: handle game events and convert them to lighting effects. YARG and audio use node cue processing. RB3E uses either direct StageKit-to-DMX processing or node cues, depending on the RB3 processing mode preference.
 3. `Sequencer`: the central coordinator of the lighting system that manages the lifecycle of effects and transitions. It oversees the EffectManager and other components.
 4. `EffectManager`: receives effect data and orchestrates the creation and management of transitions. Handles effect queueing and scheduling, assigns persistent runs, and restarts them only after every light in the run completes.
-5. `LightTransitionController`: processes transitions and interpolates colour states over time, applying easing functions and handling transform timing.
+5. `LightTransitionController`: runs the per-frame transition loop and handles transform timing. Sampling one transition at one instant lives in `transitionStep.ts`, the easing and layer blending maths in `lightBlending.ts`, and range clamping and the fault reset in `transitionHealth.ts`.
 6. `LayerManager`: tracks each light's state on a per-light-per-layer basis and is responsible for calculating the final results when layers are flattened.
 7. `DmxLightManager`: manages the virtual representation of the physical DMX fixtures.
 8. `DmxPublisher`: maps the abstract light state to each fixture's specific DMX channels using the fixture profiles defined in the configuration.
@@ -24,7 +24,7 @@ Configuration is handled by the `ConfigurationManager` and related services, whi
 
 ## Node-Based Cue System
 
-Photonics uses node-based cues for YARG and audio lighting. Cues and reusable effects are defined as JSON files with a graph of nodes (event listeners, logic, actions, event raisers) and executed at runtime.
+Photonics uses node-based cues for YARG, RB3 and audio lighting. Cues and reusable effects are defined as JSON files with a graph of nodes (event listeners, logic, actions, event raisers) and executed at runtime.
 
 **Flow:** JSON file → Loader (validation) → Compiler → Registry → ExecutionEngine → Sequencer
 
@@ -44,6 +44,36 @@ Node types include: event listeners (YARG cues, effect triggers), logic (variabl
 (light effects with timing), event raisers, effect raisers/listeners. The visual cue editor (in the renderer) provides a
 ReactFlow-based UI for authoring these JSON files. See [cues/node/README.md](cues/node/README.md) for details.
 
+### Lag Compensation
+
+A TV or an AV receiver spends time processing picture and sound before either reaches the operator,
+so the rig runs ahead of both. `DmxPublisher` holds wire output for the number of milliseconds the
+`videoLagCompensationMs` or `audioLagCompensationMs` preference asks for (0, the default, sends in
+the publishing frame and arms no timer).
+
+The hold sits at the wire fork rather than upstream. The rig visualiser in the renderer is fed from
+`SenderManager.sendIpc`, which the publisher dispatches from the same computed frame as the wire
+senders, so a delay anywhere further up would move the preview and the fixtures together and
+correct nothing between them. Held at the fork, the fixtures move and the preview does not, which is
+what puts the two in step: the preview is already late by the display's own latency.
+
+The delay applies below the output-rate governor, so its dirty-skip and trailing-timer bookkeeping
+stay on real time, and the frame is copied on the way in because the governor reuses one buffer per
+slot. The sender's promise is passed back, so a failed send still drops the governor's cache.
+
+Which of the two values applies is resolved per frame by `resolveLagCompensationMs`, following the
+same `RB3E > YARG > AUDIO` precedence the renderer uses to decide which source owns the screen.
+Audio is calibrated separately because an AV chain rarely delays sound and picture by the same
+amount. With nothing listening, the Cue Simulator or the Console is driving and the video value
+applies, since both are watched on a display.
+
+Nothing that an operator expects to act at once is held. The master blackout and dimmer apply as each
+frame leaves the delay, and `refreshOutput` sends the frame the wire shows again under them, so held
+frames keep their timing. The strobe gate applies as a frame is computed. Switching strobes off
+while a strobe runs, or while held frames may still carry a flash, drops held frames and sends the
+current look immediately. Any other switch of the gate leaves held frames to go out on time. The
+shutdown blackout goes straight at the sender.
+
 ## Processing Architecture
 
 Photonics uses different processing approaches for YARG and RB3E:
@@ -54,21 +84,28 @@ YARG uses **node cue processing** where network cue events are routed through th
 
 ### RB3E Processing
 
-RB3E uses direct StageKit processing:
+RB3E runs in one of two modes, set by the `processingMode` value in the RB3 preferences. The
+default is `cue`.
 
-The `Rb3StageKitDirectProcessor` provides direct DMX control by:
+**Direct mode** maps the Stage Kit state straight onto the rig. The `Rb3StageKitDirectProcessor`:
 
-- Receiving StageKit light data (4 color banks: Blue, Green, Yellow, Red with 8 positions each)
-- Mapping StageKit positions directly to DMX lights
-- Supporting color blending and accumulation
-- Handling strobe effects
+- Receives StageKit light data (4 color banks: Blue, Green, Yellow, Red with 8 positions each)
+- Maps StageKit positions directly to DMX lights, one `Rb3StageKitRigProcessor` per rig
+- Supports color blending and accumulation
+- Handles strobe effects
+
+**Cue mode** feeds the same data through the node cue system. The `Rb3StageKitCueProcessor` builds
+cue data from the Stage Kit state and dispatches it through a `ChainCueRuntime` bound to the `rb3`
+domain, so RB3 selects from the `rb3` `CueRegistry` the same way YARG selects from its own.
+`Rb3GameModeManager` rotates the primary cue group as play continues.
 
 ### Processor Selection
 
-The system automatically selects the appropriate processor:
+`ProcessorManager.startProcessors` reads the mode and starts the matching processor:
 
 - **YARG**: Uses node cue processing
-- **RB3E**: Uses direct StageKit processing
+- **RB3E**: Uses direct StageKit processing or node cue processing, per the preference
+- **Audio**: Uses node cue processing, driven by `AudioCueProcessor`
 
 ### Additional Components
 
@@ -76,11 +113,18 @@ The sequencing system contains several other components, though these are mainly
 
 - `TransitionEngine`: Handles the animation and timing of transitions between light states using the shared frame context captured by the Sequencer.
 - `SongEventHandler`: Processes beat, measure, and other musical events.
-- `SystemEffectsController`: Manages system-level effects blackout, which don't act like normal cue/effects.
+- `SystemEffectsController`: Manages system-level effects that don't act like normal cue/effects: blackout, and the occluding overlay that darkens the rig while a cue keeps running underneath.
 - `Clock`: Provides centralized timing control with configurable precision (default 10 ms) for all system components. Each tick yields a `FrameContext` that is passed to TransitionEngine and LightTransitionController.
 - `EffectTransformer`: Transforms generic effect definitions into concrete transition specifications.
 - `LightStateManager`: Manages the final merged RGBIO state for each light and publishes the output of each atomic frame calculation to external listeners.
-- `DebugMonitor`: Provides real-time monitoring and debugging capabilities (when enabled).
+- `EffectScheduler`: Owns the effect queues and decides when a queued effect starts.
+- `EffectCallbackRegistry`: Holds effect completion callbacks. A cancelled effect still fires its callback.
+- `PersistentRunRegistry`: Tracks the lights in each persistent run so the run restarts only once they have all completed.
+- `effectSubmission.ts`: The `SubmissionPolicy` (add, set, replace) shared by every `EffectManager` submission method.
+- `MotionPatternEngine` and `motionGeometry.ts`: Pan and tilt motion patterns for moving head fixtures.
+- `lightBlending.ts`: Easing, interpolation, and the layer blend maths.
+- `transitionStep.ts`: Samples a single transition at a single instant.
+- `transitionHealth.ts`: Clamps light state into range and resets every light when a frame throws.
 
 #### Centralized Timing
 
@@ -88,21 +132,30 @@ The `Clock` provides a single source of truth for all timing operations in the s
 
 ### Processing Components
 
-- `ProcessorManager`: Manages direct StageKit processing for RB3E.
+- `ProcessorManager`: Selects and runs the RB3E processor for the configured mode, and the audio processor.
 - `Rb3StageKitDirectProcessor`: Provides direct StageKit-to-DMX mapping for real-time lighting control.
+- `Rb3StageKitRigProcessor`: Holds the direct-mode render state for one rig.
+- `Rb3StageKitCueProcessor`: Drives the `rb3` node cue domain from StageKit data.
+- `rb3StageKitCueData.ts`: Builds the cue data both RB3 processors dispatch.
+- `Rb3GameModeManager`: Rotates the primary RB3 cue group during play.
 - `StageKitLightMapper`: Maps StageKit light positions to DMX light configurations.
+- `AudioCueProcessor`: Drives the audio cue domain from the analysed audio frame.
 
 ## Multi-Rig Output
 
 Photonics drives multiple independent rigs at once. A single `ChainFanout` dispatches every listener and cue event to each active rig's `RigChain`, and each `RigChain` owns its own `Sequencer`, `LightTransitionController`, and `LightStateManager`, so rigs render the same cues independently. The shared `Clock` ticks all chains in lockstep to keep them phase-aligned.
 
-This results in each rig running the same cue, but interpreted to the limitations of that specific rig. E.g. if you have two rigs, one with 8 light and one with 4 lights, then when light 5-8 are active on the 8 light rig the colours of rig's 2 lights 1-4 will be a blend of 1-4's regular colours + 5-8's intended colours.
+This results in each rig running the same cue, but interpreted to the limitations of that specific rig. For example, with one rig of 8 lights and one of 4, when lights 5-8 light up on the 8-light rig, lights 1-4 on the 4-light rig show a blend of their own colours and the colours meant for 5-8.
 
-This design is intentional differs from traditional multi-universe designs that expect you to run different effects per universe.
+This design is intentional and differs from traditional multi-universe designs that expect you to run different effects per universe.
 
 **Flow:** listener → `ChainFanout` → per-rig `RigChain` (`Sequencer` → `LightTransitionController` → `LightStateManager`) → `DmxPublisher` (per-rig buffers) → `SenderManager` → rig-routed senders
 
-`DmxPublisher` builds a separate DMX buffer per rig and routes it to that rig's configured senders/universes. A leading and trailing-edge rate limiter and per-light state de-duplication sit ahead of the senders, so unchanged frames are skipped rather than re-sent.
+`DmxPublisher` builds a separate DMX buffer per rig and routes it to that rig's configured senders/universes. Between the light state and the wire sit two stages: `VenueFrameProcessor` applies the venue post-processing effects through `PublisherFrameProcessor`, and `StrobeStateManager` supplies the strobe speed each publish tick reads. A hardware strobe channel takes that speed's value from the light's own strobe speeds when it has them, or else from its fixture template.
+
+An output-rate governor sits ahead of the wire senders, enabled by the global DMX rate preference. Each sender slot keeps the buffer it last sent and skips a frame identical to it. A frame that does differ goes out immediately once the slot's interval has elapsed, and one arriving inside the interval is held and flushed by a trailing timer, so the wire never sits on a stale value. Each slot rate limits independently. The IPC preview path has its own simpler rate limit and no skip.
+
+Each net cue domain reaches the chains through `ChainFanout.cueRuntime('yarg' | 'rb3')`, so YARG and RB3 dispatch into the same fan-out without knowing about each other.
 
 Rig mirroring (`helpers/mirrorRig.ts`, applied per `RigChain`) flips a rig's layout: horizontal mirroring reverses light order within each row and mirrors moving-head pan around home; vertical mirroring swaps the front and back rows. One physical layout can mirror another without re-authoring cues.
 
@@ -127,11 +180,15 @@ Available wait conditions include:
 
 - `none`: No waiting, transition starts immediately
 - `delay`: Wait for a fixed time period
-- `beat`: Wait for a beat event
-- `measure`: Wait for a measure event
-- `keyframe`: Wait for a keyframe event. Note: currently all YARG keyframe events like keyframe-next are treated as a single type in Photonics.
-- Instrument-specific events: `guitar-open`, `guitar-green`, `guitar-red`, etc.
+- `beat`, `measure`: Wait for a point on the tempo grid
+- `keyframe`, `keyframe-first`, `keyframe-next`, `keyframe-previous`: Wait for a keyframe advance. The specific event and the generic `keyframe` both fire, so a cue can wait on a direction or on any advance.
+- Instrument-specific events: `guitar-open`, `guitar-green`, `guitar-red`, etc, with the same set for `bass-` and `keys-`
 - Drum events: `drum-kick`, `drum-red`, `drum-yellow`, `drum-blue`, `drum-green`, and cymbal events
+- Vocal events: `vocal-note`, `vocal-note-off`
+- Star power events: `star-power-1-on` to `star-power-4-on` and their `-off` counterparts, one pair per player
+- RB3 Stage Kit events: `led-1` to `led-8`, their `-off` counterparts, `fog-on` and `fog-off`
+
+The YARG and RB3 events are exclusive to their own mode. `types/songEvents.ts` holds the full lists.
 
 ### Event Count Properties
 
@@ -157,10 +214,12 @@ For example, to wait for 3 keyframes before starting:
 
 **Count Values:**
 
-- **`0`**: Don't wait (start/end immediately)
+- **`0`** or less: Don't wait (start/end immediately)
 - **`1`**: Wait for 1 event
 - **`2`**: Wait for 2 events
 - etc.
+
+A `delay` wait multiplies its time by the count, so a 100 ms delay counted 3 waits 300 ms.
 
 Note the `color` object: RGB are, as expected, the primary colour channels. `Intensity` maps to
 the `Master Dimmer` on your DMX fixture.
@@ -179,8 +238,9 @@ precedence over lower layers.
 - **Layer 0**: Base layer (preserved by design)
 - **Layers 1-99**: Standard effect layers
 - **Layers 100+**: High priority "flash" layers
-- **Layer 200**: Strobe effects
-- **Layers 201-254**: Reserved for future use
+- **Layers 240-243**: Star power, one layer per player
+- **Layer 253**: The look hand-over
+- **Layer 254**: Strobe cues, the top layer a cue draws on
 - **Layer 255**: Blackout layer
 
 `Layer 0` is a special layer: this is the main layer and all primary effects should use at least layer 0.
@@ -189,13 +249,15 @@ This allows effects to transition smoothly into another and prevents the lights 
 if there is a gap between effects. Layers above 0 are cleaned up when their effects complete with no
 queued effects to maintain a clean state.
 
-`EffectManager.setEffect`: Clears all running effects on every layer (via `removeAllEffects`) before
-adding the new effect, so it becomes the only thing playing.
+`EffectManager.setEffect`: Clears every running effect not drawn over the look before adding the new one.
 `EffectManager.addEffect`: Adds the effect without clearing other layers. This lets us add effects on
 top of running ones without clearing them inadvertently.
 `EffectManager.addEffectUnblockedName`: Adds an effect only if no effect with the same name is already running. Prevents queue breaking timing issues.
 `EffectManager.setEffectUnblockedName`: Sets an effect only if no effect with the same name is already running. Otherwise discards the new effect.
-Persistent effects register a run that tracks every light in the effect. The run only restarts when all lights report completion, keeping effects like sweeps synchronized even when the cue fires continuously.
+`EffectManager.replaceEffect`: Replaces the effect on the layers it targets, leaving the rest alone.
+Each of these has a `WithCallback` variant that reports completion. `EffectCallbackRegistry` holds
+the callbacks, and a cancelled effect still fires its own so a waiting caller is never stranded.
+Persistent effects register a run in `PersistentRunRegistry` that tracks every light in the effect. The run only restarts when all lights report completion, keeping effects like sweeps synchronized even when the cue fires continuously.
 `EffectManager.getActiveEffectsForLight(lightId)`: Returns all active effects for a specific light across all layers
 `EffectManager.isLayerFreeForLight(layer, lightId)`: Checks if a specific layer is free for a specific light
 
@@ -222,63 +284,63 @@ Layer 10 has 0.0 opacity (completely transparent), so it contributes nothing. On
 ```
 Layer 10: R:255, G:255, B:255, I:255, Opacity: 0.5, BlendMode: 'add'
 Layer 0:  R:255, G:0,   B:0,   I:255, Opacity: 1.0, BlendMode: 'add'
-Result: R:255, G:127, B:127 (Red + 50% White)
+Result: R:255, G:128, B:128 (Red + 50% White)
 ```
 
-With `'add'` blend mode and 0.5 opacity:
+With `'add'` blend mode and 0.5 opacity the scaled colour is rounded, then added:
 
-- Red: `255 + (255 * 0.5) = 255 + 127.5 = 382` → capped at 255
-- Green: `0 + (255 * 0.5) = 0 + 127.5 = 127.5` → 127
-- Blue: `0 + (255 * 0.5) = 0 + 127.5 = 127.5` → 127
+- Red: `255 + round(255 * 0.5) = 255 + 128 = 383` → capped at 255
+- Green: `0 + round(255 * 0.5) = 0 + 128 = 128`
+- Blue: `0 + round(255 * 0.5) = 0 + 128 = 128`
 
 ### Example 3: Replace Mode with Opacity
 
 ```
 Layer 10: R:255, G:255, B:255, I:255, Opacity: 0.5, BlendMode: 'replace'
 Layer 0:  R:255, G:0,   B:0,   I:255, Opacity: 1.0, BlendMode: 'replace'
-Result: R:127, G:127, B:127 (white scaled to 50% intensity; Layer 0 is replaced)
+Result: R:128, G:128, B:128 (white scaled to 50% intensity, Layer 0 is replaced)
 ```
 
 With `'replace'` blend mode and 0.5 opacity every channel of the replacing layer is scaled by opacity. The underlying layer is discarded, not blended, so Layer 0's red does not show through:
 
-- Red: `255 * 0.5 = 127.5` → 127
-- Green: `255 * 0.5 = 127.5` → 127
-- Blue: `255 * 0.5 = 127.5` → 127
-- Intensity: `255 * 0.5 = 127.5` → 127
+- Red: `round(255 * 0.5) = 128`
+- Green: `round(255 * 0.5) = 128`
+- Blue: `round(255 * 0.5) = 128`
+- Intensity: `round(255 * 0.5) = 128`
 
 ### Example 4: Mixed Blend Modes
 
 ```
 Layer 10: R:255, G:255, B:255, I:255, Opacity: 0.5, BlendMode: 'add'
 Layer 0:  R:255, G:0,   B:0,   I:255, Opacity: 1.0, BlendMode: 'replace'
-Result: R:255, G:127, B:127 (Red + 50% White)
+Result: R:255, G:128, B:128 (Red + 50% White)
 ```
 
-When mixing blend modes, the system applies the blend mode first, then the opacity:
+When mixing blend modes, each layer is blended in turn using its own mode and opacity:
 
 - Red: `255` (Layer 0 is fully opaque with 'replace')
-- Green: `0 + (255 * 0.5) = 127.5` → 127 (Layer 10 adds 50% white)
-- Blue: `0 + (255 * 0.5) = 127.5` → 127 (Layer 10 adds 50% white)
+- Green: `0 + round(255 * 0.5) = 128` (Layer 10 adds 50% white)
+- Blue: `0 + round(255 * 0.5) = 128` (Layer 10 adds 50% white)
 
 ### Example 5: Mix Mode (Alpha Crossfade)
 
 ```
 Layer 10: R:255, G:255, B:0,   I:255, Opacity: 0.5, BlendMode: 'mix'
 Layer 0:  R:0,   G:0,   B:255, I:255, Opacity: 1.0, BlendMode: 'replace'
-Result: R:127, G:127, B:127 (50% crossfade from blue toward yellow)
+Result: R:128, G:128, B:128 (50% crossfade from blue toward yellow)
 ```
 
 With `'mix'` blend mode each channel is interpolated between the lower layers and this layer by opacity (`lower * (1 - opacity) + layer * opacity`):
 
-- Red: `0 * 0.5 + 255 * 0.5 = 127`
-- Green: `0 * 0.5 + 255 * 0.5 = 127`
-- Blue: `255 * 0.5 + 0 * 0.5 = 127`
+- Red: `round(0 * 0.5 + 255 * 0.5) = 128`
+- Green: `round(0 * 0.5 + 255 * 0.5) = 128`
+- Blue: `round(255 * 0.5 + 0 * 0.5) = 128`
 
 Unlike `replace`, the lower layer is blended in rather than discarded, so the colour crossfades between the two rather than fading up from black.
 
 ## Available Blend Modes
 
-- **`replace`**: Overwrites lower layer colors (default behavior)
+- **`replace`**: Overwrites lower layer colors (default behavior). A replace layer fading from opaque to transparent blends as `mix` until it lands, so the layers below come up as it fades out.
 - **`add`**: Adds to lower layer colors (good for additive blending)
 - **`mix`**: Alpha-crossfades between the lower layers and this layer by `opacity` (0.0 = lower layers, 1.0 = this layer). Unlike `replace`, partial opacity blends the two colours rather than scaling this layer down from black, so a colour can be flashed over another without fading through black.
 
@@ -298,7 +360,7 @@ export type RGBIO = {
 };
 ```
 
-The final colour calculation takes these opacity and blend mode values into account to determine how colors interact between layers.
+The final colour calculation takes these opacity and blend mode values into account to determine how colors interact between layers. `pan` and `tilt` are not blended: a layer that sets them wins, and a layer that omits them carries forward whatever the layers below aimed at.
 
 ## Effects and Queuing
 
@@ -319,7 +381,7 @@ Effects on different layers don't impact each other outside of how their opacity
 Cue groups are comprised of differing implementations for the same cue call. E.g. different ways of rendering cool_automatic.
 Having multiple groups enabled allows for a wider range of visual effects during gameplay.
 
-Which groups are active can be toggled in the Preferences area.
+Which groups are active can be toggled on the Preferences page.
 
 If a particular cue group only contains a subset of the in-game cues, and the game triggers a cue not found in that group,
 the system will fall-back to the default group which is guaranteed to contain the cue implementation.
@@ -328,7 +390,7 @@ the system will fall-back to the default group which is guaranteed to contain th
 
 The sequencer includes a consistency throttling mechanism to prevent rapid randomization changes when the same cue is called repeatedly within a short time window. This prevents visual inconsistencies when network data rapidly flips between different cues.
 
-E.g. The network tells us to show cool_automatic -> frenzy -> cool_automatic. If the second cool_automatic was triggered less than 2 seconds (default)
+E.g. The network tells us to show cool_automatic -> frenzy -> cool_automatic. If the second cool_automatic was triggered less than 2.5 seconds (default)
 after the previous use of cool_automatic we will use the same implementation as the previous call. This helps maintain consistency if the game
 switches back and forth between cues rapidly.
 
@@ -341,35 +403,3 @@ When creating effects the lights can be further divided by criteria like `even`,
 This allows the effects to be agnostic to the user's specific configuration. E.g. it doesn't matter if they
 have 6 front lights and 3 back lights while someone else has 4 front and no back lights. The effects never try
 to target any one specific light, so they run smoothly on all configurations.
-
-## Debug Tools
-
-Photonics includes debugging tools to visualize the effects active on each layer.
-
-### Using the Debug Monitor
-
-The `DebugMonitor` provides real-time debugging capabilities via the Sequencer:
-
-```typescript
-// Enable real-time debug monitoring with default 1000ms refresh rate
-sequencer.enableDebug(true)
-
-// Enable with custom refresh rate in milliseconds
-sequencer.enableDebug(true, 2000)
-
-// Print detailed layer state information
-sequencer.debugLightLayers()
-
-// Disable when finished
-sequencer.enableDebug(false)
-```
-
-### Debug Output
-
-When real-time monitoring is enabled, you'll see a formatted table in the console showing:
-
-- Each light as a column
-- Each active layer as a row
-- Current RGB and intensity values for each light/layer combination
-- Effect names associated with each layer
-- The final merged state of all layers

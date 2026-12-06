@@ -1,4 +1,4 @@
-import { performance } from 'perf_hooks'
+import { monotonicNowMs } from '../../../shared/time'
 import { Effect, EffectTransition } from '../../types'
 
 /**
@@ -20,6 +20,9 @@ export type PersistentEffectRun = {
  * A run holds the transitions needed to re-apply the effect once every light it targets has
  * finished, and counts those lights down. Cancelling a run is how a restart is suppressed: the
  * caller drops the id and the countdown that reaches zero finds nothing to restart.
+ *
+ * `register` mints a fresh id on every call and retires nothing, so holding one live run per name
+ * is `EffectManager`'s job, done by cancelling the name's runs on each accepted submission.
  */
 export class PersistentRunRegistry {
   private runs: Map<string, PersistentEffectRun> = new Map()
@@ -49,7 +52,7 @@ export class PersistentRunRegistry {
       return undefined
     }
 
-    const runId = `${name}-${performance.now()}-${Math.floor(Math.random() * 1000000)}`
+    const runId = `${name}-${monotonicNowMs()}-${Math.floor(Math.random() * 1000000)}`
     this.runs.set(runId, {
       id: runId,
       name,
@@ -75,7 +78,33 @@ export class PersistentRunRegistry {
     this.runs.delete(runId)
   }
 
-  public clear(): void {
-    this.runs.clear()
+  /**
+   * Takes one light out of the run's current pass, for a light another effect has taken, and adds
+   * the run to `emptied` once no light is left running the pass, for the caller to restart.
+   */
+  public takeLight(runId: string | undefined, emptied: Set<PersistentEffectRun>): void {
+    const run = runId ? this.runs.get(runId) : undefined
+    if (!run) return
+    run.remainingLights = Math.max(0, run.remainingLights - 1)
+    if (run.remainingLights === 0) emptied.add(run)
+  }
+
+  /**
+   * Cancels every run registered under this name. Lights still running one finish their current
+   * pass and find no run to restart.
+   */
+  public cancelByName(name: string): void {
+    for (const [runId, run] of this.runs) {
+      if (run.name === name) {
+        this.runs.delete(runId)
+      }
+    }
+  }
+
+  /** Cancels every run, except those of `kept` names. */
+  public clear(kept: ReadonlySet<string> = new Set()): void {
+    for (const [runId, run] of this.runs) {
+      if (!kept.has(run.name)) this.runs.delete(runId)
+    }
   }
 }

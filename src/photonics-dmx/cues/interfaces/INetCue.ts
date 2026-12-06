@@ -47,10 +47,20 @@ export interface INetCue {
   ): void | Promise<void>
 
   /**
-   * Called when the cue is stopped or being replaced by another cue
+   * Called when the cue is stopped or being replaced by another cue on the rig `sequencer` drives.
    * Use this to clean up any persistent state (static variables, timers, etc.)
+   * Only the run on that rig stops.
    */
-  onStop?(): void
+  onStop?(sequencer: ILightingController): void
+
+  /** Stops the cue's run on every rig, for a cue every rig shares, such as the motion cue. */
+  onStopEveryRig?(): void
+
+  /**
+   * Stop the cue's graph and leave what it shows until `onStop` takes it off. The next execute
+   * starts the cue afresh. Only the run on the rig `sequencer` drives retires.
+   */
+  retire(sequencer: ILightingController): void
 
   /**
    * Called when the cue is paused
@@ -66,4 +76,10 @@ export interface INetCue {
    * Implementations that don't cache per-sequencer state may safely omit this method.
    */
   releaseSequencer?(sequencer: ILightingController): void
+
+  /**
+   * Called when the cue's group leaves its registry. A cue whose group shares variables across
+   * its cues drops that group's store on every sequencer, so a reloaded group starts fresh.
+   */
+  releaseGroup?(): void
 }

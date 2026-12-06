@@ -1,18 +1,18 @@
 {
-  "version": 1,
-  "cueVersion": 4,
+  "version": 2,
+  "cueVersion": 15,
   "mode": "yarg",
   "group": {
     "id": "yarg-fade",
     "name": "Fade Based",
-    "description": "Fading and crossfades as the main animation, with breathing washes, soft beams and colour dissolves instead of hard on and off",
+    "description": "Fades instead of hard cuts. Breathing washes, soft beams and colours that cross-fade into each other.",
     "isStageKit": false
   },
   "cues": [
     {
       "id": "cue-fade-intro",
       "name": "Intro",
-      "description": "Green wash that breathes gently up and down",
+      "description": "Green wash that breathes gently up and down.",
       "cueType": "Intro",
       "style": "primary",
       "kind": "lighting",
@@ -201,7 +201,7 @@
     {
       "id": "cue-fade-menu",
       "name": "Menu",
-      "description": "Calm wash that drifts between blue and teal and settles",
+      "description": "Calm wash that drifts between blue and teal and settles.",
       "cueType": "Menu",
       "style": "primary",
       "kind": "lighting",
@@ -615,7 +615,7 @@
     {
       "id": "cue-fade-sil",
       "name": "Silhouettes",
-      "description": "Front stays dark while the back glows and breathes green",
+      "description": "Front stays dark while the back glows and breathes green. With no back row, the front breathes green.",
       "cueType": "Silhouettes",
       "style": "primary",
       "kind": "lighting",
@@ -828,9 +828,165 @@
               "source": "literal",
               "value": 0
             }
+          },
+          {
+            "id": "fade-sil-front-a",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "green"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "low"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "mix"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 1200
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "sinInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 0
+            }
+          },
+          {
+            "id": "fade-sil-front-b",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "green"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "mix"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 1200
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "sinInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 0
+            }
           }
         ],
-        "logic": [],
+        "logic": [
+          {
+            "id": "fade-sil-back-count",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-count",
+            "assignTo": "backLightCount"
+          },
+          {
+            "id": "fade-sil-has-back",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": ">",
+            "left": {
+              "source": "variable",
+              "name": "backLightCount"
+            },
+            "right": {
+              "source": "literal",
+              "value": 0
+            }
+          }
+        ],
         "eventRaisers": [],
         "eventListeners": [],
         "effectRaisers": [],
@@ -839,7 +995,16 @@
       "connections": [
         {
           "from": "fade-sil-called",
-          "to": "fade-sil-front"
+          "to": "fade-sil-back-count"
+        },
+        {
+          "from": "fade-sil-back-count",
+          "to": "fade-sil-has-back"
+        },
+        {
+          "from": "fade-sil-has-back",
+          "to": "fade-sil-front",
+          "fromPort": "true"
         },
         {
           "from": "fade-sil-front",
@@ -848,25 +1013,50 @@
         {
           "from": "fade-sil-a",
           "to": "fade-sil-b"
+        },
+        {
+          "from": "fade-sil-has-back",
+          "to": "fade-sil-front-a",
+          "fromPort": "false"
+        },
+        {
+          "from": "fade-sil-front-a",
+          "to": "fade-sil-front-b"
         }
       ],
       "layout": {
         "nodePositions": {
           "fade-sil-called": {
-            "x": -7.9175300393253565,
-            "y": -3.456059791147709
+            "x": 0,
+            "y": 0
+          },
+          "fade-sil-back-count": {
+            "x": 0,
+            "y": 110
+          },
+          "fade-sil-has-back": {
+            "x": 0,
+            "y": 250
           },
           "fade-sil-front": {
-            "x": 5.242475291714072,
-            "y": 105.07612666487694
+            "x": -180,
+            "y": 400
           },
           "fade-sil-a": {
-            "x": 6.816255658864975,
-            "y": 252.57823166251183
+            "x": -180,
+            "y": 545
           },
           "fade-sil-b": {
-            "x": 0.4238902051001787,
-            "y": 392.91709968075156
+            "x": -180,
+            "y": 690
+          },
+          "fade-sil-front-a": {
+            "x": 180,
+            "y": 400
+          },
+          "fade-sil-front-b": {
+            "x": 180,
+            "y": 545
           }
         },
         "viewport": {
@@ -874,12 +1064,21 @@
           "y": 97.95211004139856,
           "zoom": 0.75
         }
-      }
+      },
+      "variables": [
+        {
+          "name": "backLightCount",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        }
+      ]
     },
     {
       "id": "cue-fade-silsp",
       "name": "Silhouettes Spotlight",
-      "description": "Dim green stage with a soft white bloom on the red drum",
+      "description": "Dim green stage with a soft white bloom on the red drum.",
       "cueType": "Silhouettes_Spotlight",
       "style": "primary",
       "kind": "lighting",
@@ -1012,15 +1211,15 @@
               },
               "holdTime": {
                 "source": "literal",
-                "value": 80
+                "value": 40
               },
               "durationIn": {
                 "source": "literal",
-                "value": 120
+                "value": 60
               },
               "durationOut": {
                 "source": "literal",
-                "value": 380
+                "value": 190
               },
               "endWaitCondition": {
                 "source": "literal",
@@ -1098,7 +1297,7 @@
     {
       "id": "cue-fade-verse",
       "name": "Verse",
-      "description": "Blue and yellow dissolve across the stage on each measure while a light fades dark and steps around the ring on the beat",
+      "description": "Blue and yellow fade across the stage each measure, with a dark gap stepping round on the beat.",
       "cueType": "Verse",
       "style": "primary",
       "kind": "lighting",
@@ -1178,7 +1377,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 500
+                "value": 250
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -1222,7 +1421,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 500
+                "value": 250
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -1390,7 +1589,7 @@
     {
       "id": "cue-fade-chorus",
       "name": "Chorus",
-      "description": "Yellow and red dissolve across the stage on each measure while two lights fade dark at opposite poles and step around on the beat",
+      "description": "Yellow and red fade across the stage each measure, with two dark gaps stepping round on the beat.",
       "cueType": "Chorus",
       "style": "primary",
       "kind": "lighting",
@@ -1478,7 +1677,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 450
+                "value": 225
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -1522,7 +1721,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 450
+                "value": 225
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -1705,7 +1904,7 @@
     {
       "id": "cue-fade-default",
       "name": "Default",
-      "description": "Red and blue trade places across front and back on each keyframe while a light fades dark and steps counter-clockwise on the beat",
+      "description": "Front and back rows swap red and blue each keyframe, with a dark gap stepping round on the beat.",
       "cueType": "Default",
       "style": "primary",
       "kind": "lighting",
@@ -1785,7 +1984,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 400
+                "value": 200
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -1829,7 +2028,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 400
+                "value": 200
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -1997,7 +2196,7 @@
     {
       "id": "cue-fade-cool-auto",
       "name": "Cool Automatic",
-      "description": "Blue and green dissolve gently across the stage on each measure",
+      "description": "Blue and green fade gently across the stage each measure.",
       "cueType": "Cool_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -2065,7 +2264,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 500
+                "value": 250
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -2109,7 +2308,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 500
+                "value": 250
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -2194,7 +2393,7 @@
     {
       "id": "cue-fade-warm-auto",
       "name": "Warm Automatic",
-      "description": "Red and yellow dissolve gently across the stage on each measure",
+      "description": "Red and yellow fade gently across the stage each measure.",
       "cueType": "Warm_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -2262,7 +2461,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 500
+                "value": 250
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -2306,7 +2505,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 500
+                "value": 250
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -2391,7 +2590,7 @@
     {
       "id": "cue-fade-harmony",
       "name": "Harmony",
-      "description": "Cool blues at the front and warm reds at the back, with a white bloom on the red drum",
+      "description": "Blue and green at the front, red and yellow at the back, with a white bloom on the red drum.",
       "cueType": "Harmony",
       "style": "primary",
       "kind": "lighting",
@@ -2471,7 +2670,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 400
+                "value": 200
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -2515,7 +2714,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 400
+                "value": 200
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -2558,15 +2757,15 @@
               },
               "holdTime": {
                 "source": "literal",
-                "value": 60
+                "value": 30
               },
               "durationIn": {
                 "source": "literal",
-                "value": 120
+                "value": 60
               },
               "durationOut": {
                 "source": "literal",
-                "value": 320
+                "value": 160
               },
               "endWaitCondition": {
                 "source": "literal",
@@ -2687,9 +2886,9 @@
     {
       "id": "cue-fade-stomp",
       "name": "Stomp",
-      "description": "Blue stage with a white bloom swelling on every keyframe",
+      "description": "A white bloom swells on a dark stage on every keyframe.",
       "cueType": "Stomp",
-      "style": "secondary",
+      "style": "primary",
       "kind": "lighting",
       "nodes": {
         "events": [
@@ -2722,7 +2921,7 @@
             "color": {
               "name": {
                 "source": "literal",
-                "value": "blue"
+                "value": "black"
               },
               "brightness": {
                 "source": "literal",
@@ -2780,6 +2979,65 @@
             "logicType": "config-data",
             "dataProperty": "all-lights-array",
             "assignTo": "allLights"
+          },
+          {
+            "id": "fade-stomp-start-count",
+            "type": "logic",
+            "logicType": "cue-data",
+            "dataProperty": "execution-count",
+            "assignTo": "executionCount"
+          },
+          {
+            "id": "fade-stomp-start-repick",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": ">",
+            "left": {
+              "source": "variable",
+              "name": "executionCount"
+            },
+            "right": {
+              "source": "literal",
+              "value": 1
+            }
+          },
+          {
+            "id": "fade-stomp-lit",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "stompState"
+            },
+            "right": {
+              "source": "literal",
+              "value": 1
+            }
+          },
+          {
+            "id": "fade-stomp-seton",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "stompState",
+            "valueType": "number",
+            "value": {
+              "source": "literal",
+              "value": 1
+            }
+          },
+          {
+            "id": "fade-stomp-setoff",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "stompState",
+            "valueType": "number",
+            "value": {
+              "source": "literal",
+              "value": 0
+            }
           }
         ],
         "eventRaisers": [],
@@ -2796,7 +3054,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 5
+                "value": 15
               },
               "color": {
                 "source": "literal",
@@ -2838,51 +3096,112 @@
                 "source": "literal",
                 "value": 0
               }
-            }
+            },
+            "interruptible": true
           }
         ],
-        "notes": []
+        "notes": [
+          {
+            "id": "fade-stomp-note-1",
+            "type": "notes",
+            "label": "Important",
+            "title": "Shared state handoff",
+            "style": "important",
+            "note": "The stage stays dark, but this Stomp keeps the same on or off state as the Stage Kit Stomp. It starts on, and each keyframe turns it off or back on. The state is shared with other cue groups. Silhouettes Spotlight reads it after Stomp, and a Stomp that takes over starts from it."
+          }
+        ]
       },
       "connections": [
         {
           "from": "fade-stomp-start",
-          "to": "fade-stomp-all"
+          "to": "fade-stomp-field"
         },
         {
           "from": "fade-stomp-trig",
-          "to": "fade-stomp-bloom"
+          "to": "fade-stomp-all"
         },
         {
           "from": "fade-stomp-all",
-          "to": "fade-stomp-field"
+          "to": "fade-stomp-bloom"
+        },
+        {
+          "from": "fade-stomp-start",
+          "to": "fade-stomp-start-count"
+        },
+        {
+          "from": "fade-stomp-start-count",
+          "to": "fade-stomp-start-repick"
+        },
+        {
+          "from": "fade-stomp-start-repick",
+          "to": "fade-stomp-seton",
+          "fromPort": "false"
+        },
+        {
+          "from": "fade-stomp-trig",
+          "to": "fade-stomp-lit"
+        },
+        {
+          "from": "fade-stomp-lit",
+          "to": "fade-stomp-setoff",
+          "fromPort": "true"
+        },
+        {
+          "from": "fade-stomp-lit",
+          "to": "fade-stomp-seton",
+          "fromPort": "false"
         }
       ],
       "layout": {
         "nodePositions": {
           "fade-stomp-start": {
-            "x": 0,
-            "y": 0
-          },
-          "fade-stomp-trig": {
-            "x": 434.2947468049824,
-            "y": 0
+            "x": 136.41900178976357,
+            "y": 0.4336975081823766
           },
           "fade-stomp-field": {
-            "x": -21.33333333333337,
-            "y": 223.9206180870533
+            "x": 7.374467695131898,
+            "y": 84.01331165386364
+          },
+          "fade-stomp-start-count": {
+            "x": 249.1495954822749,
+            "y": 86.61410177545622
+          },
+          "fade-stomp-start-repick": {
+            "x": 256.7707317639142,
+            "y": 194.46393786091357
+          },
+          "fade-stomp-seton": {
+            "x": 399.5845957994461,
+            "y": 314.0680327145383
+          },
+          "fade-stomp-trig": {
+            "x": 1019.3571777623147,
+            "y": 0.636228543240577
           },
           "fade-stomp-all": {
-            "x": 3.628080138315795,
-            "y": 89.25395142038667
+            "x": 780.1154797524214,
+            "y": 84.72758394526318
           },
           "fade-stomp-bloom": {
-            "x": 422.58949360996496,
-            "y": 87.9206180870533
+            "x": 786.6519245672971,
+            "y": 191.10646032588556
+          },
+          "fade-stomp-lit": {
+            "x": 1210.3156292773783,
+            "y": 86.07783924881369
+          },
+          "fade-stomp-setoff": {
+            "x": 1058.7168848942965,
+            "y": 205.31133227143437
+          },
+          "fade-stomp-note-1": {
+            "x": 136.41900178976357,
+            "y": -159.56630249181762
           }
         },
         "viewport": {
-          "x": 343.5289398962632,
-          "y": 133.029768217355,
+          "x": 143.36621363530867,
+          "y": 142.06185116647976,
           "zoom": 0.75
         }
       },
@@ -2892,6 +3211,20 @@
           "type": "light-array",
           "scope": "cue",
           "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "executionCount",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "stompState",
+          "type": "number",
+          "scope": "cross-group",
+          "initialValue": 1,
           "isParameter": false
         }
       ],
@@ -2906,7 +3239,7 @@
     {
       "id": "cue-fade-score",
       "name": "Score",
-      "description": "Blue stage that swells brighter and dims again in a slow continuous pulse",
+      "description": "Blue stage that swells brighter and dims again in a slow continuous pulse.",
       "cueType": "Score",
       "style": "primary",
       "kind": "lighting",
@@ -3095,7 +3428,7 @@
     {
       "id": "cue-fade-frenzy",
       "name": "Frenzy",
-      "description": "Each light glows a colour from green, red, yellow, blue, orange and steps to the next colour on every beat, scrolling a rainbow across both rows",
+      "description": "Each light steps through a rainbow of colours on the beat, scrolling it across both rows.",
       "cueType": "Frenzy",
       "style": "primary",
       "kind": "lighting",
@@ -3631,9 +3964,9 @@
     {
       "id": "cue-fade-search",
       "name": "Searchlights",
-      "description": "A yellow beam steps around a dark stage on the beat, with a bright red pulse on every measure",
+      "description": "A yellow beam steps round a dark stage on the beat, with a bright red pulse each measure.",
       "cueType": "Searchlights",
-      "style": "secondary",
+      "style": "primary",
       "kind": "lighting",
       "nodes": {
         "events": [
@@ -3677,7 +4010,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 1
+                "value": 10
               },
               "color": {
                 "source": "literal",
@@ -3728,7 +4061,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 20
+                "value": 50
               },
               "color": {
                 "source": "literal",
@@ -3835,7 +4168,7 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-flash-color",
@@ -3847,9 +4180,9 @@
     {
       "id": "cue-fade-sweep",
       "name": "Sweep",
-      "description": "A soft red beam sweeps across a yellow stage",
+      "description": "A soft red beam sweeps across a dark stage.",
       "cueType": "Sweep",
-      "style": "secondary",
+      "style": "primary",
       "kind": "lighting",
       "nodes": {
         "events": [
@@ -3859,75 +4192,7 @@
             "eventType": "cue-started"
           }
         ],
-        "actions": [
-          {
-            "id": "fade-sweep-field",
-            "type": "action",
-            "effectType": "set-color",
-            "target": {
-              "groups": {
-                "source": "literal",
-                "value": "front,back"
-              },
-              "filter": {
-                "source": "literal",
-                "value": "all"
-              }
-            },
-            "color": {
-              "name": {
-                "source": "literal",
-                "value": "yellow"
-              },
-              "brightness": {
-                "source": "literal",
-                "value": "medium"
-              },
-              "blendMode": {
-                "source": "literal",
-                "value": "replace"
-              },
-              "opacity": {
-                "source": "literal",
-                "value": 1
-              }
-            },
-            "timing": {
-              "waitForCondition": {
-                "source": "literal",
-                "value": "none"
-              },
-              "waitForTime": {
-                "source": "literal",
-                "value": 0
-              },
-              "duration": {
-                "source": "literal",
-                "value": 0
-              },
-              "waitUntilCondition": {
-                "source": "literal",
-                "value": "none"
-              },
-              "waitUntilTime": {
-                "source": "literal",
-                "value": 0
-              },
-              "easing": {
-                "source": "literal",
-                "value": "linear"
-              },
-              "level": {
-                "source": "literal",
-                "value": 1
-              }
-            },
-            "layer": {
-              "source": "literal",
-              "value": 0
-            }
-          }
-        ],
+        "actions": [],
         "logic": [
           {
             "id": "fade-sweep-front",
@@ -3973,7 +4238,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 5
+                "value": 15
               },
               "color": {
                 "source": "literal",
@@ -3985,7 +4250,7 @@
               },
               "blendMode": {
                 "source": "literal",
-                "value": "replace"
+                "value": "add"
               },
               "sweepTime": {
                 "source": "literal",
@@ -4013,7 +4278,7 @@
               },
               "lowColor": {
                 "source": "literal",
-                "value": "yellow"
+                "value": "black"
               }
             }
           }
@@ -4039,10 +4304,6 @@
         },
         {
           "from": "fade-sweep-ord",
-          "to": "fade-sweep-field"
-        },
-        {
-          "from": "fade-sweep-field",
           "to": "fade-sweep-comet"
         }
       ],
@@ -4051,10 +4312,6 @@
           "fade-sweep-start": {
             "x": 236,
             "y": -31.999999999999943
-          },
-          "fade-sweep-field": {
-            "x": 224,
-            "y": 484.05403350790334
           },
           "fade-sweep-front": {
             "x": 245.56316137562203,
@@ -4124,7 +4381,7 @@
     {
       "id": "cue-fade-flare-fast",
       "name": "Flare Fast",
-      "description": "A bright white beam races across a blue stage",
+      "description": "A bright white beam races across a blue stage.",
       "cueType": "Flare_Fast",
       "style": "primary",
       "kind": "lighting",
@@ -4401,7 +4658,7 @@
     {
       "id": "cue-fade-flare-slow",
       "name": "Flare Slow",
-      "description": "A dark gap drifts slowly counter-clockwise across a white stage",
+      "description": "A dark gap drifts slowly counter-clockwise across a white stage.",
       "cueType": "Flare_Slow",
       "style": "primary",
       "kind": "lighting",
@@ -4550,15 +4807,15 @@
               },
               "sweepTime": {
                 "source": "literal",
-                "value": 2600
+                "value": 1300
               },
               "fadeInDuration": {
                 "source": "literal",
-                "value": 150
+                "value": 75
               },
               "fadeOutDuration": {
                 "source": "literal",
-                "value": 250
+                "value": 125
               },
               "lightOverlap": {
                 "source": "literal",
@@ -4700,7 +4957,7 @@
     {
       "id": "cue-fade-dischord",
       "name": "Dischord",
-      "description": "The stage breathes between clashing green and red, with red stabs on the beat",
+      "description": "Red and green swap each beat with a yellow flash each measure, fading out and back on keyframes.",
       "cueType": "Dischord",
       "style": "primary",
       "kind": "lighting",
@@ -4712,152 +4969,12 @@
             "eventType": "cue-started"
           },
           {
-            "id": "fade-dischord-called",
+            "id": "fade-dischord-measure",
             "type": "event",
-            "eventType": "cue-called"
-          },
-          {
-            "id": "fade-dischord-beat",
-            "type": "event",
-            "eventType": "beat"
+            "eventType": "measure"
           }
         ],
-        "actions": [
-          {
-            "id": "fade-dischord-a",
-            "type": "action",
-            "effectType": "set-color",
-            "target": {
-              "groups": {
-                "source": "literal",
-                "value": "front,back"
-              },
-              "filter": {
-                "source": "literal",
-                "value": "all"
-              }
-            },
-            "color": {
-              "name": {
-                "source": "literal",
-                "value": "green"
-              },
-              "brightness": {
-                "source": "literal",
-                "value": "high"
-              },
-              "blendMode": {
-                "source": "literal",
-                "value": "mix"
-              },
-              "opacity": {
-                "source": "literal",
-                "value": 1
-              }
-            },
-            "timing": {
-              "waitForCondition": {
-                "source": "literal",
-                "value": "none"
-              },
-              "waitForTime": {
-                "source": "literal",
-                "value": 0
-              },
-              "duration": {
-                "source": "literal",
-                "value": 700
-              },
-              "waitUntilCondition": {
-                "source": "literal",
-                "value": "none"
-              },
-              "waitUntilTime": {
-                "source": "literal",
-                "value": 0
-              },
-              "easing": {
-                "source": "literal",
-                "value": "sinInOut"
-              },
-              "level": {
-                "source": "literal",
-                "value": 1
-              }
-            },
-            "layer": {
-              "source": "literal",
-              "value": 0
-            }
-          },
-          {
-            "id": "fade-dischord-b",
-            "type": "action",
-            "effectType": "set-color",
-            "target": {
-              "groups": {
-                "source": "literal",
-                "value": "front,back"
-              },
-              "filter": {
-                "source": "literal",
-                "value": "all"
-              }
-            },
-            "color": {
-              "name": {
-                "source": "literal",
-                "value": "red"
-              },
-              "brightness": {
-                "source": "literal",
-                "value": "high"
-              },
-              "blendMode": {
-                "source": "literal",
-                "value": "mix"
-              },
-              "opacity": {
-                "source": "literal",
-                "value": 1
-              }
-            },
-            "timing": {
-              "waitForCondition": {
-                "source": "literal",
-                "value": "none"
-              },
-              "waitForTime": {
-                "source": "literal",
-                "value": 0
-              },
-              "duration": {
-                "source": "literal",
-                "value": 700
-              },
-              "waitUntilCondition": {
-                "source": "literal",
-                "value": "none"
-              },
-              "waitUntilTime": {
-                "source": "literal",
-                "value": 0
-              },
-              "easing": {
-                "source": "literal",
-                "value": "sinInOut"
-              },
-              "level": {
-                "source": "literal",
-                "value": 1
-              }
-            },
-            "layer": {
-              "source": "literal",
-              "value": 0
-            }
-          }
-        ],
+        "actions": [],
         "logic": [
           {
             "id": "fade-dischord-all",
@@ -4871,7 +4988,51 @@
         "eventListeners": [],
         "effectRaisers": [
           {
-            "id": "fade-dischord-bloom",
+            "id": "fade-dischord-swap",
+            "type": "effect-raiser",
+            "effectId": "effect-cross-fade-colors",
+            "isPersistent": true,
+            "parameterValues": {
+              "lights": {
+                "source": "variable",
+                "name": "allLights"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 0
+              },
+              "startColor": {
+                "source": "literal",
+                "value": "red"
+              },
+              "startBrightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "endColor": {
+                "source": "literal",
+                "value": "green"
+              },
+              "endBrightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "mix"
+              },
+              "duration": {
+                "source": "literal",
+                "value": 120
+              },
+              "crossFadeTrigger": {
+                "source": "literal",
+                "value": "beat"
+              }
+            }
+          },
+          {
+            "id": "fade-dischord-flash",
             "type": "effect-raiser",
             "effectId": "effect-flash-color",
             "parameterValues": {
@@ -4885,7 +5046,7 @@
               },
               "color": {
                 "source": "literal",
-                "value": "red"
+                "value": "yellow"
               },
               "brightness": {
                 "source": "literal",
@@ -4905,11 +5066,11 @@
               },
               "holdTime": {
                 "source": "literal",
-                "value": 30
+                "value": 80
               },
               "durationIn": {
                 "source": "literal",
-                "value": 70
+                "value": 40
               },
               "durationOut": {
                 "source": "literal",
@@ -4924,6 +5085,30 @@
                 "value": 0
               }
             }
+          },
+          {
+            "id": "fade-dischord-keyframe",
+            "type": "effect-raiser",
+            "effectId": "effect-keyframe-fade",
+            "isPersistent": true,
+            "parameterValues": {
+              "lights": {
+                "source": "variable",
+                "name": "allLights"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 10
+              },
+              "duration": {
+                "source": "literal",
+                "value": 250
+              },
+              "fadeTrigger": {
+                "source": "literal",
+                "value": "keyframe"
+              }
+            }
           }
         ],
         "notes": []
@@ -4934,47 +5119,43 @@
           "to": "fade-dischord-all"
         },
         {
-          "from": "fade-dischord-called",
-          "to": "fade-dischord-a"
+          "from": "fade-dischord-all",
+          "to": "fade-dischord-swap"
         },
         {
-          "from": "fade-dischord-a",
-          "to": "fade-dischord-b"
+          "from": "fade-dischord-all",
+          "to": "fade-dischord-keyframe"
         },
         {
-          "from": "fade-dischord-beat",
-          "to": "fade-dischord-bloom"
+          "from": "fade-dischord-measure",
+          "to": "fade-dischord-flash"
         }
       ],
       "layout": {
         "nodePositions": {
           "fade-dischord-start": {
-            "x": -194.62317011194926,
-            "y": 10.666666666666629
-          },
-          "fade-dischord-called": {
-            "x": 236.0000000000001,
-            "y": 7.119109497716067
-          },
-          "fade-dischord-beat": {
             "x": 0,
             "y": 0
           },
-          "fade-dischord-a": {
-            "x": 233.68729699775588,
-            "y": 81.6936692198118
-          },
-          "fade-dischord-b": {
-            "x": 230.37923071905982,
-            "y": 228.90488566209876
-          },
           "fade-dischord-all": {
-            "x": -216,
-            "y": 95.34989076231909
+            "x": 0,
+            "y": 150
           },
-          "fade-dischord-bloom": {
-            "x": -11.70882254652679,
-            "y": 110.5448214225471
+          "fade-dischord-swap": {
+            "x": -200,
+            "y": 300
+          },
+          "fade-dischord-keyframe": {
+            "x": 200,
+            "y": 300
+          },
+          "fade-dischord-measure": {
+            "x": 450,
+            "y": 0
+          },
+          "fade-dischord-flash": {
+            "x": 450,
+            "y": 150
           }
         },
         "viewport": {
@@ -4994,16 +5175,26 @@
       ],
       "effects": [
         {
+          "effectId": "effect-cross-fade-colors",
+          "effectFileId": "yarg-core-effects",
+          "name": "Cross-Fade Colours"
+        },
+        {
           "effectId": "effect-flash-color",
           "effectFileId": "yarg-core-effects",
           "name": "Flash Colour"
+        },
+        {
+          "effectId": "effect-keyframe-fade",
+          "effectFileId": "yarg-fade-effects",
+          "name": "Keyframe Fade"
         }
       ]
     },
     {
       "id": "cue-fade-bre",
       "name": "Big Rock Ending",
-      "description": "The whole stage races through white, yellow, red and blue with white hits on the kick",
+      "description": "The whole stage races through white, yellow, red and blue with white hits on the kick pedal.",
       "cueType": "BigRockEnding",
       "style": "primary",
       "kind": "lighting",
@@ -5073,7 +5264,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 120
+                "value": 60
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -5116,15 +5307,15 @@
               },
               "holdTime": {
                 "source": "literal",
-                "value": 40
+                "value": 20
               },
               "durationIn": {
                 "source": "literal",
-                "value": 60
+                "value": 30
               },
               "durationOut": {
                 "source": "literal",
-                "value": 260
+                "value": 130
               },
               "endWaitCondition": {
                 "source": "literal",

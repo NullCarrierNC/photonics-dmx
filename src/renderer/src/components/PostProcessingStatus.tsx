@@ -20,7 +20,7 @@ const PostProcessingStatus: React.FC<{ state: PostProcessing | undefined }> = ({
       <p className="font-medium">Post-Processing:</p>
       {lightsFollowPostProcessing ? (
         <div
-          className={`p-2 rounded ${active ? 'bg-emerald-200 dark:bg-emerald-900' : 'bg-gray-100 dark:bg-gray-600'}`}>
+          className={`p-2 rounded-sm ${active ? 'bg-emerald-200 dark:bg-emerald-900' : 'bg-gray-100 dark:bg-gray-600'}`}>
           <p className={active ? 'font-bold' : undefined}>{label}</p>
         </div>
       ) : (

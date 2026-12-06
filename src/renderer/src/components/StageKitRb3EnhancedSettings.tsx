@@ -1,11 +1,8 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useAtom } from 'jotai'
-import { lightingPrefsAtom, rb3eListenerEnabledAtom } from '../atoms'
-import { setRb3ProcessingMode } from '../ipcApi'
+import { lightingPrefsAtom } from '../atoms'
+import { persistPrefs } from '../ipc/persistPrefs'
 import type { ProcessingMode } from '../../../photonics-dmx/processors/ProcessorManager'
-import { createLogger } from '../../../shared/logger'
-
-const log = createLogger('StageKitRb3EnhancedSettings')
 
 const modeOptions = [
   { value: 'direct', label: 'Direct (Stage Kit)' },
@@ -23,19 +20,21 @@ const getModeDescription = (mode: string): string => {
 
 const StageKitRb3EnhancedSettings: React.FC = () => {
   const [prefs, setPrefs] = useAtom(lightingPrefsAtom)
-  const [isRb3Enabled] = useAtom(rb3eListenerEnabledAtom)
-  const mode = prefs.rb3Prefs?.processingMode ?? 'direct'
+  const mode = prefs.rb3Prefs?.processingMode ?? 'cue'
+  const [saveError, setSaveError] = useState<string | null>(null)
 
   const handleModeChange = async (processingMode: ProcessingMode) => {
-    setPrefs((prev) => ({
-      ...prev,
-      rb3Prefs: { ...prev.rb3Prefs, processingMode },
-    }))
-    try {
-      await setRb3ProcessingMode(processingMode)
-      log.info(`RB3 processing mode changed to: ${processingMode}`)
-    } catch (error) {
-      log.error('Failed to save RB3 processing mode:', error)
+    setSaveError(null)
+    const saved = await persistPrefs(
+      { rb3Prefs: { processingMode } },
+      'the RB3 processing mode',
+      setSaveError,
+    )
+    if (saved) {
+      setPrefs((prev) => ({
+        ...prev,
+        rb3Prefs: { ...prev.rb3Prefs, processingMode },
+      }))
     }
   }
 
@@ -53,7 +52,8 @@ const StageKitRb3EnhancedSettings: React.FC = () => {
           RB3E reports the game's Stage Kit LED state over the network. <em>Direct</em> mode maps
           that LED data straight to your DMX lights to re-create the original Stage Kit effects.{' '}
           <em>Cue</em> mode instead feeds the LED state into the node cue system so RB3 gameplay can
-          drive full DMX animations from your enabled cue groups.
+          drive full DMX animations from your enabled cue groups. Cue mode gives you the most range
+          in lighting effects and is the default.
         </p>
 
         <div className="space-y-3 mb-4">
@@ -66,8 +66,8 @@ const StageKitRb3EnhancedSettings: React.FC = () => {
             <select
               id="rb3-processing-mode"
               value={mode}
-              onChange={(e) => handleModeChange(e.target.value as ProcessingMode)}
-              className="border border-gray-300 dark:border-gray-600 rounded px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+              onChange={(e) => void handleModeChange(e.target.value as ProcessingMode)}
+              className="border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
               {modeOptions.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
@@ -77,9 +77,9 @@ const StageKitRb3EnhancedSettings: React.FC = () => {
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
               {getModeDescription(mode)}
             </p>
-            {isRb3Enabled && (
-              <p className="text-xs text-amber-600 dark:text-amber-400 mt-2">
-                Toggle RB3E off and on again to apply a mode change.
+            {saveError && (
+              <p className="text-sm text-red-600 dark:text-red-400 mt-2" role="alert">
+                {saveError}
               </p>
             )}
           </div>
