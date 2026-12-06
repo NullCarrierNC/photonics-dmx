@@ -1,6 +1,8 @@
 # Photonics DMX - Stage Lights for YARG, Rock Band 3 (Enhanced), and Music Visualization
 
-[https://github.com/user-attachments/assets/f05fe5a7-16ca-4fe5-8ea9-a44b3a4c7d22](https://github.com/user-attachments/assets/f05fe5a7-16ca-4fe5-8ea9-a44b3a4c7d22)
+<img width="1280" height="720" alt="dmx-loop" src="https://github.com/user-attachments/assets/e6b30f19-f74c-4ade-9a56-b6df8f36fbd6" />
+
+<img width="3052" height="2378" alt="dmx-preview-v080" src="https://github.com/user-attachments/assets/d292247f-e21e-45c1-b984-fd7b86a37e46" />
 
 Photonics is a purpose built DMX light sequencer / controller for use with YARG, Rock Band 3 Enhanced, or as a music visualizer. It uses in-game lighting data, or audio analysis, to drive DMX lights in time to the music.
 
@@ -59,7 +61,9 @@ This is Gatekeeper blocking the app because it's not signed with an Apple Develo
 
 ## Setting Up Your Lights
 
-If your lights have extra colour channels such as White or Amber, add them in the light's template under `DMX Setup > Light Templates`. Photonics uses them once they're set.
+For detailed instructions on setting up your lights, please see the [Adding Your Lights](https://photonics.rocks/docs/photonics-quick-start-guide/#Adding-Your-Lights) section in the guide.
+
+Most lights are basic RGB, Red / Green / Blue. If your lights have extra colour channels such as White or Amber, you can add a basic RGB light then add the extra channels in the light's template under `DMX Setup > Light Templates`.
 
 Pick the layout that matches how your lights are mounted under `DMX Setup > Light Layout`. The `Stacked` layout is for lights on a truss or T-bar where some fire up and others fire down. On your first run, check that the layout matches your real lights.
 
@@ -67,7 +71,13 @@ The only time a mismatch between the light layout and your real lights can becom
 
 If you have regular, non-moving PAR or spot style lights, these will only look incorrect in the 3D preview if not set up correctly.
 
-## YARG vs. Rock Band 3 (Enhanced)
+### DMX Accessories
+
+Photonics supports DMX accessories such as fog machines, hazers, cold spark machines, flames, silk simulated flames, etc. You can refer to the [DMX Accessories](https://photonics.rocks/docs/photonics-quick-start-guide/#DMX-Accessories) section of the guide for more details. These can be triggered by in-game cues, events, or manually by keypress.
+
+You can also use this section if you have unusual lights that Photonics doesn't directly support, such as spinners: you could use a specific cue, like Big Rock Ending, to turn on the spinner channels causing the lights to spin while this cue is active.
+
+## Playing YARG vs. Rock Band 3 (Enhanced)
 
 How Photonics works is a bit different between the games:
 
@@ -77,17 +87,17 @@ Uses the same YARG UDP data stream and cue triggers as YALCY. You will need to e
 
 YARG supports multiple groups of cues (the visual effects): the `Stage Kit` group mimics the original Stage Kit effects. Additional cue groups provide alternative interpretations of these cues. They're inspired by, but do not match, the original Stage Kit. This provides greater variation in your light shows as you play. If you're a purist, you can enable `Stage Kit Mode` to restrict Photonics to the SK style lighting cues instead.
 
-You can enable/disable the individual cue groups and cues you like. In Advanced Mode you can also set how often each group plays.
+You can enable/disable the individual cue groups and cues you like. In Advanced Mode you can also set a probability for how often each group plays.
 
 ### Rock Band 3:
 
-You will need to be running [Rock Band 3 Enhanced](https://rb3e.rbenhanced.rocks/) to use Photonics. Stock RB3 does not send the necessary lighting data over the network.
+You will need to be running [Rock Band 3 Enhanced](https://rb3e.rbenhanced.rocks/) to use Photonics. Stock RB3 does not send the necessary lighting data over the network. 
 
 Before you start playing, you will need to edit the `rb3e.ini` configuration file to enable lighting data over the network.
 
 Unlike YARG, RB3E specifies the specific colours of each of the LEDs found on the original Stage Kit rather than lighting cue names. Photonics runs RB3E in one of two modes:
 
-- `Cue` mode, the default, plays Photonics' RB3 lighting cues, which go beyond the original Stage Kit look.
+- `Cue` mode, the default, uses Photonics' RB3 lighting cues, which go beyond the original Stage Kit look. The SK LED's state act as cue triggers / modifiers.
 - `Direct (Stage Kit)` mode maps this data against the available DMX lights in your rig, using colour blending when two or more Stage Kit colour banks enable the same LED. E.g. Green 1 and Blue 1 on the Stage Kit will become Cyan on DMX Light 1.
 
 You can also edit the RB3 cues or write your own in the Cue Editor.
@@ -100,11 +110,13 @@ Photonics includes audio-reactive cues, acting as a visualizer for music coming 
 
 Audio lighting, moving heads and the Cue Editor are in Advanced Mode. Turn it on under `Preferences > Advanced`.
 
-There are two primary audio modes: `Manual` and `Game Mode`. Manual will only run the specific lighting cue you select, good if you just want a specific cue running while listening to music. Game will automatically select different cues and change them on the beat. No two play throughs are exactly the same!
+There are two primary audio modes: `Manual` and `Game Mode`. Manual will only run the specific lighting cue you select, good if you just want a specific cue running while listening to music. Game will automatically select different cues and change them on the beat. No two play-throughs are exactly the same!
 
 ## DMX Lighting Fixture Support
 
 Photonics supports DMX lights that use discrete colour channels, such as common RGB PAR lights. Lights with additional colour channels, such as White, Amber, etc, are also supported! You can even add multiple channels for the same colour should your fixture have more than one colour element. For the White channel specifically, you have a choice of setting this to be used in combination with the RGB channels for white (producing the brightest white), or independently (producing a less bright, but as accurate-to-your-fixture white as possible).
+
+You can also use lights with unusual channel configurations, eg. lights with no Master Dimmer or lights that have multiple dimmers! 
 
 **Gobo / colour wheel based lights are NOT supported.**
 
@@ -119,6 +131,8 @@ There is an almost infinite number of variations and unusual DMX lights. While P
 Moving Heads that spin in circles will be the most challenging to implement. You can either use them without motion as regular lights, or allocate a Fixed Value channel that lets you assign a static DMX value to be sent. You can use this to assign a slow rotation to your light (for example). This would cause the light to spin indefinitely while Photonics is running.
 
 ## Cue Editor
+
+<img width="4224" height="2750" alt="cue-editor" src="https://github.com/user-attachments/assets/02e09126-9662-4303-a3fd-313d3902d1f8" />
 
 Create your own cues for YARG, Rock Band 3, or Music Visualization. Photonics includes a powerful node-based cue editor.
 Please see our [Discord Server](https://discord.gg/2Vyqc2hYcK) or [Photonics.rocks](https://photonics.rocks/docs/table-of-contents/#The-Cue-Editor) for more information on how to use this feature.
@@ -140,7 +154,7 @@ Some libraries/assets that are packaged with the source code have licenses that 
 | Link                                                                          | License            | Use                                  |
 | ----------------------------------------------------------------------------- | ------------------ | ------------------------------------ |
 | [dmx-ts](https://github.com/node-dmx/dmx-ts)                                  | MIT license        | ArtNet and Enttec Pro USB Support    |
-| [sacn](https://github.com/node-dmx/sacn)                                      | Apache 2.0 license | sACN DMX over network                |
+| [sacn](https://github.com/k-yle/sACN)                                         | Apache 2.0 license | sACN DMX over network                |
 | [enttec-open-dmx-usb](https://github.com/moritzruth/node-enttec-open-dmx-usb) | MIT license        | OpenDMX (FTDI) USB output            |
 | [@electron-toolkit/utils](https://github.com/alex8088/electron-toolkit)       | MIT license        | Electron utilities                   |
 | [react](https://github.com/facebook/react)                                    | MIT license        | UI framework                         |
