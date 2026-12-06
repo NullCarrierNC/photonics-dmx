@@ -10,6 +10,7 @@ import {
   markerViews,
   readBlockingCall,
 } from '../../shared/blockingCallMarker'
+import { itFlushesFolders } from '../tests/helpers/failingFolderFlush'
 
 jest.mock('fs', () => {
   const actual = jest.requireActual<typeof import('fs')>('fs')
@@ -99,7 +100,7 @@ describe('writeFileAtomic', () => {
     expect(fs.readdirSync(dir)).toEqual(['lib.json'])
   })
 
-  it('flushes the temp file before the rename and the folder after it', async () => {
+  itFlushesFolders('flushes the temp file before the rename and the folder after it', async () => {
     const filePath = path.join(dir, 'lib.json')
 
     await writeFileAtomic(filePath, '{"new":true}')
@@ -158,23 +159,26 @@ describe('writeFileAtomic', () => {
     expect(fs.readdirSync(dir)).toEqual(['lib.json'])
   })
 
-  it('lands the write on a file system whose folder flush answers EINVAL, with no warning', async () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
-    recordSteps((handle, opened) => {
-      if (opened !== path.basename(dir)) return
-      handle.sync = async () => {
-        throw failWith('EINVAL')
-      }
-    })
-    const filePath = path.join(dir, 'lib.json')
+  itFlushesFolders(
+    'lands the write on a file system whose folder flush answers EINVAL, with no warning',
+    async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+      recordSteps((handle, opened) => {
+        if (opened !== path.basename(dir)) return
+        handle.sync = async () => {
+          throw failWith('EINVAL')
+        }
+      })
+      const filePath = path.join(dir, 'lib.json')
 
-    await writeFileAtomic(filePath, '{"new":true}')
+      await writeFileAtomic(filePath, '{"new":true}')
 
-    expect(fs.readFileSync(filePath, 'utf-8')).toBe('{"new":true}')
-    expect(warn).not.toHaveBeenCalled()
-  })
+      expect(fs.readFileSync(filePath, 'utf-8')).toBe('{"new":true}')
+      expect(warn).not.toHaveBeenCalled()
+    },
+  )
 
-  it.each(['ENOTSUP', 'EOPNOTSUPP'])(
+  itFlushesFolders.each(['ENOTSUP', 'EOPNOTSUPP'])(
     'lands the write on a file system that refuses to open a folder with %s, with no warning',
     async (code) => {
       const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
@@ -191,24 +195,27 @@ describe('writeFileAtomic', () => {
     },
   )
 
-  it('lands the write and warns, naming the file, when the folder flush fails', async () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
-    recordSteps((handle, opened) => {
-      if (opened !== path.basename(dir)) return
-      handle.sync = async () => {
-        throw failWith('EIO')
-      }
-    })
-    const filePath = path.join(dir, 'lib.json')
+  itFlushesFolders(
+    'lands the write and warns, naming the file, when the folder flush fails',
+    async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+      recordSteps((handle, opened) => {
+        if (opened !== path.basename(dir)) return
+        handle.sync = async () => {
+          throw failWith('EIO')
+        }
+      })
+      const filePath = path.join(dir, 'lib.json')
 
-    await writeFileAtomic(filePath, '{"new":true}')
+      await writeFileAtomic(filePath, '{"new":true}')
 
-    expect(fs.readFileSync(filePath, 'utf-8')).toBe('{"new":true}')
-    expect(fs.readdirSync(dir)).toEqual(['lib.json'])
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/lib\.json.*EIO/))
-  })
+      expect(fs.readFileSync(filePath, 'utf-8')).toBe('{"new":true}')
+      expect(fs.readdirSync(dir)).toEqual(['lib.json'])
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/lib\.json.*EIO/))
+    },
+  )
 
-  it('warns once for each folder whose flush keeps failing', async () => {
+  itFlushesFolders('warns once for each folder whose flush keeps failing', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
     const other = fs.mkdtempSync(path.join(os.tmpdir(), 'atomic-write-other-'))
     const folders = new Set([path.basename(dir), path.basename(other)])

@@ -17,6 +17,7 @@ import type {
   YargEffectFile,
 } from '../../../../cues/types/nodeCueTypes'
 import { FileTurns, holdNextCall, type Hold } from '../../../helpers/loaderTurns'
+import { itWithColonNames } from '../../../helpers/colonFileNames'
 import { failFolderFlush, restoreFolderFlush } from '../../../helpers/failingFolderFlush'
 import { shippedLibraries } from '../../../helpers/shippedLibraries'
 
@@ -221,21 +222,24 @@ describe('EffectLoader.saveFile group id uniqueness', () => {
     )
   })
 
-  it('loads and saves a file an older build left under a name Windows cannot hold', async () => {
-    const yargDir = path.join(tmpDir, 'node-data', 'effects', 'yarg')
-    fs.mkdirSync(yargDir, { recursive: true })
-    const file = minimalYargEffectFixture('live')
-    fs.writeFileSync(path.join(yargDir, 'rock: live.json'), JSON.stringify(file), 'utf-8')
+  itWithColonNames(
+    'loads and saves a file an older build left under a name Windows cannot hold',
+    async () => {
+      const yargDir = path.join(tmpDir, 'node-data', 'effects', 'yarg')
+      fs.mkdirSync(yargDir, { recursive: true })
+      const file = minimalYargEffectFixture('live')
+      fs.writeFileSync(path.join(yargDir, 'rock: live.json'), JSON.stringify(file), 'utf-8')
 
-    const result = await loader.loadAll()
-    const edited = { ...file, group: { ...file.group, name: 'Edited' } }
-    await loader.saveFile('yarg', 'rock: live.json', edited)
+      const result = await loader.loadAll()
+      const edited = { ...file, group: { ...file.group, name: 'Edited' } }
+      await loader.saveFile('yarg', 'rock: live.json', edited)
 
-    expect(result.renames).toEqual([expect.stringMatching(/^rock: live\.json: Windows cannot/)])
-    const stored = JSON.parse(fs.readFileSync(path.join(yargDir, 'rock: live.json'), 'utf-8'))
-    expect(stored.group.name).toBe('Edited')
-    expect(loader.getSummary().yarg[0].rename).toMatch(/Rename the file in its folder/)
-  })
+      expect(result.renames).toEqual([expect.stringMatching(/^rock: live\.json: Windows cannot/)])
+      const stored = JSON.parse(fs.readFileSync(path.join(yargDir, 'rock: live.json'), 'utf-8'))
+      expect(stored.group.name).toBe('Edited')
+      expect(loader.getSummary().yarg[0].rename).toMatch(/Rename the file in its folder/)
+    },
+  )
 
   it('refuses a create-only save over an existing file and leaves it as it was', async () => {
     await loader.saveFile('yarg', 'show.json', minimalYargEffectFixture('friday-show'))
