@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from '@jest/globals'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const {
@@ -78,14 +78,17 @@ describe('packageName', () => {
 
 describe('bundleRequires', () => {
   it('follows a relative require the entry runs at load', () => {
+    const [entry, a, b] = ['index.js', 'chunks/a.js', 'chunks/b.js'].map((file) =>
+      resolve('/b/main', file),
+    )
     const files: Record<string, string> = {
-      '/b/main/index.js': 'require("dmx-ts");require("./chunks/a.js")',
-      '/b/main/chunks/a.js': 'require("devpkg");require("./b")',
-      '/b/main/chunks/b.js': 'require("./a.js")',
+      [entry]: 'require("dmx-ts");require("./chunks/a.js")',
+      [a]: 'require("devpkg");require("./b")',
+      [b]: 'require("./a.js")',
     }
-    expect(bundleRequires('/b/main/index.js', (file: string) => files[file])).toEqual([
-      { file: '/b/main/index.js', specifier: 'dmx-ts' },
-      { file: '/b/main/chunks/a.js', specifier: 'devpkg' },
+    expect(bundleRequires(entry, (file: string) => files[file])).toEqual([
+      { file: entry, specifier: 'dmx-ts' },
+      { file: a, specifier: 'devpkg' },
     ])
   })
 })

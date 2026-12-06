@@ -87,9 +87,9 @@ const byName = (a: string, b: string): number => {
 const errorCode = (error: unknown): unknown =>
   typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
 
-/** Whether a file is on disk, following any link to it. */
+/** Whether a file is on disk, following any link to it, which stat does on Windows too. */
 const isPresent = (filePath: string): Promise<boolean> =>
-  fs.access(filePath).then(
+  fs.stat(filePath).then(
     () => true,
     () => false,
   )

@@ -1,8 +1,11 @@
 import * as fsPromises from 'fs/promises'
 import * as path from 'path'
-import { jest } from '@jest/globals'
+import { it, jest } from '@jest/globals'
 
 const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
+
+/** A test that a folder is flushed. Windows flushes no folder, so there it is skipped. */
+export const itFlushesFolders = process.platform === 'win32' ? it.skip : it
 
 /**
  * Makes every flush of `folder` fail with EIO. A suite mocks `fs/promises` with an `open` that
