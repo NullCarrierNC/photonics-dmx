@@ -55,5 +55,11 @@
   },
   "GHSA-9239-v992-p74f": {
     "reason": "node-gyp and app-builder-lib require tar 7, and only electron-builder reaches it"
+  },
+  "GHSA-5qxq-cgm8-6j7r": {
+    "reason": "node-gyp and app-builder-lib require tar 7, and only electron-builder reaches it"
+  },
+  "GHSA-343g-5v7x-x325": {
+    "reason": "node-gyp and app-builder-lib require tar 7, and only electron-builder reaches it"
   }
 }
