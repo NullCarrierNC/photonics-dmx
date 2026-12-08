@@ -53,7 +53,11 @@ This is Windows blocking the app because it's not signed. To install, click `Mor
 
 ### Installing on Mac
 
-If the first time you run Photonics your Mac shows you an error saying the app is damaged, or that Apple could not verify it:
+If the first time you run Photonics your Mac shows you an error saying:
+
+> Apple could not verify "Photonics" is free of malware that may harm your Mac or compromise your privacy.
+
+or
 
 > "Photonics" is damaged and can't be opened. You should move it to the Trash.
 
